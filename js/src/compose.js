@@ -404,6 +404,8 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
+/** Frames whose upper half is filled and whose right leg ends in a hook: what they hold is fitted by its ink. */
+const GATES = new Set(['門', '门', '鬥'])
 /** The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕). */
 const CORNER_FRAMES = new Set('厂广尸户戶戸疒麻厤厭产歹𠃜屵庚')
 /** Spelled-out halves that have a named cut-bearing component even in faces without a standalone glyph (Regular 龹). */
@@ -4322,10 +4324,10 @@ export class Composer {
         for (const part of out) keepOpen(part)
         this.clear(out)
         // A part made smaller over a swept foot is weighted again at the size it now stands.
-        if (this.settleSweeps()) {
+        if (this.settleSweeps(out)) {
           this.balance(out)
           for (const part of out) keepOpen(part)
-          this.settleSweeps()
+          this.settleSweeps(out)
         }
       }
       if (!this.partial && this.staticFace) {
@@ -7069,10 +7071,13 @@ export class Composer {
     if (ownTian) return ownTian
     // 門 round 天 inside a larger character is laid out at full size and set into its cell whole.
     if (!atRoot && this.hosted && this.layout?.ops.includes(op) && this.gateSeat(op, children)) {
-      const gate = this.learned(op, children, null, true, crown)?.flat()
+      const sweeps = this.sweeps.length, gate = this.learned(op, children, null, true, crown)?.flat()
       if (gate) {
         const whole = union(gate.map(p => p.target))
-        return gate.map(p => ({ ...p, target: mapped(p.target, whole, region) }))
+        const set = new Map(gate.map(p => [p, { ...p, target: mapped(p.target, whole, region) }]))
+        // A pair recorded for fitting names the parts as they are set here.
+        for (let k = sweeps; k < this.sweeps.length; k++) this.sweeps[k] = this.sweeps[k].map(group => group.map(p => set.get(p) ?? p))
+        return [...set.values()]
       }
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
@@ -10226,6 +10231,12 @@ export class Composer {
     this.seatInDesignedFrame(op, children, groups)
     this.recordJoints(op, groups)
     if (!this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle]) this.columns.push(groups)
+    // The thickened bars and hook of a gate reach what stands in it, which is then fitted again.
+    // 天 has a fitting of its own (`clearGate`).
+    if (op === '⿵' && GATES.has(children[0]) && groups[0].length && !groups[1].some(p => p.gated && p.gate === groups[0][0]?.gate)) {
+      groups[0][0].gateFrame = true
+      this.sweeps.push(groups)
+    }
     return this.flatten(groups)
   }
 
@@ -14982,7 +14993,7 @@ export class Composer {
    *  stood and inside the box its ink stood in. Returns whether a part was made smaller, so that the
    *  caller can weight it again at its new size. Runs before `settleJoints`, which closes a stack
    *  on the ink this leaves. */
-  settleSweeps() {
+  settleSweeps(placed = null) {
     let resized = false
     // The pair is kept `ROOM_MARGIN` of the stroke the drawing is weighted to apart. `fitInside`
     // clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell, so it is given two
@@ -15001,18 +15012,34 @@ export class Composer {
       const foot = outer.some(p => p.origin?.startsWith('swept')) ? inkBounds(frame) : null
       const margin = Math.max(C.ROOM_MARGIN * stroke, foot ? SWEEP_CLEAR * Math.min(foot[2] - foot[0], foot[3] - foot[1]) : 0)
       const [bx0, by0, bx1, by1] = bounds(held), width = bx1 - bx0, height = by1 - by0
-      // The raster covers the part and twice the margin round it, square so that its cells are:
-      // ink further off cannot come within the margin of a part that stays inside its box.
-      const stood = inkBounds(held), side = Math.max(stood[2] - stood[0], stood[3] - stood[1]) + 4 * margin
-      const cx = (stood[0] + stood[2]) / 2, cy = (stood[1] + stood[3]) / 2, cell = side / SETTLE_SIZE
-      const region = [cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2]
-      if (!near(frame, held, region, margin, SETTLE_SIZE)) continue
-      // A cell of slack lets a part that is clear where it stands pass at its own size.
-      const limit = [stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell]
-      if (!fitInside(frame, held, region, (2 * margin * (foot ? Math.SQRT2 : 1) + cell) / C.ROOM_MARGIN, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
-      // A placement under a cell from where the part stood is the raster's rounding, not a move.
-      const shift = Math.max(...held.flatMap((p, i) => p.target.map((edge, k) => Math.abs(edge - inner[i].target[k]))))
-      if (shift < cell) continue
+      if (frame[0].gateFrame) {
+        // turnParts bakes rotations into the outlines and leaves a no-op flip.
+        // Removing that marker cannot make the gate upright again.
+        if (outer[0].flips?.some(f => !f.x && !f.y)) continue
+        if ([...outer, ...inner].some(p => p.empty !== undefined || p.cut || (placed && !placed.includes(p)))) continue
+        // Centre the pair inside its former extent without stretching either part.
+        const ink = () => union(groupRings([...frame, ...held], 32).map(pointsBox))
+        const before = ink()
+        if (!seatInGate(frame, held, stroke, C)) continue
+        const after = ink()
+        if (before.some((edge, i) => Math.abs(edge - after[i]) > 0.01)) {
+          const room = fitted(after, before, 1)
+          for (const p of [...outer, ...held]) p.target = mapped(p.target, after, room)
+        }
+      } else {
+        // The raster covers the part and twice the margin round it, square so that its cells are:
+        // ink further off cannot come within the margin of a part that stays inside its box.
+        const stood = inkBounds(held), side = Math.max(stood[2] - stood[0], stood[3] - stood[1]) + 4 * margin
+        const cx = (stood[0] + stood[2]) / 2, cy = (stood[1] + stood[3]) / 2, cell = side / SETTLE_SIZE
+        const region = [cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2]
+        if (!near(frame, held, region, margin, SETTLE_SIZE)) continue
+        // A cell of slack lets a part that is clear where it stands pass at its own size.
+        const limit = [stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell]
+        if (!fitInside(frame, held, region, (2 * margin * (foot ? Math.SQRT2 : 1) + cell) / C.ROOM_MARGIN, C, { size: SETTLE_SIZE, room: bounds(held), bounds: limit })) continue
+        // A placement under a cell from where the part stood is the raster's rounding, not a move.
+        const shift = Math.max(...held.flatMap((p, i) => p.target.map((edge, k) => Math.abs(edge - inner[i].target[k]))))
+        if (shift < cell) continue
+      }
       held.forEach((p, i) => { inner[i].target = p.target })
       const [x0, y0, x1, y1] = bounds(held)
       if (x1 - x0 < 0.98 * width || y1 - y0 < 0.98 * height) resized = true
@@ -16142,6 +16169,36 @@ function inkCounterSpan(group, box) {
   return counter > size * size * 0.015 ? { w: (x1 - x0 + 1) / size, h: (y1 - y0 + 1) / size } : null
 }
 
+/** The posts two thirds down the frame, clear of the hook, and the underside of
+ *  the bars across the middle half. Ignore the gap between leaves when measuring the bars. */
+function seatInGate(frame, held, stroke, C) {
+  const region = inkBounds(frame), [x, y, right, top] = region, size = SETTLE_SIZE
+  const w = (right - x) / size, h = (top - y) / size
+  if (!(w > 0 && h > 0)) return false
+  const ink = fill(groupRings(frame), size, region)
+  const mid = size / 2, row = 2 * size / 3
+  let l = mid, r = mid
+  while (l && !ink[row * size + l - 1]) l--
+  while (r < size && !ink[row * size + r]) r++
+  if (!l || r === size || l === mid || r === mid) return false
+  const bars = []
+  for (let c = size / 4; c < 3 * size / 4; c++) {
+    let i = row
+    while (i && !ink[(i - 1) * size + c]) i--
+    if (i) bars.push(i)
+  }
+  if (!bars.length) return false
+  const roof = top - bars.sort((a, b) => a - b)[bars.length >> 1] * h
+  const opening = [x + l * w, y, x + r * w, roof]
+  const centreInk = centre(inkBounds(held)), middle = centre(opening)
+  const margin = Math.min(C.ROOM_MARGIN * stroke, 0.03 * (roof - y))
+  if (Math.abs(centreInk[0] - middle[0]) <= 2 * w && Math.abs(centreInk[1] - middle[1]) <= 3 * h &&
+      !near(frame, held, region, margin, size)) return false
+  const cells = Math.ceil(margin / Math.min(w, h))
+  return fitInside(frame, held, region, 2 * cells * Math.max(w, h) / C.ROOM_MARGIN, C,
+    { size, anchor: middle, room: bounds(held), drift: size / 24 })
+}
+
 /** The box of a group's ink, from the contours as drawn. */
 function inkBounds(group) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
@@ -17125,7 +17182,7 @@ function facing(a, b, axis, size = 250) {
  * enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, nearest where they stand
  * (`_fit_inside`). Answers whether a placement was found.
  */
-export function fitInside(outer, inner, region, stem, C, { size = 64, room = null, anchor = null, bounds = null } = {}) {
+export function fitInside(outer, inner, region, stem, C, { size = 64, room = null, anchor = null, bounds = null, drift = Infinity } = {}) {
   const w = (region[2] - region[0]) / size, h = (region[3] - region[1]) / size
   const margin = Math.max(1, pyRound(C.ROOM_MARGIN * stem / Math.max(w, h) / 2))
   const ink = grown(fill(groupRings(outer), size, region), size, margin)
@@ -17145,6 +17202,7 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
   const steps = Math.ceil(top / 0.05 * 0.6) + 2
   for (let s = 0; s < steps; s++) {
     const scale = top + s * -0.05
+    if (Number.isFinite(drift) && scale < FIT_FLOOR - 1e-8) break
     const hw = (x1 - x0) * scale / 2, hh = (y1 - y0) * scale / 2
     const box = [cx - hw, cy - hh, cx + hw, cy + hh]
     const moved = inner.map(p => ({ ...p, target: [cx + (p.target[0] - cx) * scale, cy + (p.target[1] - cy) * scale,
@@ -17178,10 +17236,16 @@ export function fitInside(outer, inner, region, stem, C, { size = 64, room = nul
       return true
     }
     const [ax, ay] = anchor ?? [cx, cy]
-    const wantRow = (region[3] - (ay + hh)) / h + r0 - pad, wantCol = (ax - hw - region[0]) / w + c0 - pad
+    // For a gate the anchor centres the visible mask at this scale, including asymmetric padding.
+    const wantRow = Number.isFinite(drift) ? (region[3] - ay) / h - mh / 2 : (region[3] - (ay + hh)) / h + r0 - pad
+    const wantCol = Number.isFinite(drift) ? (ax - region[0]) / w - mw / 2 : (ax - hw - region[0]) / w + c0 - pad
     // Free top-left corners in order of distance from where the parts stand, row-major among equals.
     const offsets = []
-    for (let R = 0; R + mh <= size; R++) for (let C0 = 0; C0 + mw <= size; C0++) offsets.push([(R - wantRow) ** 2 + (C0 - wantCol) ** 2, R, C0])
+    for (let R = 0; R + mh <= size; R++) for (let C0 = 0; C0 + mw <= size; C0++) {
+      // A hook can lift the part further than it can push it sideways.
+      if (Math.abs(C0 - wantCol) > drift || Math.abs(R - wantRow) > 2.5 * drift) continue
+      offsets.push([(R - wantRow) ** 2 + (C0 - wantCol) ** 2, R, C0])
+    }
     offsets.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]) || (a[2] - b[2]))
     const hit = offsets.find(([, R, C0]) => free(R, C0))
     if (!hit) continue

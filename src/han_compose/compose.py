@@ -2193,6 +2193,10 @@ INSTANCE_HOSTS = 12
 #: An enclosed part's room stays this many stroke widths clear of the enclosing part's ink: drawn
 #: parts come within half a stroke of it (枼 under the sweep of 尸 in 屟, 合 inside 匸 in 匼).
 ROOM_MARGIN = 0.4
+#: Frames whose upper half is filled and whose right leg ends in a hook: what they hold is fitted by its ink.
+GATES = frozenset("門门鬥")
+#: The raster a part held in such a frame is refitted on once the drawing is weighted.
+SETTLE_SIZE = 96
 #: The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕).
 CORNER_FRAMES = frozenset("厂广尸户戶戸疒麻厤厭产歹𠃜屵庚")
 #: Spelled-out halves that have a named cut-bearing component even when not folded via a standalone glyph.
@@ -2390,6 +2394,34 @@ class Placed:
         goal = np.array([(self.target[0] + self.target[2]) / 2, (self.target[1] + self.target[3]) / 2])
         weight = np.array(self.weight)
         return [(c.light + (c.heavy - c.light) * weight - centre) * scale + goal for c in self.part.contours]
+
+
+@dataclass
+class _Gate:
+    outer: list[Placed]
+    inner: list[Placed]
+    upside_down: bool = False
+
+    def seat(self, held: list[Placed], stroke: float) -> bool:
+        if not self.upside_down:
+            return _seat_in_gate(self.outer, held, stroke)
+
+        # Run the whole search upright, including its raster tie-breaking.
+        # A half-turn about the origin is its own inverse.
+        def turn(box: Box) -> Box:
+            x, y, right, top = box
+            return -right, -top, -x, -y
+
+        def upright(p: Placed) -> Placed:
+            part = Part([replace(c, light=-c.light, heavy=-c.heavy) for c in p.part.contours])
+            return replace(p, part=part, source=turn(p.source), target=turn(p.target))
+
+        local = [upright(p) for p in held]
+        if not _seat_in_gate([upright(p) for p in self.outer], local, stroke):
+            return False
+        for p, q in zip(held, local):
+            p.target = turn(q.target)
+        return True
 
 
 def _paths(tree: Node, wanted: str, at: tuple[int, ...] = ()) -> list[tuple[int, ...]]:
@@ -2747,6 +2779,8 @@ class Composer:
     #: Swept feet with the parts they hold, settled once the drawing is weighted.
     _sweeps: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
+    #: Each gate (`GATES`) with what stands in it, fitted again once the drawing is weighted.
+    _gates: list[_Gate] = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5201,6 +5235,7 @@ class Composer:
         self._columns.clear()
         self._sweeps = []
         self._spaced.clear()
+        self._gates.clear()
         self._beside_rows.clear()
         self._shared_frames.clear()
         tree, marks = described(sequence)
@@ -5249,12 +5284,19 @@ class Composer:
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
+            for gate in self._gates:
+                gate.outer = [carried.get(id(p), p) for p in gate.outer]
+                gate.inner = [carried.get(id(p), p) for p in gate.inner]
             self._sweeps = [[[carried.get(id(p), p) for p in group] for group in pair] for pair in self._sweeps]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
         if self.weighted:
             balance_upright(placed, self._balance)
             self._clear(placed)
+            # A part made smaller in a gate is weighted again at the size it now stands.
+            if self._settle_gates(placed):
+                balance_upright(placed, self._balance)
+                self._settle_gates(placed)
             # A part made smaller over a swept foot is weighted again at the size it now stands.
             if self._sweeps and _settle_sweeps(self._sweeps, placed, self.font.stem[0][0]):
                 self._balance(placed)
@@ -6050,6 +6092,7 @@ class Composer:
                 child = self._standalone_expanded_overlay(self._standalone_pyramid(
                     self._standalone_repeated_grid(child)))
             angle = turn_angle(node.note) if isinstance(node, Noted) else 180
+            first_gate = len(self._gates)
             if angle != 180:
                 out = self._node(child, turned_room(region, angle), at_root)
                 self._stand_on_yen(child, out)
@@ -6057,10 +6100,15 @@ class Composer:
                     # The strokes that wait for their part's last box take the one they are turned in.
                     fit_nested_host_chains(out)
                     turn_parts(out, region, angle)
+                    # The upright row scan no longer applies after baking the rotation.
+                    del self._gates[first_gate:]
                     self._spaced = turned_spacing(self._spaced, out, angle)
                 return out
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)
+            if op == "⿿":
+                for gate in self._gates[first_gate:]:
+                    gate.upside_down = not gate.upside_down
             for item in out:
                 axes = (0,) if op == "⿾" else (0, 1)
                 def reflect(points, item=item, axes=axes):
@@ -6649,6 +6697,8 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         _fit_under_cover(op, children, groups)
+        if op == "⿵" and children[0] in GATES:
+            self._gates.append(_Gate(groups[0], groups[1]))
         if op == "⿱" and children[-1] in BARRED_FEET:
             self._clear_of_legs(children[-1], groups)
         placed = [p for group in groups for p in group]
@@ -8560,6 +8610,38 @@ class Composer:
             if gaps is not None and least[axis] > gaps.min():
                 _apart(a, b, axis, least[axis] - float(gaps.min()))
 
+    def _settle_gates(self, placed: list[Placed]) -> bool:
+        """Centre the ink inside each weighted gate. Reweight the drawing if its size changed."""
+        if not self._gates:
+            return False
+        density = sum(self.ink("", p.part) * (p.scale[0] + p.scale[1]) / 2 for p in placed)
+        stroke = float(self.font.width(density, 0))
+        drawn, resized = {id(p) for p in placed}, False
+        for gate in self._gates:
+            outer, inner = gate.outer, gate.inner
+            if not outer or not inner or not all(id(p) in drawn and not p.cut and p.part.contours for p in (*outer, *inner)):
+                continue
+            held = [replace(p) for p in inner]
+            box = _target_box(held)
+            if not gate.seat(held, stroke):
+                continue
+            # Centre the pair inside its former extent without stretching either part.
+            def extent(group: list[Placed]) -> Box:
+                points = np.concatenate([r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)])
+                return (*points.min(axis=0), *points.max(axis=0))
+
+            before, after = extent(outer + inner), extent(outer + held)
+            if not np.allclose(before, after, atol=0.01):
+                room = fitted(after, before, 1.0)
+                for p in outer + held:
+                    p.target = mapped(p.target, after, room)
+            for p, q in zip(held, inner):
+                q.target = p.target
+            now = _target_box(held)
+            if now[2] - now[0] < 0.98 * (box[2] - box[0]) or now[3] - now[1] < 0.98 * (box[3] - box[1]):
+                resized = True
+        return resized
+
     @staticmethod
     def _stretch(source: Box, target: Box) -> float:
         """How much a part from `source` changes its proportions in `target`."""
@@ -9428,6 +9510,40 @@ def _crossed_bars(glyph: Part) -> bool:
     return rest.sum() <= 0.12 * ink.sum()
 
 
+def _seat_in_gate(frame: list[Placed], held: list[Placed], stroke: float) -> bool:
+    """Find the posts above the hook and the underside of the bars across the middle half.
+    The gap between leaves contributes no bar. Keep the ink centred while clearing the hook."""
+    region = x, y, right, top = _ink_box(frame)
+    size = SETTLE_SIZE
+    w, h = (right - x) / size, (top - y) / size
+    if w <= 0 or h <= 0:
+        return False
+    ink = fill([r for p in frame for r in _rings(p.part.contours, p.contours())], size, region)
+    mid, row = size // 2, 2 * size // 3
+    left = np.flatnonzero(ink[row, :mid])
+    right_side = np.flatnonzero(ink[row, mid:])
+    if not len(left) or not len(right_side):
+        return False
+    start, end = int(left[-1]) + 1, mid + int(right_side[0])
+    bars, cols = np.nonzero(ink[:row, size // 4:3 * size // 4])
+    if not len(bars) or start == mid or end == mid:
+        return False
+    underside = np.zeros(mid, dtype=int)
+    np.maximum.at(underside, cols, bars + 1)
+    edges = sorted(underside[underside > 0])
+    roof = top - edges[len(edges) // 2] * h
+    middle = (x + (start + end) * w / 2, (y + roof) / 2)
+    room, drawn = _target_box(held), _ink_box(held)
+    margin = min(ROOM_MARGIN * stroke, 0.03 * (roof - y))
+    if (abs((drawn[0] + drawn[2]) / 2 - middle[0]) <= 2 * w
+            and abs((drawn[1] + drawn[3]) / 2 - middle[1]) <= 3 * h
+            and not _near(frame, held, region, margin, size)):
+        return False
+    cells = math.ceil(margin / min(w, h))
+    return _fit_inside(frame, held, region, 2 * cells * max(w, h) / ROOM_MARGIN,
+                       size=size, anchor=middle, room=room, drift=size / 24)
+
+
 def _ink_box(group: list[Placed]) -> Box:
     """The ink's bounding box, not the box the part was fitted into."""
     boxes = [(c[:, 0].min(), c[:, 1].min(), c[:, 0].max(), c[:, 1].max())
@@ -9660,6 +9776,22 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
             Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, f"swept {placed.origin}")]
 
 
+def _target_box(group: list[Placed]) -> Box:
+    """The box a group of placed parts was fitted into."""
+    return (min(p.target[0] for p in group), min(p.target[1] for p in group),
+            max(p.target[2] for p in group), max(p.target[3] for p in group))
+
+
+def _near(outer: list[Placed], inner: list[Placed], region: Box, reach: float, size: int = 64) -> bool:
+    """Whether the inner parts' ink comes within `reach` of the enclosing part's."""
+    a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
+    b = fill([r for p in inner for r in _rings(p.part.contours, p.contours())], size, region)
+    rows, cols = np.nonzero(a)
+    across = math.ceil(reach * size / (region[2] - region[0]))
+    down = math.ceil(reach * size / (region[3] - region[1]))
+    return any(b[max(0, r - down): r + down + 1, max(0, c - across): c + across + 1].any() for r, c in zip(rows, cols))
+
+
 def _collision(outer: list[Placed], inner: list[Placed], region: Box, size: int = 64) -> float:
     """The share of the inner parts' ink lying on the enclosing part's."""
     a = fill([r for p in outer for r in _rings(p.part.contours, p.contours())], size, region)
@@ -9720,7 +9852,7 @@ def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
                 room: Box | None = None, anchor: tuple[float, float] | None = None,
-                bounds: Box | None = None, floor: float = 0.45) -> bool:
+                bounds: Box | None = None, floor: float = 0.45, drift: float = math.inf) -> bool:
     """The enclosed parts moved and scaled, together and in proportion, to the largest size at which
     their ink fits the enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, at the
     place nearest where they stand. Their own outline is fitted, not their box, so a part may tuck
@@ -9750,7 +9882,7 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
     pad = math.ceil(1.6 * out / min(w, h)) if out > 1e-6 * EM else 0
     blocked = np.fft.rfft2(ink.astype(float), s=(2 * size, 2 * size))
     top = 1.6 if room is None else min(1.6, (room[2] - room[0]) / max(x1 - x0, 1), (room[3] - room[1]) / max(y1 - y0, 1))
-    for scale in np.arange(top, floor, -0.05):
+    for scale in np.arange(top, floor - (1e-8 if math.isfinite(drift) else 0), -0.05):
         hw, hh = (x1 - x0) * scale / 2, (y1 - y0) * scale / 2
         box = (cx - hw, cy - hh, cx + hw, cy + hh)
         # The inner ink, scaled about its centre, rasterised in the region's grid.
@@ -9790,6 +9922,13 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
         want_row = (region[3] - (ay + hh)) / h + r0
         want_col = (ax - hw - region[0]) / w + c0
         rr, cc = np.nonzero(free)
+        if math.isfinite(drift):
+            # Centre the visible mask at this scale, including asymmetric padding.
+            want_row, want_col = (region[3] - ay) / h - mh / 2, (ax - region[0]) / w - mw / 2
+            centred = (abs(cc - want_col) <= drift) & (abs(rr - want_row) <= 2.5 * drift)
+            rr, cc = rr[centred], cc[centred]
+            if not len(rr):
+                continue
         k = int(np.argmin((rr - want_row) ** 2 + (cc - want_col) ** 2))
         top, left = region[3] - (rr[k] - r0) * h, region[0] + (cc[k] - c0) * w
         dx, dy = left - (cx - hw), top - (cy + hh)
