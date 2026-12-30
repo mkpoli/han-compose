@@ -45,3 +45,13 @@ def test_part_that_stands_clear_is_left_alone():
     before = inner.target
     assert not settle(outer, inner)
     assert inner.target == before
+
+
+def test_offset_part_moves_in_both_directions_without_shrinking():
+    outer, inner = gate(), placed(rect(185, 10, 585, 310))
+    assert not settle(outer, inner)  # no reweighting for a translation
+    left, bottom, right, top = inner.target
+    assert np.allclose((right - left, top - bottom), (400, 300))
+    assert abs((left + right) / 2 - 500) < 10
+    assert abs((bottom + top) / 2 - 250) < 10
+    assert not _near([outer], [inner], FACE, 10, 200)

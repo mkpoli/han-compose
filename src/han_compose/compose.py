@@ -5235,7 +5235,7 @@ class Composer:
             self._clear(placed)
             # A part made smaller in a gate is weighted again at the size it now stands.
             if self._settle_gates(placed):
-                self._balance(placed)
+                balance_upright(placed, self._balance)
                 self._settle_gates(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
@@ -8541,33 +8541,28 @@ class Composer:
                 _apart(a, b, axis, least[axis] - float(gaps.min()))
 
     def _settle_gates(self, placed: list[Placed]) -> bool:
-        """What stands in a gate (`GATES`) fitted again once both carry their weights: the thickened
-        bars and hook reach the part, which is moved clear of them by `ROOM_MARGIN` of a stroke, no
-        larger than it stood and inside the box its ink stood in. Whether a part was made smaller, so
-        that the caller can weight it again at its new size."""
+        """Centre the ink inside each weighted gate. Reweight the drawing if its size changed."""
+        if not self._gates:
+            return False
         density = sum(self.ink("", p.part) * (p.scale[0] + p.scale[1]) / 2 for p in placed)
         stroke = float(self.font.width(density, 0))
-        margin, drawn, resized = ROOM_MARGIN * stroke, {id(p) for p in placed}, False
+        drawn, resized = {id(p) for p in placed}, False
         for outer, inner in self._gates:
             if not outer or not inner or not all(id(p) in drawn and not p.cut for p in (*outer, *inner)):
                 continue
-            stood = _ink_box(inner)
-            # The raster covers the part and twice the margin round it, square so that its cells are.
-            side = max(stood[2] - stood[0], stood[3] - stood[1]) + 4 * margin
-            cx, cy, cell = (stood[0] + stood[2]) / 2, (stood[1] + stood[3]) / 2, side / SETTLE_SIZE
-            region = (cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2)
-            if not _near(outer, inner, region, margin, SETTLE_SIZE):
-                continue
-            # A cell of slack lets a part that is clear where it stands pass at its own size.
-            limit = (stood[0] - cell, stood[1] - cell, stood[2] + cell, stood[3] + cell)
             held = [replace(p) for p in inner]
             box = _target_box(held)
-            # `_fit_inside` clears half of `ROOM_MARGIN` of the width it is given, to the nearest cell.
-            if not _fit_inside(outer, held, region, 2 * stroke + cell / ROOM_MARGIN, size=SETTLE_SIZE, room=box, bounds=limit):
+            if not _seat_in_gate(outer, held, stroke):
                 continue
-            # A placement under a cell from where the part stood is the raster's rounding, not a move.
-            if max(abs(a - b) for p, q in zip(held, inner) for a, b in zip(p.target, q.target)) < cell:
-                continue
+            # A foot can project below the gate before fitting. Return the pair to that extent.
+            def extent(group: list[Placed]) -> Box:
+                points = np.concatenate([r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)])
+                return (*points.min(axis=0), *points.max(axis=0))
+
+            before, after = extent(outer + inner), extent(outer + held)
+            if not np.allclose(before, after, atol=0.01):
+                for p in outer + held:
+                    p.target = mapped(p.target, after, before)
             for p, q in zip(held, inner):
                 q.target = p.target
             now = _target_box(held)
@@ -9442,6 +9437,40 @@ def _crossed_bars(glyph: Part) -> bool:
     return rest.sum() <= 0.12 * ink.sum()
 
 
+def _seat_in_gate(frame: list[Placed], held: list[Placed], stroke: float) -> bool:
+    """Find the posts above the hook and the underside of the bars across the middle half.
+    The gap between leaves contributes no bar. Keep the ink centred while clearing the hook."""
+    region = x, y, right, top = _ink_box(frame)
+    size = SETTLE_SIZE
+    w, h = (right - x) / size, (top - y) / size
+    if w <= 0 or h <= 0:
+        return False
+    ink = fill([r for p in frame for r in _rings(p.part.contours, p.contours())], size, region)
+    mid, row = size // 2, 2 * size // 3
+    left = np.flatnonzero(ink[row, :mid])
+    right_side = np.flatnonzero(ink[row, mid:])
+    if not len(left) or not len(right_side):
+        return False
+    start, end = int(left[-1]) + 1, mid + int(right_side[0])
+    bars, cols = np.nonzero(ink[:row, size // 4:3 * size // 4])
+    if not len(bars) or start == mid or end == mid:
+        return False
+    underside = np.zeros(mid, dtype=int)
+    np.maximum.at(underside, cols, bars + 1)
+    edges = sorted(underside[underside > 0])
+    roof = top - edges[len(edges) // 2] * h
+    middle = (x + (start + end) * w / 2, (y + roof) / 2)
+    room, drawn = _target_box(held), _ink_box(held)
+    margin = min(ROOM_MARGIN * stroke, 0.03 * (roof - y))
+    if (abs((drawn[0] + drawn[2]) / 2 - middle[0]) <= 2 * w
+            and abs((drawn[1] + drawn[3]) / 2 - middle[1]) <= 3 * h
+            and not _near(frame, held, region, margin, size)):
+        return False
+    cells = math.ceil(margin / min(w, h))
+    return _fit_inside(frame, held, region, 2 * cells * max(w, h) / ROOM_MARGIN,
+                       size=size, anchor=middle, room=room, drift=size / 24)
+
+
 def _ink_box(group: list[Placed]) -> Box:
     """The ink's bounding box, not the box the part was fitted into."""
     boxes = [(c[:, 0].min(), c[:, 1].min(), c[:, 0].max(), c[:, 1].max())
@@ -9740,7 +9769,7 @@ def _cap_flat_inner(inner: list[Placed], room: Box) -> None:
 
 def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: float, size: int = 64,
                 room: Box | None = None, anchor: tuple[float, float] | None = None,
-                bounds: Box | None = None) -> bool:
+                bounds: Box | None = None, drift: float = math.inf) -> bool:
     """The enclosed parts moved and scaled, together and in proportion, to the largest size at which
     their ink fits the enclosing part's opening, clear of its ink by `ROOM_MARGIN` stems, at the
     place nearest where they stand. Their own outline is fitted, not their box, so a part may tuck
@@ -9766,7 +9795,7 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     blocked = np.fft.rfft2(ink.astype(float), s=(2 * size, 2 * size))
     top = 1.6 if room is None else min(1.6, (room[2] - room[0]) / max(x1 - x0, 1), (room[3] - room[1]) / max(y1 - y0, 1))
-    for scale in np.arange(top, 0.45, -0.05):
+    for scale in np.arange(top, 0.45 - (1e-8 if math.isfinite(drift) else 0), -0.05):
         hw, hh = (x1 - x0) * scale / 2, (y1 - y0) * scale / 2
         box = (cx - hw, cy - hh, cx + hw, cy + hh)
         # The inner ink, scaled about its centre, rasterised in the region's grid.
@@ -9805,6 +9834,13 @@ def _fit_inside(outer: list[Placed], inner: list[Placed], region: Box, stem: flo
         want_row = (region[3] - (ay + hh)) / h + r0
         want_col = (ax - hw - region[0]) / w + c0
         rr, cc = np.nonzero(free)
+        if math.isfinite(drift):
+            # Centre the visible mask at this scale, including asymmetric padding.
+            want_row, want_col = (region[3] - ay) / h - mh / 2, (ax - region[0]) / w - mw / 2
+            centred = (abs(cc - want_col) <= drift) & (abs(rr - want_row) <= 2.5 * drift)
+            rr, cc = rr[centred], cc[centred]
+            if not len(rr):
+                continue
         k = int(np.argmin((rr - want_row) ** 2 + (cc - want_col) ** 2))
         top, left = region[3] - (rr[k] - r0) * h, region[0] + (cc[k] - c0) * w
         dx, dy = left - (cx - hw), top - (cy + hh)

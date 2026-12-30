@@ -13,7 +13,7 @@ const placed = (...contours) => {
 }
 /** 門 with its bars filled down to 500 and a hook at the foot of the right leg. */
 const gate = () => placed(rect(100, 0, 160, 900), rect(840, 0, 900, 900), rect(100, 500, 450, 900), rect(550, 500, 900, 900), rect(740, 0, 840, 50))
-const settle = (outer, inner) => Composer.prototype.settleSweeps.call({ C: constants, stroke: [60, 60], sweeps: [[[outer], [inner]]] })
+const settle = (outer, inner) => Composer.prototype.settleSweeps.call({ C: constants, stroke: [60, 60], sweeps: [[[Object.assign(outer, { gateFrame: true })], [inner]]] })
 const face = [0, 0, 1000, 1000]
 
 it('brings a part that runs into the bars and the hook of 門 clear of both', () => {
@@ -31,4 +31,15 @@ it('leaves a part alone that stands clear of 門', () => {
   const outer = gate(), inner = placed(rect(300, 120, 700, 420)), before = inner.target.slice()
   expect(settle(outer, inner)).toBe(false)
   expect(inner.target).toEqual(before)
+})
+
+it('centres an offset part in both directions before reducing it', () => {
+  const outer = gate(), inner = placed(rect(185, 10, 585, 310))
+  expect(settle(outer, inner)).toBe(false) // no reweighting for a translation
+  const [l, b, r, t] = inner.target
+  expect(r - l).toBeCloseTo(400)
+  expect(t - b).toBeCloseTo(300)
+  expect(Math.abs((l + r) / 2 - 500)).toBeLessThan(10)
+  expect(Math.abs((b + t) / 2 - 250)).toBeLessThan(10)
+  expect(near([outer], [inner], face, 10, 200)).toBe(false)
 })
