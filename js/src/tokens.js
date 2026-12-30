@@ -1,7 +1,7 @@
 // @ts-check
 // The tokens of a sequence field: each part, operator and loose mark with the offsets a caret and a
 // selection use. The syntax is the text layer's (`tree.js`); a token is one description at one path.
-import { EMPTY_MARKS, arity, customAt, emojiChain, emojiPrefix, hangulClusterAt, isMark, isNode, isSelector, isSpace, isToneMark, modifierAt, parseDescription, strokeChain, takesModifier } from './tree.js'
+import { EMPTY_MARKS, arity, customAt, emojiChain, emojiPrefix, gaModifierAt, hangulClusterAt, isMark, isNode, isSelector, isSpace, isToneMark, modifierAt, parseDescription, strokeChain, takesModifier } from './tree.js'
 
 /**
  * @typedef {{ path: number[], start: number, end: number, tokenEnd: number, text: string, noteStart?: number, noteEnd?: number }} Token
@@ -68,8 +68,11 @@ export function tokens(text) {
     else {
       at += char.length
       if (n) {
-        const note = takesModifier(char) ? modifierAt(chars, 1) : ''
-        if (note) { noteStart = at; at += note.length + 2; noteEnd = at }
+        let offset = 1
+        const note = takesModifier(char) ? modifierAt(chars, offset) : ''
+        if (note) { noteStart = at; at += note.length + 2; offset += [...note].length + 2; noteEnd = at }
+        const ga = gaModifierAt(chars, offset)
+        if (ga) { if (!noteStart) noteStart = at; at += ga.length + 3; noteEnd = at }
       } else if (!isSpace(char)) selector()
     }
     // An empty slot or blank space keeps a mark out, as it parses.

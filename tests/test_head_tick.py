@@ -10,15 +10,40 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import compose_ids
 
+from han_compose.compose import _ink_box, raster
 from han_compose.head_tick import ticked_frame
 
 
-def _compose(style: str, sequence: str):
+def _composer(style: str):
     try:
-        comp = compose_ids._composer(style)
+        return compose_ids._composer(style)
     except (FileNotFoundError, OSError) as missing:
         pytest.skip(str(missing))
-    return comp.compose(sequence)
+
+
+def _compose(style: str, sequence: str):
+    return _composer(style).compose(sequence)
+
+
+@pytest.mark.parametrize("style", ["sans", "serif", "woodblock", "fangsong", "regular", "pen-writing"])
+def test_bar_and_falling_stroke_join_the_bowl_even_under_a_roof(style: str) -> None:
+    comp = _composer(style)
+    for sequence in ("⿱丆皿", "⿱宀⿱丆皿"):
+        parts = comp.compose(sequence)
+        *roof, body = parts
+        assert len(roof) == sequence.count("宀")
+        mask = raster([body], 384)
+        rows = mask.any(axis=1).nonzero()[0]
+        assert len(rows) == rows[-1] - rows[0] + 1
+        # A wide bar followed by a short narrow stroke, then the four uprights of 皿.
+        assert mask[rows[: len(rows) // 6]].sum(axis=1).max() > 90
+        middle = mask[rows[2 * len(rows) // 3]]
+        assert (middle[1:] & ~middle[:-1]).sum() == 4
+        comp._shared_off = True
+        try:
+            assert _ink_box(parts) == pytest.approx(_ink_box(comp.compose(sequence)), abs=0.1)
+        finally:
+            comp._shared_off = False
 
 
 def test_only_a_falling_stroke_over_a_frame_is_a_tick() -> None:

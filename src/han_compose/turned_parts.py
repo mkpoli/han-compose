@@ -205,17 +205,18 @@ def turn_parts(parts: list[Placed], region: Box, angle: int) -> None:
 
 
 def turned_spacing(spaced: list[tuple], parts: list[Placed], angle: int) -> list[tuple]:
-    """Neighbours kept apart, `(axis, first, second)`, once `parts` are turned: they stand along the other
-    axis, the first on the left or above, whatever mirrors lie between. Between the axes no gap is kept."""
+    """Neighbours kept apart, `(axis, first, second)`, the first on the left or above, once `parts` are
+    turned by `angle`, or mirrored left to right (`angle` 0). A quarter turn stands them along the other
+    axis; between the axes no gap is kept."""
     turned, out = {id(p) for p in parts}, []
     for pair in spaced:
         axis, a, b = pair
         if not all(id(p) in turned for p in (*a, *b)):
             out.append(pair)
         elif angle % 90 == 0:
-            along = 1 - axis
-            first, second = (min(p.target[along] for p in group) + max(p.target[along + 2] for p in group) for group in (a, b))
-            out.append((along, a, b) if (first < second) == (along == 0) else (along, b, a))
+            back = angle == 180 or (angle != 90 if axis == 0 else angle == 90)
+            along = 1 - axis if angle % 180 else axis
+            out.append((along, b, a) if back else (along, a, b))
     return out
 
 
