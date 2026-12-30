@@ -2748,7 +2748,7 @@ class Composer:
     #: Swept feet with the parts they hold, settled once the drawing is weighted.
     _sweeps: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
-    #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
+    #: Shared frames and joined parts (by id), disabled while measuring the ordinary drawing.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _measuring_bends: bool = field(default=False, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5307,9 +5307,7 @@ class Composer:
                 p.target = mapped(p.target, source, target)
 
     def _keep_shared_extent(self, sequence: str, placed: list[Placed]) -> None:
-        """A drawing with a frame several corners share (`_shared_rooms`) spans the ink the same
-        sequence covers drawn without shared frames: the corners change where the parts sit inside
-        the character, not its size in the em."""
+        """Shared frames and joined strokes keep the ink extent of the ordinary layout."""
         if self._shared_off or not any(id(p) in self._shared_frames for p in placed) or any(p.cut for p in placed):
             return
         self._shared_off = True
@@ -5907,6 +5905,11 @@ class Composer:
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
+        if type(node) is tuple and node == ("⿱", "丆", "皿") and not self._shared_off:
+            joined = self._barred_blood(region)
+            if joined is not None:
+                self._shared_frames.add(id(joined))
+                return [joined]
         ticked = self._head_tick(node, region, at_root, regroup)
         if ticked is not None:
             return ticked
@@ -7487,6 +7490,34 @@ class Composer:
         # A bare stem in a box of its own is brought to a freestanding one's width.
         return [Placed(stem, stem.box, (x - half, foot, x + half, top(x) if callable(top) else top), native=self.ink("丨"),
                        origin="glyph 丨", balance_box=self.face) for x in at]
+
+    def _barred_blood(self, region: Box) -> Placed | None:
+        """𮕜 (⿱丆皿) shares the short falling stroke of 血. Seat 一 on its tip before
+        the stack under 宀 is spaced, so the cover cannot open either joint."""
+        if not self.hosted or any(ch in self.exclude for ch in "丆皿一血"):
+            return None
+        body, bar = self.font.glyph("血"), self.font.glyph("一")
+        if body is None or bar is None:
+            return None
+        l, b, r, t = body.box
+        width = r - l
+        x0, y0, x1, y1 = bar.box
+        if width <= 0 or b >= t or x0 >= x1 or y0 >= y1:
+            return None
+        # The witness (R+222D) has a bar four fifths as wide as the foot of 皿.
+        scale = 0.8 * width / (x1 - x0)
+        target = (l + 0.1 * width, t, r - 0.1 * width, t + scale * (y1 - y0))
+        tip = ink_across([Placed(body, body.box, body.box)], 1, t - 0.02 * (t - b))
+        if tip is None:
+            return None
+        cross = ink_across([Placed(bar, bar.box, target)], 0, sum(tip) / 2)
+        if cross is None:
+            return None
+        drop = sum(cross) / 2 - t
+        target = (target[0], t - drop, target[2], target[3] - drop)
+        top = [self._map_contour_to_box(c, mapped(c.box, bar.box, target)) for c in bar.contours]
+        part = Part(top + body.contours)
+        return self._place(part, region, self.ink("血", part), "一 over 血")
 
     def _head_tick(self, node: Node, region: Box, at_root: bool, regroup: bool) -> list[Placed] | None:
         """A falling stroke over a frame drawn as the short tick the face gives 舟 (`head_tick`), or None for
