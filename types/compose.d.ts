@@ -111,6 +111,8 @@ export declare class Composer {
     fontStyle: string;
     keepBars: boolean;
     hosted: boolean;
+    plain: boolean;
+    measuringBends: boolean;
     weighted: any;
     staticFace: boolean;
     stem0: any;
@@ -587,6 +589,9 @@ export declare class Composer {
     /** What one drawing gathers as it goes, emptied before it starts. */
     resetDrawing(): void;
     compose(sequence: any, marks?: string): any;
+    /** Measure the chain in its ordinary layout, then fit the joined stroke and
+     *  its neighbours together so the contact survives the change of scale. */
+    keepBentExtent(sequence: any, parts: any): void;
     /** Whether `tree` is drawn in cells (`compose`'s `layout: 'auto'`): no character spells it as a
      *  whole, it has at least `CELL_LEAVES` leaves, every leaf is a glyph or an empty slot, and every
      *  node is an axis or an enclosure this layout splits without approximation. A description this
@@ -2323,6 +2328,12 @@ export declare class Composer {
     fitUnderLao(groups: any, lower: any, cover: any, region: any): void;
     /** Clear the diagonal by yielding height, retaining the lower form's width and baseline. */
     clearLaoSeat(top: any, bot: any, frame: any, narrow: any): void;
+    /** A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
+     *  written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
+     *  down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111). */
+    fitUnderWave(groups: any, head: any): void;
+    /** An upright bent stroke beside a part: as high as that part's ink. */
+    fitBesideBent(children: any, groups: any): void;
     fitUnderCover(op: any, children: any, groups: any, region: any): void;
     /** The parts of the child's topmost operand, when the child is a vertical stack drawn as more
      *  than one operand. A child drawn as one piece has no operand to read, and a row (⿰, ⿲) has no

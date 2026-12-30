@@ -1,3 +1,9 @@
+/**
+ * The segments each stroke is written with: H rightward, S downward, P down-left, N down-right,
+ * T up-right, and the clockwise quarter arcs a–d. A hook ends a stroke without moving its end.
+ * @type {Readonly<Record<string, string>>}
+ */
+export declare const SEGMENTS: Readonly<Record<string, string>>;
 /** CJK Strokes block (U+31C0–U+31E5) aliases for the canonical Han strokes the exports carry.
  *  @type {Readonly<Record<string, string>>} */
 export declare const STROKE_ALIASES: Readonly<Record<string, string>>;
