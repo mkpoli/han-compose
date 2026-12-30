@@ -4338,12 +4338,12 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
+      if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       if (marks) out.push(...markParts(this, marks, frame, face))
       clearHookContacts(this, out)
       if (!this.partial) this.clearGate(out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
-      if (!this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       if (!this.partial) settleStemOverlays(out)
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out

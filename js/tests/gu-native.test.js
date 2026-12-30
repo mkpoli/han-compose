@@ -6,7 +6,7 @@ import outlines from './fixtures/gu.json' with { type: 'json' }
 
 const ten = character('十', [[80, 350, 920, 420], [465, -20, 535, 810]])
 const source = G => {
-  const entries = { ...records, 十: ten, 古: { k: '古', G, ink: 5000, o: G.p.length, nl: G.p.length } }
+  const entries = { ...records, '⿱十口': { k: '⿱十口', e: '古' }, 'ˊ': character('ˊ', [[200, 200, 400, 400]]), 十: ten, 古: { k: '古', s: '⿱十口', G, ink: 5000, o: G.p.length, nl: G.p.length } }
   const data = { ...files, ...shards('g', Object.entries(entries)) }
   return createSource(async path => data[path] && new Uint8Array(Buffer.from(data[path])).buffer)
 }
@@ -33,3 +33,11 @@ for (const [fontStyle, glyph] of Object.entries(outlines)) {
     expect(different / mask.length).toBeLessThan(0.001)
   })
 }
+
+test('a tone mark beside 古 stays outside the two editable pieces', async () => {
+  const src = source(outlines.sans)
+  const native = await compose(src, '⿱十口ˊ')
+  expect(native.origins).toEqual(['glyph 古', 'mark ˊ'])
+  const editable = await compose(src, '⿱十口ˊ', { separate: true })
+  expect(editable.origins).toEqual(['host 古', 'host 古', 'mark ˊ'])
+})
