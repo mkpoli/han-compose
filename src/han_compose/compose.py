@@ -3919,8 +3919,11 @@ class Composer:
                     and (shape & ~grown).sum() <= missing * max(shape.sum(), 1))
 
         if fellows:
+            # The head of a surround sits higher or lower with what it holds, which moves most of its
+            # ink: `stroke_check` alone compares it, with the hollows lined up, as in JavaScript.
             need = max(TYPICAL_AGREE, math.ceil(TYPICAL_SHARE * len(shapes)))
-            if sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need:
+            if (place not in stroke_check.HOLLOWS
+                    and sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need):
                 return False
         elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
             return False
