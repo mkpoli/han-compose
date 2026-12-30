@@ -74,3 +74,19 @@ test('such a top gives way as far as the network moves it from the parts its hos
   // The head of the part below rises with the foot of the top.
   expect(dense[1][3] - over[1][3]).toBeCloseTo(raised, 3)
 })
+
+test('𠫤 keeps the bend of 厷 whole under the short cross even when the stack is narrow', () => {
+  const records = new Map([...'乂㐅厷'].map(ch => [ch, character(ch, box)]))
+  for (const exclude of [['𠫤'], ['𠫤', '㐅']]) {
+    const c = new Composer({ manifest: { constants, spelled: [] }, layout,
+      rec: key => records.get(key) ?? null, hosts: () => [], places: () => [] }, { exclude })
+    c.learnedBoxes = () => [[200, 380, 710, 800], [190, 0, 720, 460]]
+    const [top, base] = c.learned('⿱', ['乂', '厷'], null)
+    expect(top.origin).toBe(exclude.includes('㐅') ? 'glyph 乂' : 'glyph 㐅')
+    expect(base.origin).toBe('glyph 厷')
+    expect(base.target).toEqual([190, 0, 720, 544])
+    expect(top.target[1]).toBe(528)
+    expect(top.branch).toEqual([0])
+    expect(base.branch).toEqual([1])
+  }
+})
