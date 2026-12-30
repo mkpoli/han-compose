@@ -216,3 +216,21 @@ describe('a part taken out of a character', () => {
     expect(onlyBundled(`⿰${a}㇯${a}${b}`)).toBe(false)
   })
 })
+
+it('opens the upper bar of 䖝 with the drawing of 𭕿, including inside a row (#1023)', async () => {
+  for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    const glyph = character('𭕿', [[100, 0, 900, 80], [460, 0, 520, 800]])
+    const exported = ['sans', 'serif'].includes(fontStyle) ? { '𭕿': glyph } : {}
+    const src = sourceOf({ ...exported, 䖝: character('䖝', MOUTH), 一: character('一', [UPPER]), 木: records.木 })
+    const options = { fontStyle, separate: true }
+    const open = await compose(src, '㇯䖝一', options)
+    const reference = await compose(src, '𭕿', options)
+    expect(open.d).toBe(reference.d)
+    expect(open.cut).toBeFalsy()
+    const row = await compose(src, '⿰㇯䖝一木', options)
+    expect(row.parts.map(p => p.leaf)).toEqual([0, 2])
+    expect(row.parts[0].origin).toBe(reference.parts[0].origin)
+    const numbered = await compose(src, '㇯[1]䖝一', options)
+    expect(numbered.d).not.toBe(reference.d)
+  }
+})

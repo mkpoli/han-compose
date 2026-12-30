@@ -15175,6 +15175,13 @@ export class Composer {
     const children = node.slice(1)
     const [base, taken] = children, index = takenIndex(node)
     const single = singleStroke(taken), explicit = single && !lastStroke(node)
+    // ㇯䖝一 names 𭕿. Its missing bar is the start of 𠃍, so taking a whole 一 removes the base.
+    if (keyOf(node) === '㇯䖝一' && !['𭕿', '䖝', '一', '㇯䖝一'].some(ch => this.excluded(ch))) {
+      const cut = this.declaredParts('𭕿', region, atRoot)
+      const glyph = !cut && this.glyph('𭕿')
+      const open = cut?.[0] ?? (glyph && this.place(glyph, region, this.ink('𭕿'), 'glyph 𭕿'))
+      if (open) return [{ ...open, leafSpan: 2 }]
+    }
     if (this.hosted && !node.note && base === '𧰧' && taken === '㇒') {
       const native = this.pigStroke(region, 'lower')
       if (native) {

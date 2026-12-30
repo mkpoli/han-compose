@@ -370,3 +370,23 @@ def test_omit_strokes_flattens_nested_same_axis_stacks():
     # [首] removes top bar (lower remaining y), [末] removes bottom bar (higher remaining y).
     assert max(p.target[3] for p in first) < max(p.target[3] for p in last)
     assert min(p.target[1] for p in first) < min(p.target[1] for p in last)
+
+
+def test_open_chong_preserves_the_lower_bar_and_base():
+    for style in ("regular", "pen-writing", "woodblock", "fangsong"):
+        c = fixture()
+        c.font.style = SimpleNamespace(name=style)
+        drawn = c.compose("㇯䖝一")
+        assert len(drawn) == 1 and not drawn[0].cut
+        mask = compose.raster(drawn, 400)
+        x0, _, x1, _ = drawn[0].target
+        for share in (0.32, 0.64):
+            column = mask[:, int((x0 + share * (x1 - x0)) * 0.4)]
+            assert np.count_nonzero(column[1:] & ~column[:-1]) == 3
+
+
+def test_open_chong_uses_the_encoded_glyph_when_available():
+    c = fixture()
+    glyph = c.font.glyph("木")
+    c.font.glyph = {"𭕿": glyph}.get
+    assert c.compose("㇯䖝一")[0].part is glyph
