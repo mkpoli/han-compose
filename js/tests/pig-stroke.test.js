@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { pointsBox } from '../src/geometry.js'
+import { pointsBox, raster } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
 import regularPig from './fixtures/regular-pig.json' with { type: 'json' }
 // Nôm Na Tống, Zhuque FangSong, Kureedo, the Serif and Regular fallback outlines (exports bb67056 and bdfd736).
@@ -38,6 +38,10 @@ for (const [fontStyle, records] of Object.entries(branches)) {
     expect(right).toBeGreaterThan(l + (r - l) * 0.42)
     expect(top).toBeLessThan(b + (t - b) * 0.7)
     expect(bottom).toBeLessThan(b + (t - b) * 0.3)
+    const kept = raster([body], 400)
+    const branch = raster([{ ...stroke, cut: false }], 400)
+    expect(branch.some(Boolean)).toBe(true)
+    expect(branch.some((v, i) => v && kept[i])).toBe(false)
     expect(draw(false, '㇯𧰧㇒')[0].part.contours).toEqual(body.part.contours)
   })
 }
