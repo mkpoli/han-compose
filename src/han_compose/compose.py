@@ -5069,7 +5069,7 @@ class Composer:
             if isinstance(joined, str):
                 return joined
             alias = COMPOUND_HALVES.get(key(joined))
-            return alias if alias and alias not in self.exclude else joined
+            return alias if alias and alias not in self.exclude and self._draws(alias) else joined
 
         first, second = _fold_half(raw_first), _fold_half(raw_second)
         if op not in ENCLOSE or isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):

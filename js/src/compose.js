@@ -8500,19 +8500,19 @@ export class Composer {
     let spelled
     try { spelled = this.parse(this.sequenceOf(outer) ?? '') } catch { return null }
     if (!Array.isArray(spelled) || spelled.length !== 3) return null
+    const draws = part => Array.isArray(part) ? part.slice(1).every(draws)
+      : Boolean(this.drawnGlyph(part) ?? this.borrowedGlyph(part) ?? this.sequenceOf(part)) || this.data.places(part).length > 0 || isPua(part)
     const foldHalf = part => {
       if (!Array.isArray(part)) return part
       const joined = this.joined(part)
       if (typeof joined === 'string') return joined
       const alias = COMPOUND_HALVES.get(keyOf(joined))
-      return alias && !this.excluded(alias) ? alias : joined
+      return alias && !this.excluded(alias) && draws(alias) ? alias : joined
     }
     const [head, rawFirst, rawSecond] = spelled
     const first = foldHalf(rawFirst), second = foldHalf(rawSecond)
     const leaves = n => Array.isArray(n) ? n.slice(1).reduce((sum, kid) => sum + leaves(kid), 0) : 1
     const form = `${op}${head}`
-    const draws = part => Array.isArray(part) ? part.slice(1).every(draws)
-      : Boolean(this.drawnGlyph(part) ?? this.borrowedGlyph(part) ?? this.sequenceOf(part)) || this.data.places(part).length > 0 || isPua(part)
     if (!draws(first) || !draws(second)) return null
     if (form === '⿸⿰' && CORNER_FRAMES.has(second) && !CORNER_FRAMES.has(outer) && !isStroke(first))
       return { tree: ['⿰', first, ['⿸', second, inner]], innerIndex: leaves(first) + leaves(second) }
@@ -8520,7 +8520,7 @@ export class Composer {
     if (form === '⿴⿰') return { tree: ['⿲', first, inner, second], innerIndex: leaves(first) }
     if (form === '⿴⿱') return { tree: ['⿳', first, inner, second], innerIndex: leaves(first) }
     if (form === '⿸⿱') return { tree: ['⿱', first, ['⿰', second, inner]], innerIndex: leaves(first) + leaves(second) }
-    if (form === '⿸⿰') return { tree: ['⿰', first, ['⿱', second, inner]], innerIndex: leaves(first) + leaves(second) }
+    if (form === '⿸⿰' && !CORNER_FRAMES.has(outer)) return { tree: ['⿰', first, ['⿱', second, inner]], innerIndex: leaves(first) + leaves(second) }
     if (form === '⿹⿰') return { tree: ['⿰', ['⿱', first, inner], second], innerIndex: leaves(first) }
     if (form === '⿷⿸') return { tree: ['⿸', first, ['⿱', inner, second]], innerIndex: leaves(first) }
     if (form === '⿺⿺') {
