@@ -2100,7 +2100,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
-    if (node === '𪜀' && style === 'pen-writing') for (const ch of '丨㇇一') out.add(ch)
+    if (node === '𪜀' && (style === 'pen-writing' || style === 'fangsong')) for (const ch of '丨㇇一') out.add(ch)
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -3802,12 +3802,14 @@ export class Composer {
       const yen = this.yenGlyph()
       if (yen) return yen
     }
-    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch) ?? this.penWangBase(ch))
+    const wang = ch === '𪜀' && (!g || g.f === 1) ? this.penWangBase(ch) : null
+    return wang ?? this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
   }
   /** U+2A700 in data/vocab/han-ids.tsv. The right turn of 𪜀 in 𱺵 falls to the
-   * left, as in the Nôm Na Tống glyph. Pen's standalone 𠃑 ends vertically. */
+   * left, as in the Nôm Na Tống glyph. Synthesized from native 丨, ㇇, 一 in Pen Writing
+   * (where 𪜀 is absent) and Fangsong (where 𪜀 otherwise falls back to a foreign font). */
   penWangBase(ch) {
-    if (ch !== '𪜀' || this.fontStyle !== 'pen-writing' || [...'𪜀丨㇇一'].some(c => this.excluded(c))) return null
+    if (ch !== '𪜀' || (this.fontStyle !== 'pen-writing' && this.fontStyle !== 'fangsong') || [...'𪜀丨㇇一'].some(c => this.excluded(c))) return null
     const stem = this.glyph('丨'), bend = this.glyph('㇇'), bar = this.glyph('一')
     if (!stem || !bend || !bar) return null
     const stroke = (part, target) => placed(part, part.box, target, partInk(part), 'stroke of 𪜀')
@@ -3949,6 +3951,10 @@ export class Composer {
     if (ch === '円' && record?.v !== 1) {
       const yen = this.yenGlyph()
       if (yen) return yen
+    }
+    if (ch === '𪜀' && (!record || record.f === 1)) {
+      const wang = this.penWangBase(ch)
+      if (wang) return wang
     }
     if (!record) {
       if (ch === '𮝾') {
