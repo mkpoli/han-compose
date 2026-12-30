@@ -12,6 +12,7 @@ import { shiTopPart } from './shi-part.js'
 import { resolveGaoForm } from './gao-forms.js'
 import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
+import jiVariant from './ji-variant.json' with { type: 'json' }
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -2866,6 +2867,10 @@ export class Composer {
     }
     let own = this.data.rec(key, true)
     const hooked = key === '負\u{E0102}'
+    if (key === '卽\u{E0102}' && (!own?.G || own.G.bundled) && Object.hasOwn(jiVariant, this.fontStyle)) {
+      const donors = this.fontStyle === 'fangsong' ? '即白丨二' : '卽丨二'
+      if (![...donors].some(this.excluded)) own = { G: jiVariant[this.fontStyle] }
+    }
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
