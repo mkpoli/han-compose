@@ -255,6 +255,14 @@
       "types": "./types/si-occurrences.d.ts",
       "default": "./src/si-occurrences.js"
     },
+    "./twenty-catalogue": {
+      "types": "./types/twenty-catalogue.d.ts",
+      "default": "./src/twenty-catalogue.js"
+    },
+    "./twenty-occurrences": {
+      "types": "./types/twenty-occurrences.d.ts",
+      "default": "./src/twenty-occurrences.js"
+    },
     "./sui-forms": {
       "types": "./types/sui-forms.d.ts",
       "default": "./src/sui-forms.js"

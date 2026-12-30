@@ -82,7 +82,7 @@ export function makePart(contours, box, reverse = false) {
 }
 
 /** A contour's signed area, y up; its sign is its winding. */
-const signedArea = flat => {
+export const signedArea = flat => {
   let sum = 0
   for (let i = 0, n = flat.length; i < n; i += 2) {
     const j = (i + 2) % n
