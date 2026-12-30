@@ -17,6 +17,7 @@ import { deflateRawSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { cachedFetch } from '../bin/export-cache.js'
+import { commoner } from '../src/common-character.js'
 import { PUBLIC_EXPORTS, eachLimited } from '../src/typst.js'
 
 const args = process.argv.slice(2)
@@ -128,8 +129,12 @@ for (const [id, list] of lists) {
 const chars = identity.characters.split('\n'), seqs = identity.sequences.split('\n')
 // Identity: `S\t<character>` its sequence (every character, for expansion) and `S\t<sequence>`
 // the base character it describes.
-const described = new Map()
-for (let i = 0; i < chars.length; i++) { put(`S\t${chars[i]}`, () => seqs[i]); described.set(seqs[i], chars[i]) }
+const described = new Map(), undrawn = new Set(identity.undrawn ? identity.undrawn.split('\n') : [])
+for (let i = 0; i < chars.length; i++) { 
+  put(`S\t${chars[i]}`, () => seqs[i])
+  const other = described.get(seqs[i])
+  if (!undrawn.has(chars[i]) && (other === undefined || commoner(chars[i], other))) described.set(seqs[i], chars[i])
+}
 for (const [seq, ch] of Object.entries(identity.e ?? {})) described.set(seq, ch)
 for (const [seq, ch] of described) if (ch && base.has(ch) && seq !== ch) put(`E\t${seq}`, () => ch)
 
