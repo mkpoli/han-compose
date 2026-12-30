@@ -402,6 +402,10 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
+/** The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕). */
+const CORNER_FRAMES = new Set('厂广尸户戶戸疒麻厤厭产歹𠃜屵庚')
+/** Spelled-out halves that have a named cut-bearing component even in faces without a standalone glyph (Regular 龹). */
+const COMPOUND_HALVES = new Map([['⿻丷夫', '龹'], ['⿻火二', '龹']])
 /** The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇). */
 const STROKE_IDEOGRAPHS = new Set('一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」')
 const VERTICAL_STROKES = new Set('丨亅丿㇑㇚㇒㇓')
@@ -8506,7 +8510,8 @@ export class Composer {
   /**
    * An enclosure round a character that two parts spell and no character is written round: a whole
    * character leaves no room inside it, so the enclosed part stands between its two parts or beside
-   * the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as ⿱日⿰十一). Strokes spell a frame (勹 as
+   * the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as ⿱日⿰十一, ⿸𰮤言 as ⿰月⿱龹言). A right half
+   * that is a frame holds the part itself (⿸㕧毛 as ⿰口⿸尸毛). Strokes spell a frame (勹 as
    * ㇒𠃌, 厂 as 一丿), which stays whole, as does a character with a part the face cannot draw, and
    * one whose pocket the sequence numbers.
    */
@@ -8516,16 +8521,27 @@ export class Composer {
     let spelled
     try { spelled = this.parse(this.sequenceOf(outer) ?? '') } catch { return null }
     if (!Array.isArray(spelled) || spelled.length !== 3) return null
-    const [head, first, second] = spelled
+    const draws = part => Array.isArray(part) ? part.slice(1).every(draws)
+      : Boolean(this.drawnGlyph(part) ?? this.borrowedGlyph(part) ?? this.sequenceOf(part)) || this.data.places(part).length > 0 || isPua(part)
+    const foldHalf = part => {
+      if (!Array.isArray(part)) return part
+      const joined = this.joined(part)
+      if (typeof joined === 'string') return joined
+      const alias = COMPOUND_HALVES.get(keyOf(joined))
+      return alias && !this.excluded(alias) && draws(alias) ? alias : joined
+    }
+    const [head, rawFirst, rawSecond] = spelled
+    const first = foldHalf(rawFirst), second = foldHalf(rawSecond)
     const leaves = n => Array.isArray(n) ? n.slice(1).reduce((sum, kid) => sum + leaves(kid), 0) : 1
     const form = `${op}${head}`
-    const draws = part => Array.isArray(part) ? part.slice(1).every(draws)
-      : Boolean(this.drawnGlyph(part) ?? this.borrowedGlyph(part) ?? this.sequenceOf(part)) || isPua(part)
     if (!draws(first) || !draws(second)) return null
+    if (form === '⿸⿰' && CORNER_FRAMES.has(second) && !CORNER_FRAMES.has(outer) && !isStroke(first))
+      return { tree: ['⿰', first, ['⿸', second, inner]], innerIndex: leaves(first) + leaves(second) }
     if (this.data.places(outer).includes(this.slot(op, 0)) || enclosureEntry(op, outer, this.fontStyle) || isStroke(first) || isStroke(second)) return null
     if (form === '⿴⿰') return { tree: ['⿲', first, inner, second], innerIndex: leaves(first) }
     if (form === '⿴⿱') return { tree: ['⿳', first, inner, second], innerIndex: leaves(first) }
     if (form === '⿸⿱') return { tree: ['⿱', first, ['⿰', second, inner]], innerIndex: leaves(first) + leaves(second) }
+    if (form === '⿸⿰' && !CORNER_FRAMES.has(outer)) return { tree: ['⿰', first, ['⿱', second, inner]], innerIndex: leaves(first) + leaves(second) }
     if (form === '⿹⿰') return { tree: ['⿰', ['⿱', first, inner], second], innerIndex: leaves(first) }
     if (form === '⿷⿸') return { tree: ['⿸', first, ['⿱', inner, second]], innerIndex: leaves(first) }
     if (form === '⿺⿺') {
@@ -10861,14 +10877,52 @@ export class Composer {
    *  sweep. */
   sweptUnder(children, outer, region) {
     if (!this.layout?.ops.includes('⿺') || !this.hosted || this.partial) return null
+    const swept = this.sweptGlyph(children, outer, region)
+    return this.framedFoot(children, swept?.swept ?? outer, region) ?? swept
+  }
+
+  /** Round the lower left where `outer` leaves the part no room: 是 cut from the foot of a stack (翨), drawn
+   *  in two halves, or in one outline that no sweep parts. Its own glyph swept, else the 是 of a character
+   *  that draws it round a part (匙), with the box the layout gives that part.
+   *  @param {any[]} children @param {any[]} outer @param {number[]} region */
+  framedFoot(children, outer, region) {
+    const [frame] = children
+    // A forced frame (蓮) keeps the form its own drawing was given.
+    if (typeof frame !== 'string' || isStroke(frame) || this.excluded(frame) || this.forced(frame)) return null
+    const held = this.heldBox(children, region)
+    if (!held) return null
+    const opens = (/** @type {any[]} */ parts) => {
+      const left = this.room('⿺', parts, region)
+      return left && within(held, left) >= this.C.ROOM_TRUST
+    }
+    if (opens(outer)) return null
+    const own = this.glyph(frame)
+    const swept = own && this.sweptGlyph(children, [this.place(own, region, this.ink(frame), `glyph ${frame}`)], region)
+    if (swept && opens(swept.swept)) return swept
+    const cut = this.host('⿺', 0, frame, children.slice(1), region)
+    if (cut?.record?.op !== '⿺') return null
+    const { piece, record } = cut
+    const framed = [placed(piece, piece.box, fitted(piece.box, region, this.C.STRETCH), this.ink(record.h), `host ${record.h}`)]
+    return opens(framed) ? { swept: framed, held } : null
+  }
+
+  /** The box the layout gives the part a lower-left surround holds, in `region`; null where it places nothing.
+   *  @param {any[]} children @param {number[]} region */
+  heldBox(children, region) {
+    const boxes = this.predict('⿺', children), frame = union(boxes)
+    // Boxes the layout leaves empty place nothing, as `learned` reads them.
+    if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
+    return mapped(boxes[1], frame, region)
+  }
+
+  /** `sweptUnder` for an outer part that is one glyph. */
+  sweptGlyph(children, outer, region) {
     if (outer.length !== 1 || !outer[0].origin.startsWith('glyph')) return null
     // A single CJK stroke (such as ㇉ in Noto Serif CJK) may carry several overlapping contours;
     // sweeping splits them apart as if it were a multi-stroke enclosure.
     if (typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])) return null
-    const boxes = this.predict('⿺', children), frame = union(boxes)
-    // Boxes the layout leaves empty place nothing, as `learned` reads them.
-    if (!(frame[2] > frame[0] && frame[3] > frame[1] && boxes.every(b => b[2] > b[0] && b[3] > b[1]))) return null
-    const held = mapped(boxes[1], frame, region)
+    const held = this.heldBox(children, region)
+    if (!held) return null
     const swept = lowerLeftSweep(outer[0], held[0] - this.C.FACING[0], this.C, this.tailForm(keyOf(children[0])))
     return swept ? { swept, held } : null
   }

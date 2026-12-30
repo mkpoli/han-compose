@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { commoner } from './common-character.js'
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
 import { resolveShiTopForm } from './shi-forms.js'
@@ -100,8 +101,8 @@ const NEITHER = Object.freeze({})
 /** The identity table as a lookup: a key's `{ e, s }` as its record holds them, `NEITHER` for a
  *  record with neither, and null for a key that has no record, which is what reading the record
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
- *  sequence describes the last character listed with it, except where `e` names another, or none
- *  (null); `plain` lists the keys that have a record with neither. */
+ *  sequence that several characters share describes the most common one (`commoner`), except where
+ *  `e` names another, or none (null); `plain` lists the keys that have a record with neither. */
 function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const sequenceOf = new Map(), described = new Map()
   const skip = new Set(undrawn ? undrawn.split('\n') : [])
@@ -109,7 +110,9 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
     const written = sequences.split('\n')
     characters.split('\n').forEach((character, i) => {
       sequenceOf.set(character, written[i])
-      if (!skip.has(character)) described.set(written[i], character)
+      if (skip.has(character)) return
+      const other = described.get(written[i])
+      if (other === undefined || commoner(character, other)) described.set(written[i], character)
     })
   }
   for (const [sequence, character] of Object.entries(e)) {
