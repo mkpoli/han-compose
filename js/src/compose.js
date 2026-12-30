@@ -1595,6 +1595,23 @@ const huiSides = node => {
 const HUI_KIN = ['徴', '徵', '微', '幑', '㣲']
 export const huiKin = key => /^⿲彳[⿱⿳]山/.test(key) ? HUI_KIN : []
 
+// Native 古 divides at the two points where the stem meets the top of 口.
+// The brush faces share one outside contour. The counter stays with the mouth.
+const GU_CUTS = {
+  // Sans
+  'fd80c2e31bd4b18be5cb9576192a648e0b13105c86e57ef59976c13187c57b7f': [[0, 2], [1, 3]],
+  // Serif
+  '3427de5193507e2ef7e4b9dfe0dc2ab23bf772c7c7eec44f347720afa5bf2c75': [[0, 1], [2, 3, 4]],
+  // Woodblock
+  '776fcf276c40bdfdab00b0124ef67f9f930b972f259d22cfcbe42e03438c1bc5': [[[[0, 6, 20]]], [[[0, 20, 24], [0, 0, 6]], 1]],
+  // Fangsong
+  'f95a1784fbadfb7e0ba78753eeef30ec81bf047ec219bfe2f68e95ea1b0b5264': [[[[0, 9, 46]]], [[[0, 46, 69], [0, 0, 9]], 1]],
+  // Regular
+  'e4681a2d1183909196ff8624492a822ab57658f3a6ed262a169fc16b5eeb9779': [[[[0, 68, 82], [0, 0, 33]]], [[[0, 33, 68]], 1]],
+  // Pen Writing
+  '6e46a5fcdb43f3a7a3bd5f1e109b9c3144f52a426266669a002f6d6d29d6bc6e': [[[[0, 8, 31]]], [[[0, 31, 43], [0, 0, 8]], 1]],
+}
+
 // Faces whose 徽 fuses 一 with its neighbours, by outline digest: the contour sections of
 // 彳, 山, 糸 and 攵. A bare number is a whole contour; a list of sections closes into one.
 const HUI_CUTS = {
@@ -3633,6 +3650,27 @@ export class Composer {
     return this.laoDonor('考')?.upper ?? null
   }
 
+  /** Use one transform for both editable sides of the joint, within the original stack's ink. */
+  joinGu(parts) {
+    if (!this.ruleOn('designed-cuts') || ['十', '口', '古'].some(ch => this.excluded(ch) || this.forced(ch))) return
+    const record = this.glyphRecord('古')
+    const cuts = record?.v === 1 && GU_CUTS[outlineDigest(record.p)]
+    if (!cuts) return
+    const glyph = partOf(record)
+    const native = this.place(glyph, this.face, this.ink('古'), 'host 古')
+    if (this.weighted) this.balance([native])
+    else if (this.staticFace) this.staticBalance([native])
+    const ink = group => union(groupRings(group, 32).map(pointsBox))
+    const target = mapped(native.target, ink([native]), ink(parts))
+    const hostPlacement = { source: native.source, target }
+    for (const [i, sections] of cuts.entries()) {
+      const piece = sections.every(Number.isInteger) ? cutContours(glyph, sections)
+        : derived(glyph, sections.map(c => Array.isArray(c) ? contourSections(glyph.contours, ...c) : glyph.contours[c]))
+      parts[i] = { ...placed(piece, piece.box, mapped(piece.box, native.source, target), native.native, native.origin, native.weight),
+        hostPlacement, fixed: true, leaf: parts[i].leaf }
+    }
+  }
+
   /** Both editable components of a native 耂 compound, with its joined strokes partitioned. */
   laoDonor(char) {
     if (this.excluded(char) || this.excluded('耂')) return null
@@ -4323,6 +4361,7 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
+      if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)
       clearHookContacts(this, out)
