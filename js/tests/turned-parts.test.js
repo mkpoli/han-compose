@@ -107,6 +107,16 @@ describe('turning placed parts', () => {
     const again = view.turned([{ light: view.contours[0].light.map((v, i) => v + (view.contours[0].heavy[i] - v) * view.weight[i % 2]) }])[0].light
     again.forEach((v, i) => expect(v).toBeCloseTo(p.part.contours[0].light[i], 9))
   })
+  it('is not taken for one stroke where it is drawn small', () => {
+    const light = Float64Array.from([0, 0, 800, 0, 800, 800, 0, 800]), box = [0, 0, 800, 800]
+    const composer = Object.assign(Object.create(Composer.prototype), { C: { STEM_CURVE: [[85, -20], [85, -20]] }, stem0: [[80, 160], [80, 160]] })
+    const small = [40, 40, 140, 140], p = placed({ contours: [{ ops: [], light, heavy: light }], box }, box, small, 1000, 'glyph 凵')
+    turnParts([p], small, 45)
+    const before = drawnBox(p)
+    composer.balance([p])
+    const drawn = drawnContours(p)[0], x = drawn.filter((_, k) => k % 2 === 0), y = drawn.filter((_, k) => k % 2)
+    expect([Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)].map(Math.round)).toEqual(before.map(Math.round))
+  })
   it('keeps neighbours apart in the order they stand, whatever mirror lies between', () => {
     const pair = () => [part([0, 0, 200, 0, 200, 100], [0, 0, 40, 200]), part([0, 0, 200, 0, 200, 100], [60, 0, 100, 200])]
     for (const [angle, mirror, first] of [[90, false, 0], [90, true, 1], [270, false, 1], [270, true, 0]]) {

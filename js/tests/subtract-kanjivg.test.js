@@ -204,7 +204,10 @@ describe('a subtraction KanjiVG names', () => {
 
   it('reads 乀 as ㇏, and 丶 as ㇏ where that is the right leg of 八', async () => {
     const took = async (ls, sequence = '㇯兵丶') => (await compose(sourceOver(ls, joined), sequence)).subtractions?.map(at => [at.how, at.took])
-    expect(await took({ '㇏': [2] }, '㇯兵乀')).toEqual([['exact', '㇏']])
+    const na = await compose(sourceOver({ '㇏': [2] }, joined), '㇯兵乀')
+    expect(na.origins).toEqual(['glyph 兵'])
+    expect(na.approximate ?? []).not.toContain('㇯')
+    expect(na.d).toBe((await compose(sourceOver({ '㇏': [2] }, joined), '㇯兵㇏')).d)
     expect(await took({ '㇏': [2], 八: [1, 2] })).toEqual([['similar', '㇏']])
     // 大 has no 八, the one ㇏ of 菱 is not in its 八, and the dot of 六 is that of 亠.
     for (const ls of [{ '㇏': [2] }, { '㇏': [2], 八: [0, 1] }]) expect((await took(ls))[0][1]).not.toBe('㇏')
@@ -340,5 +343,51 @@ describe('a subtraction KanjiVG names', () => {
     // An index with no such stroke leaves the character whole.
     const missing = await compose(source, '㇯[2]兵一')
     expect(missing.approximate).toContain('㇯')
+  })
+
+  it('resolves 乀 through canonical ㇏ in G.ls even when an export aliased 乀 to 丿', async () => {
+    // Mirrors pre-fix exports of 夫/未/末 where `ls['㇏']` names the right-falling stroke
+    // while `ls['乀']` was aliased to `ls['丿']` via cjkvi-variants radical-variant.
+    const fu = character('夫', [
+      [150, 620, 850, 680], // 0: upper 一
+      [100, 420, 900, 480], // 1: lower 一
+      [200, 80, 520, 850],  // 2: 丿
+      [520, 80, 880, 450],  // 3: ㇏ (right-falling)
+    ])
+    const record = { ...fu, G: { ...fu.G, ls: { '㇏': [3], '㇒': [2], '丿': [2], '乀': [2] } } }
+    const input = {
+      ...files,
+      ...shards('g', Object.entries({
+        ...records,
+        夫: record,
+        乀: character('乀', [[520, 80, 880, 450]]),
+        '㇏': character('㇏', [[520, 80, 880, 450]]),
+        丿: character('丿', [[200, 80, 520, 850]]),
+      })),
+    }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const byNa = await compose(source, '㇯夫乀')
+    const byStroke = await compose(source, '㇯夫㇏')
+    const byPie = await compose(source, '㇯夫丿')
+    expect(byNa.origins).toEqual(['glyph 夫'])
+    expect(byNa.approximate ?? []).not.toContain('㇯')
+    expect(byNa.d).toBe(byStroke.d)
+    expect(byNa.d).not.toBe(byPie.d)
+
+    // Clean synthetic record with only `ls['乀']` (no `ls['㇏']` and no matching `ls['丿']`) still works.
+    const synthetic = { ...fu, G: { ...fu.G, ls: { '乀': [3] } } }
+    const synInput = { ...files, ...shards('g', Object.entries({ ...records, 夫: synthetic, 乀: character('乀', [[520, 80, 880, 450]]) })) }
+    const synSource = createSource(async name => synInput[name] === undefined ? null : new Uint8Array(Buffer.from(synInput[name])).buffer)
+    const synDrawn = await compose(synSource, '㇯夫乀')
+    expect(synDrawn.origins).toEqual(['glyph 夫'])
+    expect(synDrawn.approximate ?? []).not.toContain('㇯')
+    expect(synDrawn.d).toBe(byStroke.d)
+
+    // Poisoned pre-fix record (`ls['乀'] === ls['丿']` with no `ls['㇏']`, e.g. 千/册) must not drop `丿`.
+    const poisoned = { ...fu, G: { ...fu.G, ls: { '丿': [2], '乀': [2] } } }
+    const poiInput = { ...files, ...shards('g', Object.entries({ ...records, 夫: poisoned, 乀: character('乀', [[520, 80, 880, 450]]) })) }
+    const poiSource = createSource(async name => poiInput[name] === undefined ? null : new Uint8Array(Buffer.from(poiInput[name])).buffer)
+    const poiDrawn = await compose(poiSource, '㇯夫乀')
+    expect(poiDrawn.d).not.toBe(byPie.d)
   })
 })
