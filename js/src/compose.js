@@ -2069,7 +2069,6 @@ export const designedSources = (tree, style = 'sans') => {
         for (const { sibTree } of siblingGroupCandidates(node, groupSites, group)) out.add(keyOf(sibTree))
       }
     }
-    if (node === tree && key === '⿱十口') out.add('古')
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
@@ -3633,7 +3632,7 @@ export class Composer {
 
   /** Use one transform for both editable sides of the joint, within the original stack's ink. */
   joinGu(parts) {
-    if (['十', '口', '古'].some(ch => this.excluded(ch) || this.forced(ch))) return
+    if (!this.ruleOn('designed-cuts') || ['十', '口', '古'].some(ch => this.excluded(ch) || this.forced(ch))) return
     const record = this.glyphRecord('古')
     const cuts = record?.v === 1 && GU_CUTS[outlineDigest(record.p)]
     if (!cuts) return
@@ -3645,7 +3644,8 @@ export class Composer {
     const target = mapped(native.target, ink([native]), ink(parts))
     const hostPlacement = { source: native.source, target }
     for (const [i, sections] of cuts.entries()) {
-      const piece = derived(glyph, sections.map(c => Array.isArray(c) ? contourSections(glyph.contours, ...c) : glyph.contours[c]))
+      const piece = sections.every(Number.isInteger) ? cutContours(glyph, sections)
+        : derived(glyph, sections.map(c => Array.isArray(c) ? contourSections(glyph.contours, ...c) : glyph.contours[c]))
       parts[i] = { ...placed(piece, piece.box, mapped(piece.box, native.source, target), native.native, native.origin, native.weight),
         hostPlacement, fixed: true, leaf: parts[i].leaf }
     }
