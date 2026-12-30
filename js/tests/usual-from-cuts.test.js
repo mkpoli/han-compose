@@ -73,4 +73,7 @@ test('such a top gives way as far as the network moves it from the parts its hos
   expect(dense[0][1]).toBeCloseTo(364 + raised, 3)
   // The head of the part below rises with the foot of the top.
   expect(dense[1][3] - over[1][3]).toBeCloseTo(raised, 3)
+  held[0].b[1] = 780
+  const thin = c.predict('⿱', ['勹', '背'])
+  expect(thin[0][1]).toBeLessThan(thin[0][3])
 })

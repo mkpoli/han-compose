@@ -9883,12 +9883,15 @@ export class Composer {
       const hosts = this.cutHosts(keys[0], places[0]).filter(h => h.op === op && h.i === 0 && h.fr && Number.isFinite(h.g))
       if (!hosts.length) return boxes
       const mean = (/** @type {(h: any, i: number) => number} */ at) => hosts.reduce((sum, h, i) => sum + at(h, i), 0) / hosts.length
-      const own = hosts.map(h => this.boxesOver(op, records[0], h.ok, places) ?? boxes)
-      const foot = mean((_, i) => boxes[0][1] - own[i][0][1]), head = mean((_, i) => boxes[1][3] - own[i][1][3])
+      const own = hosts.map(h => this.boxesOver(op, records[0], h.ok, places)).filter(Boolean)
+      const shift = (/** @type {number} */ i, /** @type {number} */ edge) => own.length
+        ? boxes[i][edge] - own.reduce((sum, pair) => sum + pair[i][edge], 0) / own.length : 0
+      const foot = shift(0, 1), head = shift(1, 3)
       boxes[0] = records[0].u[places[0]][0].slice()
-      boxes[0][1] += foot
+      const fits = boxes[0][1] + foot < boxes[0][3]
+      if (fits) boxes[0][1] += foot
       this.fromCuts.add(boxes[0])
-      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + head + y1) / 2
+      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + (fits ? head : 0) + y1) / 2
       if (!(top > bottom)) return boxes
       const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
       boxes[1] = [middle - half, bottom, middle + half, top]
