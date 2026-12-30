@@ -5787,7 +5787,11 @@ class Composer:
         spread = min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
         wide = spread * max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
         room = bent_room(bent, (0, frame[1], wide, frame[3]))
-        high, gap = min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), stem[0] * WAVE_GAP
+        # Keep the turns shallow on short bars. Allow a stem for the two rounded
+        # edges and about one horizontal step for the swing.
+        step = wide / (bent.bends + 1)
+        high = min(room[3] - room[1], 0.3 * (frame[3] - frame[1]), stem[0] + step if bent.wave else math.inf)
+        gap = stem[0] * WAVE_GAP
         top = frame[3] - high - gap
         if top <= base[1]:
             return
@@ -5809,8 +5813,12 @@ class Composer:
         clear = len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
         lands = bent.ends_low and clear
         style = getattr(getattr(self.font, "style", None), "name", None)
-        part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
-                         (bar[2] - 0.65 * stem[0], bar[4] - WAVE_REACH * stem[0]) if lands else None)
+        # Reserve extra run for the final descent across the gap.
+        flat = bent.wave and style == "sans"
+        end = bar[2] - (0.76 if flat else 0.65) * stem[0]
+        run = min(wide, max(wide / 2, end - left + 0.5 * stem[0] - 0.4 * gap)) if lands and bent.wave else wide
+        part = bent_part(bent, style, (left, foot, left + run, foot + high), stem,
+                         (end, bar[4] - (0.2 if flat else WAVE_REACH) * stem[0]) if lands else None)
         groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box,
                                native=sum(c.length for c in part.contours))
         if lands:

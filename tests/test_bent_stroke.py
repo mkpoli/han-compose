@@ -72,6 +72,7 @@ def test_wave_spans_short_bar_and_lands_on_its_right_end(style):
     C.Composer._fit_under_wave(composer, groups, bent)
     x0, _, x1, _ = C._ink_box(groups[0])
     assert x1 - x0 > 0.7 * 800
+    assert C._ink_box(groups[1])[3] > 600
     overlap = C.raster(groups[0], 512) & C.raster(groups[1], 512)
     assert overlap.any()
     assert np.nonzero(overlap)[1].min() > 0.6 * 512

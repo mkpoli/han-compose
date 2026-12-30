@@ -15518,7 +15518,11 @@ export class Composer {
     const spread = Math.min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
     let wide = spread * Math.max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
     const room = bentRoom(bent, [0, frame[1], wide, frame[3]])
-    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), gap = this.stem0[0][0] * WAVE_GAP
+    // Keep the turns shallow when a short bar crowds them together. Allow a stem
+    // for the two rounded edges and about one horizontal step for the swing.
+    const stem = this.stem0[0][0], step = wide / (bent.bends + 1)
+    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1]), bent.wave ? stem + step : Infinity)
+    const gap = stem * WAVE_GAP
     const top = frame[3] - high - gap
     if (top <= base[1]) return
     const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
@@ -15540,11 +15544,16 @@ export class Composer {
     const middleX = (grown[0] + grown[2]) / 2
     const left = Math.min(bar[2] + 0.02 * (grown[2] - grown[0]) - wide / 2, middleX) - wide / 2
     const start = Math.max(grown[0], left)
-    const box = [start, foot, start + wide, foot + high]
     // The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
     const clear = bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
     const lands = endsLow(bent) && clear
-    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
+    // The final descent crosses the gap too. Reserve a little extra run for
+    // it so it continues the preceding curves without turning into a post.
+    const flat = bent.wave && this.fontStyle === 'sans'
+    const end = bar[2] - (flat ? 0.76 : 0.65) * stem
+    const run = lands && bent.wave ? Math.min(wide, Math.max(wide / 2, end - start + 0.5 * stem - 0.4 * gap)) : wide
+    const box = [start, foot, start + run, foot + high]
+    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [end, bar[4] - (flat ? 0.2 : WAVE_REACH) * stem] : undefined)
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
     // The two are written touching, so `clear` keeps no gap between them.
     const kept = lands ? this.spaced?.findIndex(([, a, b]) => a === groups[0] && b === lower) ?? -1 : -1
