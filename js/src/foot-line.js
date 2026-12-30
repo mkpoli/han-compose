@@ -302,25 +302,19 @@ export function finer(c, scale, reaches) {
     b.forEach((q) => out[1].push(q[0], q[1]))
   }
   let last = null
+  const length = (points) => {
+    let total = 0
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i], [u, v] = points[i - 1]
+      total += Math.hypot((x - u) * scale[0], (y - v) * scale[1])
+    }
+    return total
+  }
   const add = (kind, a, b) => {
-    const whole = [last[0], ...a],
-      n =
-        whole.some(reaches) || [last[1], ...b].some(reaches)
-          ? Math.max(
-              1,
-              Math.ceil(
-                whole.reduce(
-                  (sum, q, i) =>
-                    i
-                      ? sum +
-                        Math.hypot((q[0] - whole[i - 1][0]) * scale[0], (q[1] - whole[i - 1][1]) * scale[1])
-                      : 0,
-                  0
-                ) / LINE.step
-              )
-            )
-          : 1
-    let rest = [whole, [last[1], ...b]]
+    let rest = [[last[0], ...a], [last[1], ...b]]
+    const n = rest.some(side => side.some(reaches))
+      ? Math.max(1, Math.ceil(Math.max(...rest.map(length)) / LINE.step))
+      : 1
     for (let k = n; k >= 1; k--) {
       const cut = rest.map((points) => divided(points, 1 / k))
       push(kind, cut[0][0].slice(1), cut[1][0].slice(1))
@@ -336,7 +330,9 @@ export function finer(c, scale, reaches) {
     } else add(kind, a, b)
   })
   const first = [light[0][1][0], heavy[0][1][0]]
-  if (Math.hypot(last[0][0] - first[0][0], last[0][1] - first[0][1]) > 1e-6) add('L', [first[0]], [first[1]])
+  if (first.some(([x, y], i) => Math.hypot(last[i][0] - x, last[i][1] - y) > 1e-6)) {
+    add('L', [first[0]], [first[1]])
+  }
   return { ...c, ops, light: Float64Array.from(out[0]), heavy: Float64Array.from(out[1]) }
 }
 

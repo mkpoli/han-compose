@@ -132,3 +132,14 @@ def test_a_hook_lower_than_the_stroke_it_ends_is_still_one():
                      [963, 140], [998, 112], [998, 85], [989, 39], [976, 16], [950, 0], [919, 0], [893, 12], [871, 27],
                      [818, 232], [814, 620]], float)
     assert ends_in_a_hook(ring, "sans")
+
+
+def test_longer_master_controls_subdivision_including_heavy_only_closing_edge():
+    def path(x, y):
+        return [("M", [np.zeros(2)]), ("L", [np.array([x, 0.])]), ("L", [np.array([0., y])])]
+
+    _, light, heavy = finer(path(90, 0), path(900, 900), np.ones(2), lambda points: points.max(axis=1) > 100)
+    assert light.shape == heavy.shape
+    for row in (light, heavy):
+        assert np.allclose(row[-1], row[0])
+        assert np.linalg.norm(np.diff(row, axis=0), axis=1).max() <= 12.000001

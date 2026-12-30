@@ -154,7 +154,8 @@ export function sweptFoot(p, edge, C, style) {
     const parts = sweptStroke(p, edge, C, LEVEL[style], seen.spine.line.at(-1), style !== 'pen-writing')
     if (parts) return parts
   }
-  if (style in LEVEL && seen?.spine.line && !p.flips?.length && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
+  if (style in LEVEL && seen?.spine.line && (Math.abs(sx / sy - 1) > 0.01 || p.weight[0] !== p.weight[1])) {
+    // Expand about the unreflected centre. drawnContours applies the same flips to both measurements.
     const middle = (p.target[0] + p.target[2]) / 2, half = (p.source[2] - p.source[0]) * sy / 2
     const own = look({ ...p, target: [middle - half, p.target[1], middle + half, p.target[3]], weight: [p.weight[1], p.weight[1]] })
     if (own?.spine.line) seen = own

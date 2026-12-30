@@ -275,14 +275,15 @@ def finer(light: list[tuple[str, list[np.ndarray]]], heavy: list[tuple[str, list
         # A contour that opens on a curve starts at its last point.
         pairs.insert(0, ("M", pairs[-1][1][-1:], pairs[-1][2][-1:]))
     first = pairs[0][1][0], pairs[0][2][0]
-    if math.hypot(*(pairs[-1][1][-1] - first[0])) > 1e-6:
+    if any(math.hypot(*(points[-1] - start)) > 1e-6 for points, start in zip(pairs[-1][1:], first)):
         pairs.append(("L", first[0][None], first[1][None]))
     last = first
     for kind, a, b in pairs:
         rest = [a, b] if kind == "M" else [np.vstack([last[0], a]), np.vstack([last[1], b])]
         count = 1
         if kind != "M" and any(reaches(side).any() for side in rest):
-            count = max(1, math.ceil(np.hypot(*(np.diff(rest[0], axis=0) * scale).T).sum() / STEP))
+            length = max(np.hypot(*(np.diff(side, axis=0) * scale).T).sum() for side in rest)
+            count = max(1, math.ceil(length / STEP))
         for k in range(count, 0, -1):
             ops.append((NAMES[kind], len(a), False))
             for side in (0, 1):

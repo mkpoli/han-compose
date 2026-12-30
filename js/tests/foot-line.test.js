@@ -136,6 +136,22 @@ describe('a foot redrawn along its centre line', () => {
     expect([...curve.light.slice(0, 2)]).toEqual([0, 0])
   })
 
+  test('cuts both masters to the longer run, including a heavy-only closing edge', () => {
+    const c = {
+      ops: [['M', 1, false], ['L', 1, false], ['L', 1, false]],
+      light: Float64Array.of(0, 0, 90, 0, 0, 0),
+      heavy: Float64Array.of(0, 0, 900, 0, 0, 900)
+    }
+    const cut = finer(c, [1, 1], ([x, y]) => x > 100 || y > 100)
+    expect(cut.light.length).toBe(cut.heavy.length)
+    for (const row of [cut.light, cut.heavy]) {
+      expect(Array.from(row.slice(-2))).toEqual([0, 0])
+      for (let i = 2; i < row.length; i += 2) {
+        expect(Math.hypot(row[i] - row[i - 2], row[i + 1] - row[i - 1])).toBeLessThan(12.000001)
+      }
+    }
+  })
+
   test('keeps its own weight in a cell half as wide', () => {
     const outline = (points) => ({
       ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),
@@ -157,8 +173,8 @@ describe('a foot redrawn along its centre line', () => {
       origin: 'x',
       weight: [0, 0]
     }
-    const parts = sweptFoot(
-      p,
+    const sweep = (placement, style = 'sans') => sweptFoot(
+      placement,
       475,
       {
         STEM_SPAN: 90,
@@ -167,8 +183,24 @@ describe('a foot redrawn along its centre line', () => {
           [40, 20]
         ]
       },
-      'sans'
+      style
     )
+    const parts = sweep(p)
+    const mirror = (points) => points.map((v, i) => i % 2 ? v : 1300 - v)
+    // Woodblock follows the centre line even when Sans can lift the whole brush stroke.
+    const ink = (part) => sweep(part, 'woodblock').flatMap(drawnContours).flatMap(row => Array.from(row))
+    const original = ink(p)
+    for (const pivot of [475, 550]) {
+      const shift = 2 * (pivot - 475)
+      const reflected = ink({
+        ...p,
+        part: { contours: contours.map(c => ({ ...c, light: mirror(c.light), heavy: mirror(c.heavy) })) },
+        target: [300 + shift, box[1], 650 + shift, box[3]],
+        flips: [{ x: true, y: false, about: [pivot, 0] }]
+      })
+      expect(reflected.length).toBe(original.length)
+      expect(Math.max(...original.map((v, i) => Math.abs(v - reflected[i])))).toBeLessThan(1e-6)
+    }
     const drawn = parts
       .flatMap(drawnContours)
       .sort(
