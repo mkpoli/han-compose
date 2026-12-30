@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -96,3 +98,18 @@ def test_a_weight_taken_in_still_counts():
     balance_upright([p], lambda views: setattr(views[0], "weight", (0.5, 0.0)))
     assert p.weight == (0.0, 0.0)
     assert is_weighted(p)
+
+
+@pytest.mark.parametrize("angle", [45, 90])
+def test_a_small_part_is_not_taken_for_one_stroke(angle):
+    square = np.array([[0, 0], [800, 0], [800, 800], [0, 800]], dtype=float)
+    small = (40.0, 40.0, 140.0, 140.0)
+    p = compose.Placed(compose.Part([compose.Contour([], square, square)]), (0, 0, 800, 800), small, native=1000.0)
+    turn_parts([p], small, angle)
+    before = p.target
+    composer = compose.Composer.__new__(compose.Composer)
+    composer.font = SimpleNamespace(stem=[[80.0, 160.0], [80.0, 160.0]], width=lambda density, axis: 85.0 - density / 50)
+    composer.ink = lambda _, part=None: 100.0
+    balance_upright([p], composer._balance)
+    drawn = np.concatenate(p.contours())
+    assert (*drawn.min(axis=0), *drawn.max(axis=0)) == pytest.approx(before)
