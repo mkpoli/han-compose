@@ -4091,8 +4091,8 @@ export class Composer {
     if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
-    if (key === '𮝾' && !this.excluded(key)) {
-      const native = this.native2e77e()
+    if ((key === '𮝾' || key === '𪜀') && !this.excluded(key)) {
+      const native = key === '𮝾' ? this.native2e77e() : this.penWangBase(key)
       if (native) return partInk(native)
     }
     if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
@@ -4119,8 +4119,8 @@ export class Composer {
       if (!this.excluded(key)) {
         if (r?._part) return r._part.contours.length
         if (r?.G) return r.G.p.length
-        if (key === '𮝾') {
-          const native = this.native2e77e()
+        if (key === '𮝾' || key === '𪜀') {
+          const native = key === '𮝾' ? this.native2e77e() : this.penWangBase(key)
           if (native) return native.contours.length
         }
         return 0
