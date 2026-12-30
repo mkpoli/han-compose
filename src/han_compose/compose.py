@@ -2229,6 +2229,8 @@ FACING = (72.0, 53.0)
 FACING_LEAST = (12.0, 12.0)
 #: Most of its length a part gives up to make room for its neighbour.
 SQUEEZE = 0.15
+#: The least share of an enclosing stack's width its upper part stands in, beside the part held.
+STACK_COLUMN = 0.44
 #: How far past the heavy master a part squeezed into a narrow box may grow: its stems keep the
 #: width the character's density calls for even when the box is a fraction of its own.
 WEIGHT_GROWTH = 3.0
@@ -3525,18 +3527,23 @@ class Composer:
             out_parts.append(Placed(part, nb, new_target, p.weight, p.native, p.origin, p.cut, p.fixed, p.spans))
         return out_parts
 
-    def _described_sweep(self, op: str, outer: Node, box: Box, inner_box: Box,
+    def _described_sweep(self, op: str, outer: Node, box: Box, inner: Node, inner_box: Box,
                          region: Box) -> tuple[list[Placed], Box] | None:
         """A described lower-left enclosing part no kin draws (⿱日⿽𬼂丶 round 頁, R+1C14): its upper part in
         the column left of the enclosed part's box, its lower part along the foot where the stack
         sets it, so the enclosed part stands beside the upper part over the foot: the parts, and
         the enclosed part's box cut to the room they leave it. None for any other outer."""
-        if op != "⿺" or not (isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿱"):
+        outer = _over_foot(outer)
+        if op != "⿺" or outer is None:
             return None
         stack = self._learned_boxes("⿱", [key(outer[1]), key(outer[2])], box)
         if not stack:
             return None
         top, raw_low = stack
+        drawn_foot = self._enclosing_foot(outer[2], inner)
+        if drawn_foot is not None:
+            # The upper part keeps a column no narrower than the one its foot rises in.
+            inner_box = (max(inner_box[0], box[0] + STACK_COLUMN * (box[2] - box[0])), *inner_box[1:])
         right = min(top[2], inner_box[0] - FACING[0])
         if right - box[0] < (box[2] - box[0]) / 4:
             return None
@@ -3544,7 +3551,8 @@ class Composer:
         low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
         low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
         foot_node = outer[2]
-        raw_below = self._node(foot_node, low)
+        raw_below = (self._node(foot_node, low) if drawn_foot is None
+                     else [replace(drawn_foot, target=(box[0], low[1], box[2], low[3]))])
         tucked = self._tuck_sweep_upper(raw_below, low, inner_box[0], right)
         below = tucked if tucked is not None else raw_below
         # For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
@@ -3571,6 +3579,18 @@ class Composer:
         cut = (max(room[0], inner_box[0]), max(room[1], inner_box[1]),
                min(room[2], inner_box[2]), min(room[3], inner_box[3]))
         return parts, cut if cut[0] < cut[2] and cut[1] < cut[3] else inner_box
+
+    def _enclosing_foot(self, foot: Node, inner: Node) -> Placed | None:
+        """The foot of a stack as a character draws it round a part, its tail running under that part
+        (九 of 旭 for ⿺⿱日九见). None where no character draws it so."""
+        if not isinstance(foot, str) or foot in self.exclude:
+            return None
+        found = self._host("⿺", 0, foot, [inner], self.face)
+        if found is None:
+            return None
+        host, k = found
+        piece = host.pieces[k]
+        return Placed(piece, piece.box, piece.box, native=self.ink(host.char), origin=f"host {host.char}")
 
     def _kin_outer(self, op: str, outer: Node, kin: tuple[str, tuple, tuple], inner: Node, box: Box,
                    inner_box: Box) -> list[Placed] | None:
@@ -6497,9 +6517,8 @@ class Composer:
                         placed = as_kin and self._kin_outer(op, child, kin, children[1], as_kin[0], as_kin[1])
                         if placed:
                             boxes = as_kin
-                    if (not placed and op == "⿺" and isinstance(child, tuple)
-                            and len(child) == 3 and child[0] == "⿱"):
-                        swept = self._described_sweep(op, child, box, boxes[1], region or self.face)
+                    if not placed and op == "⿺" and _over_foot(child) is not None:
+                        swept = self._described_sweep(op, child, box, children[1], boxes[1], region or self.face)
                         if swept is not None:
                             placed, held = swept
                             boxes = [boxes[0], held]
@@ -9421,6 +9440,16 @@ def _masters(part: Part) -> tuple:
     """A part's rings and points in both weight masters, light first."""
     light, heavy = [c.light for c in part.contours], [c.heavy for c in part.contours]
     return (_rings(part.contours, light), light), (_rings(part.contours, heavy), heavy)
+
+
+def _over_foot(node: Node) -> tuple | None:
+    """A stack as its upper part over its foot, `("⿱", upper, foot)`: of three parts the last is the foot,
+    so ⿳十日九 is ⿱十日 over 九. None for any other node."""
+    if type(node) is not tuple:
+        return None
+    if node[0] == "⿳" and len(node) == 4:
+        return "⿱", ("⿱", node[1], node[2]), node[3]
+    return node if node[0] == "⿱" and len(node) == 3 else None
 
 
 def _shrunk(box: Box, share: float) -> Box:
