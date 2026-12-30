@@ -23,15 +23,15 @@ export declare function customFormsSource({ fallback, load, style }?: {
     style?: string;
 }): {
     manifest: null;
-    layout: null;
+    readonly layout: any;
     ready: () => any;
     modelFiles: (options: any) => any;
     load: (names: any) => any;
     filesOf: (keys: any, exclude?: any[]) => any;
     store(): {
         manifest: null;
-        layout: null;
         missing: any;
+        readonly layout: any;
         rec: (key: any, needGlyph?: boolean) => any;
         hosts: (key: any, place: any) => any;
         places: (key: any) => any;
