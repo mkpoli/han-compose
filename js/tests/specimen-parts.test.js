@@ -177,3 +177,27 @@ it('keeps the empty lower slot clear of the Pen writing tip', async () => {
       Math.floor(i / 1000) >= y && Math.floor(i / 1000) < y + h)).toBe(false)
   }
 })
+
+it('fits the three crossing strokes inside 囗 below both turns of 弓 (#1053)', async () => {
+  const sequence = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
+  const donors = [...'𠃍一丨𠃊囗㇒丶弓丿'].map(ch => [ch, character(ch, [[0, 0, 800, 800]])])
+  const data = { ...files, ...shards('g', donors) }
+  const src = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
+  for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    const drawing = await compose(src, sequence, { fontStyle, separate: true })
+    expect(drawing.parts).toHaveLength(6)
+    const [bow, foot, box, ...strokes] = drawing.parts
+    expect(bow.origin).toBe('components 𠃍一丨𠃍')
+    const [x, y, w, h] = box.box
+    expect(w).toBeGreaterThan(foot.box[2] * 0.6)
+    expect(h).toBeGreaterThan(foot.box[3] * 0.4)
+    for (const { box: [l, t, width, height] } of strokes) {
+      expect(l).toBeGreaterThan(x)
+      expect(t).toBeGreaterThan(y)
+      expect(l + width).toBeLessThan(x + w)
+      expect(t + height).toBeLessThan(y + h)
+    }
+    const whole = await compose(src, sequence, { fontStyle })
+    expect(whole.d).toBe(drawing.d)
+  }
+})
