@@ -3925,7 +3925,7 @@ class Composer:
             if (place not in stroke_check.HOLLOWS
                     and sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need):
                 return False
-        elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
+        elif place not in stroke_check.HOLLOWS and not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
             return False
         return self._strokes_kept(piece, place, operand, host)
 
