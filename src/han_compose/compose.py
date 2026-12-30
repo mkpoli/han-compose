@@ -2042,6 +2042,19 @@ def _is_stroke(node: Node) -> bool:
     return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
 
 
+def _selected_strokes(count: int, order: tuple[int | None, ...]) -> list[int]:
+    """Original positions of successive one-based cuts. None means the last
+    remaining match. A missing position invalidates the combined cut."""
+    available = list(range(count))
+    selected = []
+    for number in order:
+        number = len(available) if number is None else number
+        if not 1 <= number <= len(available):
+            return []
+        selected.append(available.pop(number - 1))
+    return selected
+
+
 def _unwrap_variant(node: Node) -> Node:
     """Strip leading `〾` variant marks from `node`."""
     while isinstance(node, tuple) and len(node) == 2 and node[0] == VARIANT:
@@ -9230,10 +9243,10 @@ class Composer:
         index = indices[0]
         name = base if isinstance(base, str) else None if key(base) in self.spelled else self.by_sequence.get(key(base))
         if name and self.hosted:
+            order = tuple(reversed(indices))
             if len(indices) > 1:
                 kept = None
                 if self.kvg and not self.wrong_cut(name) and name not in self.exclude:
-                    order = tuple(reversed(indices))
                     if self.font.own(name):
                         kept = self.kvg.less(name, taken, order)
                     if kept is None:
@@ -9248,8 +9261,8 @@ class Composer:
                 matches = self.kvg.occurrences(name, taken, indexed=True) if self.kvg else []
                 if len(matches) > 1:
                     return self._node(first, region, at_root)
-                if not matches and len(indices) == 1:
-                    opened = self._omit_stroke(name, taken, index, region, at_root)
+                if not matches:
+                    opened = self._omit_strokes(name, taken, order, region, at_root)
                     if opened:
                         return opened
         out = self._node(first, region, at_root)
@@ -9261,16 +9274,17 @@ class Composer:
             item.cut = True
         return type(out)([*out, *mask])
 
-    def _omit_stroke(self, name: str, taken: str, index: int | None, region: Box, at_root: bool) -> list[Placed] | None:
+    def _omit_strokes(self, name: str, taken: str, order: tuple[int | None, ...],
+                      region: Box, at_root: bool) -> list[Placed] | None:
         """An aligned IDS can name a stroke even in a fused glyph outside
         KanjiVG. Leave its slot empty, as for the final 丨 of 𣶒."""
         tree = _parsed(self.sequences.get(name, ""))
         if type(tree) is not tuple or tree[0] not in AXIS or name in self.exclude:
             return None
         matches = [i for i, part in enumerate(tree[1:]) if part == taken]
-        if not matches or (index is not None and index > len(matches)):
+        omit = frozenset(matches[k] for k in _selected_strokes(len(matches), order))
+        if not omit:
             return None
-        omit = matches[-1 if index is None else index - 1]
         try:
             return self._shares(tree[0], list(tree[1:]), region, at_root, omit=omit)
         except LookupError:
@@ -9680,7 +9694,7 @@ class Composer:
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False,
-                contact: ContactSpec | None = None, *, omit: int | None = None) -> list[Placed]:
+                contact: ContactSpec | None = None, *, omit: frozenset[int] = frozenset()) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
         `SHARES` for nested unreadable linear operands, `SHARES_OLD` for references and other cases (an
         ink-only split fitted on drawn characters, the top of a drawing included), each part still
@@ -9962,7 +9976,7 @@ class Composer:
         self._under_cover(op, children, groups)
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
-        return [p for i, group in enumerate(groups) if i != omit for p in group]
+        return [p for i, group in enumerate(groups) if i not in omit for p in group]
 
     def _apply_contact(self, op: str, groups: list[list[Placed]], frame_of: Box, contact: ContactSpec) -> None:
         """Apply GA-IDS [@…] contact geometry to placed operand groups (`[outer, inner]` or `[a, b]`)."""

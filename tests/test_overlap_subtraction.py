@@ -343,6 +343,8 @@ def test_explicit_stroke_in_a_fused_description_without_kanjivg():
     assert len(first) == len(last) == 2
     assert not any(p.cut for p in first + last)
     assert max(p.target[3] for p in first) < max(p.target[3] for p in last)
+    middle = c.compose("㇯[0]㇯三一一")
+    assert len(middle) == 1 and middle[0].target == last[1].target
 
 
 def test_second_sweep_is_the_fourth_stroke_of_pig():
@@ -462,6 +464,9 @@ def test_free_strokes_keep_their_indices_without_overlap(monkeypatch):
     assert cuts["㇐@3"] == ([0, 1], [])
     c.kvg._owners["三"] = [{0}, {1}, {1, 2}]
     assert c.kvg.taken_overlap("三")["一@3"] is None
+    # ㇀ has no ideograph alias. Its missing final cut still occupies a slot.
+    c.kvg.entries["三"].types = ["㇀", "㇐", "㇀"]
+    assert c.kvg.taken_overlap("三")["㇀@2"] is None
 
 
 def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():

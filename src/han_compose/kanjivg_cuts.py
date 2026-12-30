@@ -432,13 +432,11 @@ class Cutter:
         if not found:
             return []
         if index is not None:
-            gone = set()
-            for number in index if isinstance(index, tuple) else (index,):
-                number = len(found) if number is None else number
-                if not 1 <= number <= len(found):
-                    return []
-                gone.update(found.pop(number - 1))
-            found = [gone]
+            order = index if isinstance(index, tuple) else (index,)
+            selected = C._selected_strokes(len(found), order)
+            if not selected:
+                return []
+            found = [set().union(*(found[k] for k in selected))]
         every = set(self.entries[char].root.all_strokes())
         return [s for s in sorted(found, key=max, reverse=True) if s != every]
 
@@ -655,7 +653,7 @@ class Cutter:
                     if not gone or gone == every:
                         continue
                     label = f"{name}@{k}"
-                    if not record_key(label, gone) and (name in STROKES or name in _STROKE_IDEOGRAPH):
+                    if not record_key(label, gone) and (C._is_stroke(name) or name == "乀"):
                         # The last stroke can be fused even when earlier ones stand free.
                         out[label] = None
         return out
