@@ -6526,10 +6526,13 @@ class Composer:
 
     def _footless_row(self, children: list[Node], region: Box) -> list[Placed]:
         """A footless ⿺ owns the clearance of its substitute row."""
-        count = len(self._columns)
+        count, spaced = len(self._columns), len(self._spaced)
         pair = self._node(("⿰", *children), region)
         del self._columns[count:]
-        if len(pair) == 2 and all(isinstance(ch, str) and not _is_stroke(ch) and self.ink(ch) >= COMPONENT_INK for ch in children):
+        if (len(pair) == 2 and not any(p.cut or p.fixed for p in pair)
+                and any(axis == 0 and len(a) == len(b) == 1 and a[0] is pair[0] and b[0] is pair[1]
+                        for axis, a, b in self._spaced[spaced:])
+                and all(isinstance(ch, str) and not _is_stroke(ch) and self.ink(ch) >= COMPONENT_INK for ch in children)):
             left, right = pair
             a, b = left.target, right.target
             height, middle = b[3] - b[1], (b[3] + b[1]) / 2
@@ -6631,6 +6634,8 @@ class Composer:
                     # An unhosted 林 can exhaust the small opening in 両 just as a host cut can.
                     if (op == "⿺" and opening and _area(opening) < FOOT_ROOM * _area(region or self.face)
                             and len(groups[0]) == 1 and groups[0][0].origin == f"glyph {children[0]}"
+                            and isinstance(child, str) and child not in self.exclude and self.font.glyph(child) is not None
+                            and not self.by_sequence.get(key((op, *children)))
                             and all(isinstance(ch, str) and not _is_stroke(ch) and self.ink(ch) >= COMPONENT_INK for ch in children)):
                         edge = box[0] - FACING[0]
                         if not (_swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)):

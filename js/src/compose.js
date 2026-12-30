@@ -11198,7 +11198,8 @@ export class Composer {
     this.columns.length = count
     // A square glyph beside a tall donor (両 beside 林) can be much shorter.
     // Keep the outer edges and open just the pinched rows after raising it.
-    if (pair.length === 2 && children.every(ch => typeof ch === 'string' && !isStroke(ch) && this.ink(ch) >= COMPONENT_INK)) {
+    if (pair.length === 2 && pair.every((p, i) => p.branch?.[0] === i && !p.cut && !p.fixed)
+      && children.every(ch => typeof ch === 'string' && !isStroke(ch) && this.ink(ch) >= COMPONENT_INK)) {
       const [left, right] = pair, a = left.target, b = right.target
       const height = b[3] - b[1], middle = (b[3] + b[1]) / 2
       if (left.origin === `glyph ${children[0]}` && a[3] - a[1] < 0.84 * height) {

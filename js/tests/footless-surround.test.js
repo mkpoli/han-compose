@@ -62,7 +62,7 @@ describe('the boxes of a surround before it is drawn', () => {
 })
 
 it('balances a short left glyph and clears the facing ink within the same row', () => {
-  const l = outerOf('両')[0], r = outerOf('林')[0]
+  const l = { ...outerOf('両')[0], branch: [0] }, r = { ...outerOf('林')[0], branch: [1] }
   l.target = [50, 200, 500, 620]
   r.target = [500, 0, 950, 800]
   const c = { columns: [], node: () => [l, r], ink: () => 8000, C: constants }
@@ -70,4 +70,8 @@ it('balances a short left glyph and clears the facing ink within the same row', 
   expect(l.target[3] - l.target[1]).toBeCloseTo(0.84 * 800)
   expect(l.target[2]).toBeLessThan(r.target[0])
   expect([l.target[0], r.target[2]]).toEqual([50, 950])
+  r.branch = [0]
+  l.target = [50, 200, 500, 620]
+  Composer.prototype.footlessRow.call(c, ['両', '林'], box)
+  expect(l.target).toEqual([50, 200, 500, 620])
 })

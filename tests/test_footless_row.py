@@ -15,12 +15,17 @@ def test_balances_the_outer_glyph_and_opens_the_seam():
 
     def row(node, region):
         assert node == ("⿰", "両", "林")
-        c._columns.append([left, right])
+        c._columns.append([[left], [right]])
+        c._spaced.append((0, [left], [right]))
         return [left, right]
 
-    c = SimpleNamespace(_columns=[], _node=row, ink=lambda _: 8000)
+    c = SimpleNamespace(_columns=[], _spaced=[], _node=row, ink=lambda _: 8000)
     C.Composer._footless_row(c, ["両", "林"], (0, 0, 1000, 800))
     assert not c._columns
     assert left.target[3] - left.target[1] == 0.84 * 800
     assert left.target[2] < right.target[0]
     assert (left.target[0], right.target[2]) == (50, 950)
+    left.fixed = True
+    left.target = (50, 200, 500, 620)
+    C.Composer._footless_row(c, ["両", "林"], (0, 0, 1000, 800))
+    assert left.target == (50, 200, 500, 620)
