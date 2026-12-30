@@ -7410,7 +7410,6 @@ export class Composer {
     // ᄃᆞ over 륵 sets ㄷ ᆞ ㄹ ㅡ ㄱ from top to bottom.
     const below = part => DOT_VOWELS.has(jamoVowel(part.run)) || BELOW_VOWELS.has(jamoVowel(part.run))
     const column = parts.every(part => part.run && below(part))
-    // In a column the marks of both syllables stand together at the left of the block.
     // In a column the marks of both syllables stand together at the left of the block, sized as a
     // syllable's mark is rather than as the whole block's.
     const markFrame = [x0, y0 + h * 0.25, x0 + w * 0.5, y0 + h * 0.75]
@@ -7427,6 +7426,7 @@ export class Composer {
       // Each letter's box runs a little past its slot, so neighbour strokes close up as they do in
       // the workshop's own drawings instead of leaving white between them.
       const OVERLAP = 0.1
+      const hasDot = letters.some(letter => DOT_VOWELS.has(letter))
       const kinds = letters.map(letter => jamoClass(letter))
       const consonants = kinds.filter(kind => kind !== 'V').length, vowels = kinds.length - consonants
       const unit = fh / (consonants + vowels * VOWEL)
@@ -7434,9 +7434,15 @@ export class Composer {
       drawn = []
       letters.forEach((letter, i) => {
         const tall = kinds[i] === 'V', slot = tall ? unit * VOWEL : unit
-        const height = slot * (1 + OVERLAP), width = fw * (tall ? 0.9 : 0.72)
-        const cx = fx0 + fw / 2
-        drawn.push(...this.runLeaf(letter, [cx - width / 2, top - height + (height - slot) / 2, cx + width / 2, top + (height - slot) / 2]))
+        // A dot needs a square of its own. In the same column the single bar ㅡ
+        // needs clear space on both sides even when its font has heavy terminals.
+        const dot = DOT_VOWELS.has(letter), bar = hasDot && letter === '\u1173'
+        const height = dot ? Math.min(fw * 0.11, slot * 0.56) : bar ? slot * 0.55 : slot * (1 + OVERLAP)
+        const width = dot ? height : fw * (tall ? 0.9 : 0.72)
+        const cx = fx0 + fw / 2, cy = top - slot / 2
+        const pieces = this.runLeaf(letter, [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2])
+        if (dot || bar) for (const piece of pieces) piece.fixed = true
+        drawn.push(...pieces)
         top -= slot
       })
     } else {

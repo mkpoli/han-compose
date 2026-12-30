@@ -48,3 +48,22 @@ describe('a run of jamo', () => {
     expect(drawn.origins).toEqual(['glyph \u1100'])
   })
 })
+
+it('leaves the dot vowel and horizontal bar clear of their neighbours in a column (#213)', async () => {
+  for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    const src = source()
+    const drawn = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
+    expect(drawn.origins).toEqual(['glyph ᄃ', 'glyph ᆞ', 'glyph ᄅ', 'glyph ᅳ', 'glyph ᆨ', 'mark 〮'])
+    const { parts } = drawn
+    for (const i of [1, 3]) {
+      const [x, y, width, height] = parts[i].box
+      const prev = parts[i - 1].box
+      expect(y - prev[1] - prev[3]).toBeGreaterThan(10)
+      expect(parts[i + 1].box[1] - y - height).toBeGreaterThan(10)
+      expect(x).toBeGreaterThan(right(parts[5]))
+      if (i === 1) expect(width).toBeCloseTo(height, 0)
+    }
+    const decomposed = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
+    expect(decomposed.d).toBe(drawn.d)
+  }
+})
