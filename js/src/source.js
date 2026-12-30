@@ -74,8 +74,8 @@ export function traitsOf(sequence) {
 
 /** Per-face style overlays that harmonize non-Han leaves with a face's brushwork. */
 const STYLE_OVERLAYS = [
-  { id: 'regular-latin', face: 'regular', trait: 'regularLatin', kind: 'font', source: regularLatinSource, path: 'sources/regular-latin/outlines.json.gz' },
-  { id: 'woodblock-katakana', face: 'woodblock', trait: 'woodblockKatakana', kind: 'font', source: woodblockKatakanaSource, path: 'sources/woodblock-katakana/outlines.json.gz' },
+  { id: 'regular-latin', faces: ['regular'], trait: 'regularLatin', kind: 'font', source: regularLatinSource, path: 'sources/regular-latin/outlines.json.gz' },
+  { id: 'woodblock-katakana', faces: ['woodblock'], trait: 'woodblockKatakana', kind: 'font', source: woodblockKatakanaSource, path: 'sources/woodblock-katakana/outlines.json.gz' },
 ]
 
 /** Rendition modes available for `sequence` in `fontStyle`: `['matched', 'native']` when the face
@@ -84,7 +84,7 @@ const STYLE_OVERLAYS = [
  *  @returns {('matched' | 'native')[]} */
 export function styleRenditions(sequence, fontStyle = 'sans') {
   const traits = traitsOf(sequence)
-  return STYLE_OVERLAYS.some(entry => entry.face === fontStyle && traits[entry.trait]) ? ['matched', 'native'] : []
+  return STYLE_OVERLAYS.some(entry => entry.faces.includes(fontStyle) && traits[entry.trait]) ? ['matched', 'native'] : []
 }
 
 /** A cache key for the traits a source depends on. @param {ReturnType<typeof traitsOf>} traits @param {string} [fontStyle] @param {'matched' | 'native'} [rendition] */
@@ -92,7 +92,7 @@ export const traitKey = (traits, fontStyle, rendition = 'matched') => {
   const base = Object.entries(traits)
     .filter(([name]) => {
       const overlay = STYLE_OVERLAYS.find(entry => entry.trait === name)
-      return !overlay || !fontStyle || fontStyle === overlay.face
+      return !overlay || !fontStyle || overlay.faces.includes(fontStyle)
     })
     .map(([name, on]) => `${name}:${on ? 1 : 0}`).join(',')
   return rendition === 'matched' ? base : `${base},rendition:${rendition}`
@@ -146,7 +146,7 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
   if (traits.jurchen) source = overlay(jurchenSource, source, 'sources/jurchen/outlines.json.gz')
   if (rendition !== 'native') {
     for (const entry of STYLE_OVERLAYS) {
-      if (fontStyle === entry.face && traits[entry.trait]) source = overlay(entry.source, source, entry.path)
+      if (entry.faces.includes(fontStyle) && traits[entry.trait]) source = overlay(entry.source, source, entry.path)
     }
   }
   if (traits.palette) {

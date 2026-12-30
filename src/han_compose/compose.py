@@ -666,6 +666,33 @@ CHAIN_CORRECTIONS = {
 
 
 @cache
+def _regular_latin() -> dict[str, Part]:
+    """Matched OFL Fraunces Latin outlines for Regular Kai (`data/sources/regular-latin/outlines.json.gz`)."""
+    import base64
+    import gzip
+    from .decompose_cuts import _decode_ops
+
+    path = ROOT / "data" / "sources" / "regular-latin" / "outlines.json.gz"
+    if not path.exists():
+        return {}
+    payload = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+    out: dict[str, Part] = {}
+    for ch, rec in payload.get("records", {}).items():
+        g = rec.get("G")
+        if not g or not g.get("p"):
+            continue
+        w = tuple(float(v) for v in g["w"]) if g.get("w") else None
+        contours = []
+        for ops_s, light_b64, delta_b64 in g["p"]:
+            light = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+            delta = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+            contours.append(Contour(_decode_ops(ops_s), light, light + delta, width=w))
+        if contours:
+            out[ch] = Part(contours)
+    return out
+
+
+@cache
 def _chain_catalogues() -> tuple[dict, dict]:
     """`js/`'s recorded and historical chain catalogues, read once."""
     folder = ROOT / "js" / "src"
@@ -5990,6 +6017,8 @@ class Composer:
             return yen
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
+        if self._style_name == "regular" and char not in self.exclude and (latin := _regular_latin().get(char)) is not None:
+            return latin
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
