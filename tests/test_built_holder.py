@@ -18,16 +18,13 @@ def test_a_scrap_is_an_opening_too_small_to_hold_a_part() -> None:
 
 
 def test_roofed_holder_classification() -> None:
-    class Stub:
-        def _sequence_of(self, ch: str) -> str | None:
-            return {"䖍": "⿸虍攵", "舌": "⿱千口"}.get(ch)
-
-    stub = Stub()
-    assert compose.Composer._is_roofed_holder(stub, ("⿸", "尸", "十"))
-    assert compose.Composer._is_roofed_holder(stub, "䖍")
-    assert not compose.Composer._is_roofed_holder(stub, ("⿳", "一", "丈", "口"))
-    assert not compose.Composer._is_roofed_holder(stub, ("⿻", "丨", "几"))
-    assert not compose.Composer._is_roofed_holder(stub, "舌")
+    composer = object.__new__(compose.Composer)
+    composer.sequences = {"䖍": "⿸虍攵", "舌": "⿱千口"}
+    assert composer._is_roofed_holder(("⿸", "尸", "十"))
+    assert composer._is_roofed_holder("䖍")
+    assert not composer._is_roofed_holder(("⿳", "一", "丈", "口"))
+    assert not composer._is_roofed_holder(("⿻", "丨", "几"))
+    assert not composer._is_roofed_holder("舌")
 
 
 def test_a_part_under_a_built_holder_stands_beside_it() -> None:

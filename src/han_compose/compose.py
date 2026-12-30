@@ -8751,7 +8751,7 @@ class Composer:
         n = _unwrap_variant(node)
         if isinstance(n, tuple):
             return bool(n) and n[0] in ROOFED_ENCLOSURES
-        seq = self._sequence_of(n) if isinstance(n, str) else None
+        seq = self.sequences.get(n) if isinstance(n, str) else None
         return bool(seq and seq[0] in ROOFED_ENCLOSURES)
 
     def _beside_no_foot(self, children: list[Node], region: Box) -> list[Placed]:
