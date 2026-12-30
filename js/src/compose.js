@@ -404,6 +404,17 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
+/** The least share of a region's width and height an opening takes to hold a part. */
+const LEAST_OPENING = 0.3
+/** Whether an opening is missing or too small to hold a part. @param {number[] | null | undefined} room @param {number[]} region */
+const isScrap = (room, region) => !room || room[2] - room[0] < LEAST_OPENING * (region[2] - region[0]) || room[3] - room[1] < LEAST_OPENING * (region[3] - region[1])
+/** Enclosures whose outer frame roofs or closes the upper-right, leaving a built ⿺ holder no foot to wrap. */
+const ROOFED_ENCLOSURES = new Set(['⿸', '⿹', '⿵', '⿴', '⿷'])
+/** Whether a part is one stroke or built from single strokes alone. */
+const onlyStrokes = node => {
+  const n = unwrapVariant(node)
+  return Array.isArray(n) ? n.slice(1).every(onlyStrokes) : isStroke(n)
+}
 /** The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕). */
 const CORNER_FRAMES = new Set('厂广尸户戶戸疒麻厤厭产歹𠃜屵庚')
 /** Spelled-out halves that have a named cut-bearing component even in faces without a standalone glyph (Regular 龹). */
@@ -9756,6 +9767,8 @@ export class Composer {
     const groups = []
     // Whether the enclosing part is drawn as its kin's.
     let kinned = false
+    // Whether the enclosing part is laid out from parts of its own, with no cut or glyph of it whole.
+    let builtUp = false
     let outerBay = null
     for (let i = 0; i < children.length; i++) {
       const child = children[i]
@@ -9801,6 +9814,7 @@ export class Composer {
       // A grid whose whole glyph overflows the opening keeps its rows equal only when its
       // description is drawn: the glyph and a host cut both carry the font's smaller row.
       const opening = op in this.ENCLOSE && i === 1 ? (useSingleCavity ? singleCavity : this.room(op, groups[0], frameOf)) : null
+      if (op === '⿺' && builtUp && this.isRoofedHolder(children[0]) && !onlyStrokes(children[1]) && isScrap(opening, frameOf)) return this.besideNoFoot(children, frameOf)
       const tightGrid = opening && area(opening) < area(box) && within(box, opening) >= C.ROOM_TRUST ? this.gridTree(child) : null
       if (tightGrid) {
         groups.push(this.cellLayout(tightGrid, opening, { leafIndices: false }))
@@ -9978,6 +9992,7 @@ export class Composer {
             if (stretch > C.STRETCH) group[0].target = fitted(group[0].source, cell, stretch)
           }
           groups.push(narrow ? this.fillCell(child, group, cell, this.beside.has(children)) : group)
+          builtUp = i === 0 && group.length > 1
         }
         continue
       }
@@ -10010,11 +10025,7 @@ export class Composer {
             if (cut[0] < cut[2] && cut[1] < cut[3]) box = cut
           }
         } else {
-          // This row places the foot of an enclosure. Its clearance belongs to the enclosure.
-          const count = this.columns.length
-          const pair = this.node(['⿰', ...children], frameOf)
-          this.columns.length = count
-          return pair
+          return this.besideNoFoot(children, frameOf)
         }
       }
       if (op in this.ENCLOSE && i === 1 && groups[0].every(p => p.origin.startsWith('glyph'))) {
@@ -10916,6 +10927,24 @@ export class Composer {
     return swept ? { swept, held } : null
   }
 
+  /** Whether a built-up holder is a roofed/closed enclosure (directly or via its decomposition). */
+  isRoofedHolder(node) {
+    const n = unwrapVariant(node)
+    if (Array.isArray(n)) return ROOFED_ENCLOSURES.has(n[0])
+    const seq = typeof n === 'string' ? this.sequenceOf(n) : null
+    return Boolean(seq && ROOFED_ENCLOSURES.has([...seq][0]))
+  }
+
+  /** The two parts of a ⿺ whose outer part has no foot to draw out under the other, side by side.
+   *  The row stands for an enclosure, so its clearance belongs to the enclosure. */
+  besideNoFoot(children, region) {
+    const count = this.columns.length
+    const pair = this.node(['⿰', ...children], region)
+    // A row inside either part holds fewer parts than the pair, and keeps its own clearance.
+    this.columns.splice(count, this.columns.length - count, ...this.columns.slice(count).filter(row => row.reduce((n, g) => n + g.length, 0) < pair.length))
+    return pair
+  }
+
   /** A part under the raised inside of a frame that its own strokes fill (⿵両林): the frame with
    *  that inside flattened under its bar, and the part in the room below. */
   filledFrame(children, region) {
@@ -11006,6 +11035,10 @@ export class Composer {
         const cut = room ? [Math.max(room[0], held[0]), Math.max(room[1], held[1]), Math.min(room[2], held[2]), Math.min(room[3], held[3])] : held
         room = cut[0] < cut[2] && cut[1] < cut[3] ? cut : room ?? held
       }
+      // A roofed/closed enclosure built from several parts (⿸尸十, ⿸虍攵) has no foot of its own to draw out:
+      // where it leaves the held part only a scrap, the two stand side by side. Non-enclosure holders (stacks,
+      // rows, overlays) and held single strokes keep their ⿺ wrap.
+      if (op === '⿺' && !under && outer.length > 1 && this.hosted && !this.measuringHookInk && this.isRoofedHolder(children[0]) && !onlyStrokes(children[1]) && isScrap(room, region)) return this.besideNoFoot(children, region)
       if (op === '⿸' && typeof children[0] === 'string' && children[0] === '虍') {
         const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
         room = [x0 + 0.18 * w, y0 + 0.0 * h, x0 + 0.99 * w, y0 + 0.95 * h]
