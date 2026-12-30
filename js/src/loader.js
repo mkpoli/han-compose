@@ -385,7 +385,8 @@ export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
 
 /**
  * Where each leaf of `sequence` goes before it is drawn (`Composer.sketch`), once the manifest and the
- * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them.
+ * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them. A drawing whose weighted strokes run
+ * over the edge of the picture is brought back inside after this, so its parts may end a few units from their boxes.
  */
 /** Whether `text` holds an Emoji wrapped in `#(...)`. @param {string} text */
 const hasEmojiChain = text => {
