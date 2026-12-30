@@ -325,6 +325,34 @@ export function matchLetters(group, C, stem) {
     }
   }
 }
+
+/** Close unused space beside a syllable after weighting. Both sides gain the
+ *  same bounded horizontal scale, holding the outside edges. */
+function closeLetterGap(tree, parts) {
+  if (!Array.isArray(tree) || tree[0] !== '⿰') return
+  const letter = node => isBopomofoLetter(node) || (Array.isArray(node) && ['⿱', '⿳'].includes(node[0]) && isBopomofoSyllable(node.slice(1)))
+  const first = letter(tree[1]), han = tree[first ? 2 : 1]
+  if (!(first || letter(tree[2])) || typeof han !== 'string' || !/^[\p{Unified_Ideograph}〇\uF900-\uFAFF\u{2F800}-\u{2FA1F}]$/u.test(han)) return
+  if (parts.some(p => p.fixed || p.cut || p.flips || p.empty !== undefined || !p.part.contours.length)) return
+  const letters = [], others = []
+  for (const p of parts) (/^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin) ? letters : others).push(p)
+  if (!letters.length || !others.length) return
+  const groups = first ? [letters, others] : [others, letters]
+  const [[x0, , end], [start, , x1]] = groups.map(group => union(groupRings(group, 32).map(pointsBox)))
+  const gap = start - end, span = x1 - x0, wanted = span * 0.045
+  if (gap <= wanted || gap >= span) return
+  // A solitary upright is already at its pen width.
+  if (Math.min(end - x0, x1 - start) < span * 0.12) return
+  const scale = Math.min(1.2, (span - wanted) / (span - gap))
+  groups.forEach((group, i) => {
+    const edge = i ? x1 : x0
+    for (const p of group) {
+      const [l, b, r, t] = p.target
+      p.target = [edge + (l - edge) * scale, b, edge + (r - edge) * scale, t]
+    }
+  })
+}
+
 /** Whether `parts` spell one Bopomofo syllable: 一 beside a letter is the ㄧ it looks like. @param {(string | any[])[]} parts */
 const isBopomofoSyllable = parts => parts.some(isBopomofoLetter) && parts.every(part => part === '一' || isBopomofoLetter(part))
 
@@ -4595,6 +4623,7 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
+      if (!this.partial && sequence.includes('⿰')) closeLetterGap(tree, out)
       if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)

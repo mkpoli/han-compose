@@ -1838,6 +1838,50 @@ def _eased(light: np.ndarray, heavy: np.ndarray, rounds: int = 200) -> np.ndarra
     return light + out
 
 
+def _close_letter_gap(tree: Node, parts: list[Placed]) -> None:
+    """Share the unused gap beside a syllable, holding the outer ink edges."""
+    if type(tree) is not tuple or tree[0] != "⿰":
+        return
+
+    def letter(node: Node) -> bool:
+        return is_bopomofo(node) if isinstance(node, str) else _bopomofo_stack(node)
+
+    first = letter(tree[1])
+    han = tree[2 if first else 1]
+    if not (first or letter(tree[2])) or not isinstance(han, str) or len(han) != 1:
+        return
+    if han != "〇" and not unicodedata.name(han, "").startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")):
+        return
+    letters, others = [], []
+    for p in parts:
+        if p.fixed or p.cut or not p.part.contours:
+            return
+        (letters if p.origin.startswith("glyph ") and is_bopomofo(p.origin[6:]) else others).append(p)
+    if not letters or not others:
+        return
+    groups = (letters, others) if first else (others, letters)
+
+    def edges(group: list[Placed]) -> tuple[float, float]:
+        rings = [r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)]
+        if not rings:
+            return 0., 0.
+        return min(r[:, 0].min() for r in rings), max(r[:, 0].max() for r in rings)
+
+    (x0, end), (start, x1) = map(edges, groups)
+    gap, span = start - end, x1 - x0
+    wanted = span * 0.045
+    if not wanted < gap < span:
+        return
+    # A solitary upright is already at its pen width.
+    if min(end - x0, x1 - start) < span * 0.12:
+        return
+    scale = min(1.2, (span - wanted) / (span - gap))
+    for group, edge in zip(groups, (x0, x1)):
+        for p in group:
+            left, bottom, right, top = p.target
+            p.target = (edge + (left - edge) * scale, bottom, edge + (right - edge) * scale, top)
+
+
 def _match_letters(placed: list[Placed], stem: tuple) -> None:
     """Bopomofo letters brought to the stroke of the Han parts beside them. A letter is a few
     long strokes, often slanted: the law a Han part's stems follow leaves it light or heavy, so
@@ -5581,6 +5625,8 @@ class Composer:
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
+        if "⿰" in sequence:
+            _close_letter_gap(tree, placed)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:

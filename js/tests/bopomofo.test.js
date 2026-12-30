@@ -152,3 +152,18 @@ it('draws Mandarin and extended Bopomofo tone marks', async () => {
     expect(drawn.parts[0].d.length).toBeGreaterThan(0)
   }
 })
+
+it('fits printed letters to the visible gap on either side of Han', async () => {
+  const fallback = createSource(async name => {
+    const file = files[name]
+    return file ? typeof file === 'string' ? new TextEncoder().encode(file).buffer : Uint8Array.from(file).buffer : null
+  })
+  const local = source(fallback)
+  for (const [sequence, split] of [['⿰木⿳ㄑ一ㄥ', 1], ['⿰⿳ㄑㄧㄥ木', 3]]) {
+    const { parts } = await compose(local, sequence, { separate: true })
+    const bounds = group => union(group.flatMap(p => pathRings(p.d, 32).map(pointsBox)))
+    const [left, , end] = bounds(parts.slice(0, split)), [start, , right] = bounds(parts.slice(split))
+    expect((start - end) / (right - left)).toBeGreaterThan(0)
+    expect((start - end) / (right - left)).toBeLessThan(0.046)
+  }
+})

@@ -43,3 +43,18 @@ def test_a_syllable_stands_in_even_slots_with_yi_among_its_letters() -> None:
     assert [p.origin for p in parts] == ["glyph ㄑ", "glyph ㄧ", "glyph ㄥ"]
     middles = [(p.target[1] + p.target[3]) / 2 for p in parts]
     assert middles[0] - middles[1] == pytest.approx(middles[1] - middles[2], abs=30)
+
+
+@pytest.mark.parametrize("style", list(C.STYLES))
+def test_syllable_fits_the_visible_gap_on_either_side_of_han(style):
+    c = composer(style)
+    for sequence, split in (("⿰日⿳ㄇ一ㄥ", 1), ("⿰⿳ㄑㄧㄥ田", 3)):
+        parts = c.compose(sequence)
+
+        def edges(group):
+            rings = [r for p in group for r in C._rings(p.part.contours, p.contours(), steps=32)]
+            return min(r[:, 0].min() for r in rings), max(r[:, 0].max() for r in rings)
+
+        left, end = edges(parts[:split])
+        start, right = edges(parts[split:])
+        assert 0 < (start - end) / (right - left) <= .0451
