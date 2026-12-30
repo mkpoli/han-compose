@@ -1,6 +1,7 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
+import diVariant from './di-variant.json' with { type: 'json' }
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -3063,6 +3064,10 @@ export class Composer {
       return null
     }
     let own = this.data.rec(key, true)
+    // 啇 U+E0102 has two bars above the dots. Zhuque supplies the body from 摘.
+    if (key === '啇\u{E0102}' && (!own?.G || own.G.bundled) && Object.hasOwn(diVariant, this.fontStyle) &&
+        !this.excluded('二') && !this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇'))
+      own = { G: diVariant[this.fontStyle] }
     const hooked = key === '負\u{E0102}'
     if (key === '卽\u{E0102}') {
       if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {

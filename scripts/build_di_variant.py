@@ -1,0 +1,70 @@
+"""Draw 啇 U+E0102 (MJ057165) in the four brush faces.
+
+GlyphWiki contributors, u5547-var-002, dump of 2026-11-15, https://glyphwiki.org/wiki/u5547-var-002
+Unicode Consortium, IVD 2026-08-03, https://www.unicode.org/ivd/data/2026-08-03/
+The two horizontal strokes distinguish this form from U+E0100 and U+E0101.
+
+
+    uv run --with skia-pathops==0.9.2 python scripts/build_di_variant.py
+"""
+import json
+from pathlib import Path
+
+import pathops
+from fontTools.pens.recordingPen import RecordingPen
+
+from build_ucv_dot_forms import Face, bounds, composer, fit, outline
+from han_compose import compose as C, web_export
+
+OUT = Path(__file__).resolve().parents[1] / "js/src/di-variant.json"
+
+
+def drawing(face, style):
+    def read(char):
+        return composer(face.contours(char, None), face, style)
+
+    # The dot is separate in Zhuque's 摘. Fit the rest of the right side to the
+    # width of a standalone 啇 before the layout places it beside another part.
+    if style == "fangsong":
+        host = read("摘")
+        lower = fit([host[i] for i in (0, 2, 3)], (167, -109, 833, 697))
+    else:
+        lower = read("啇")
+        # Bridge the stem/dot along the top edge of the long bar.
+        ends = {"woodblock": (469, 744, 524, 744), "regular": (440, 707, 571, 720),
+                "pen-writing": (468, 691, 523, 694)}
+        x0, y0, x1, y1 = ends[style]
+        cut = pathops.Path()
+        cut.moveTo(x0 - 60, 950)
+        cut.lineTo(x0 - 20, y0)
+        cut.lineTo(x0, y0)
+        cut.lineTo(x1, y1)
+        cut.lineTo(x1 + 20, y1)
+        cut.lineTo(x1 + 60, 950)
+        cut.close()
+        body = pathops.op(outline(lower), cut, pathops.PathOp.DIFFERENCE)
+        body_pen = RecordingPen()
+        body.draw(body_pen)
+        lower = [body_pen]
+    bar = max(read("二"), key=lambda c: bounds([c])[1])
+    left, _, right, top = bounds(lower)
+    inset = (right - left) * 0.16
+    height = {"woodblock": 63, "regular": 66, "fangsong": 74, "pen-writing": 68}[style]
+    return lower + fit([bar], (left + inset, top + 24, right - inset, top + 24 + height))
+
+
+def record(style):
+    font = C.Font.of(style)
+    pen = RecordingPen()
+    shape = outline(drawing(Face(font.font), style))
+    pathops.simplify(shape, clockwise=True).draw(pen)
+    contours = [C.Contour(ops, p, p) for ops, p in C._contours(pen, quadratic=True)]
+    heavy, width = font._own_heavy("啇", contours)
+    for c, h in zip(contours, heavy, strict=True):
+        c.heavy, c.width = h, width
+    return {"v": 1, **web_export.part_record(C.Part(contours))}
+
+
+if __name__ == "__main__":
+    data = {s: record(s) for s in ("woodblock", "fangsong", "regular", "pen-writing")}
+    OUT.write_text(json.dumps(data, indent=2) + "\n")
