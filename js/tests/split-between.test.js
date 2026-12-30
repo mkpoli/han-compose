@@ -80,4 +80,22 @@ it('holds the part in a right half that is a frame', async () => {
   expect(split(['⿸', '倝', '羽'])).toBeNull()
   // Any other right half stands above the part.
   expect(split(['⿸', '垟', '工'])?.tree).toEqual(['⿰', '土', ['⿱', '羊', '工']])
+  // A spelled-out right half (e.g. 𰮤 = ⿰月⿻丷夫) folds to its named arch component (龹).
+  const srcWithArch = createSource(async name => {
+    const int16 = values => Buffer.from(Int16Array.from(values).buffer).toString('base64')
+    const extra = shards('g', [
+      ['𰮤', { k: '𰮤', G: { v: 1, b: [100, 0, 900, 800], p: [['MLLL', int16([400, 0, 3600, 0, 3600, 3200, 400, 3200]), int16(Array(8).fill(0))]] }, ink: 2000, nl: 1, o: 1, s: '⿰月⿻丷夫' }],
+      ['月', { k: '月', G: { v: 1, b: [100, 0, 350, 800], p: [['MLLL', int16([400, 0, 1400, 0, 1400, 3200, 400, 3200]), int16(Array(8).fill(0))]] }, ink: 1000, nl: 1, o: 1 }],
+      ['龹', { k: '龹', G: { v: 1, b: [100, 0, 600, 600], p: [['MLLL', int16([400, 0, 2400, 0, 2400, 2400, 400, 2400]), int16(Array(8).fill(0))]] }, ink: 1000, nl: 1, o: 1, s: '⿻丷夫' }],
+      ['米', { k: '米', G: { v: 1, b: [100, 0, 600, 600], p: [['MLLL', int16([400, 0, 2400, 0, 2400, 2400, 400, 2400]), int16(Array(8).fill(0))]] }, ink: 1000, nl: 1, o: 1 }],
+    ])
+    const body = extra[name] ?? files[name]
+    return body === undefined ? null : new Uint8Array(Buffer.from(body)).buffer
+  })
+  await compose(srcWithArch, '𰮤')
+  await compose(srcWithArch, '月')
+  await compose(srcWithArch, '龹')
+  await compose(srcWithArch, '米')
+  const archComposer = new Composer(srcWithArch.store())
+  expect(archComposer.splitBetween(['⿸', '𰮤', '米'])?.tree).toEqual(['⿰', '月', ['⿱', '龹', '米']])
 })

@@ -1,4 +1,4 @@
-CHARS = "木口日十女子土黒厂里礻乚丿㇒𠃌排扌非早好墨厘礼勹匕行彳亍道辶首"
+CHARS = "木口日十女子土黒厂里礻乚丿㇒𠃌排扌非早好墨厘礼勹匕行彳亍道辶首月龹米"
 from types import SimpleNamespace
 
 import numpy as np
@@ -71,6 +71,12 @@ def test_a_corner_pair_is_split_though_a_character_is_written_round_it():
     """謄 is written ⿸𰮤言, and 言 stands under the right half of 𰮤 there as well."""
     c = fixture({**SEQUENCES, "\uE102": "⿸排木"})
     assert c._respelled(compose.parse("⿸排口")) == compose.parse("⿰扌⿱非口")
+
+
+def test_a_spelled_out_corner_half_folds_to_its_named_arch():
+    """When 𰮤 is spelled ⿰月⿻丷夫, the right half folds to 龹 so arch interlocking applies."""
+    c = fixture({**SEQUENCES, "\uE103": "⿰月⿻丷夫", "龹": "⿻丷夫"})
+    assert c._respelled(compose.parse("⿸\uE103米")) == compose.parse("⿰月⿱龹米")
 
 
 def test_nested_walk_cycle_stays_unchanged():

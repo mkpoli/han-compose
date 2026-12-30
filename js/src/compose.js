@@ -404,6 +404,8 @@ const FIT_FLOOR = 0.45
 const SETTLE_SIZE = 96
 /** The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕). */
 const CORNER_FRAMES = new Set('厂广尸户戶戸疒麻厤厭产歹𠃜屵庚')
+/** Spelled-out halves that have a named cut-bearing component even in faces without a standalone glyph (Regular 龹). */
+const COMPOUND_HALVES = new Map([['⿻丷夫', '龹'], ['⿻火二', '龹']])
 /** The ideographs that are one stroke, beside the CJK Strokes block (㇒, ㇇). */
 const STROKE_IDEOGRAPHS = new Set('一丨丶丿乙亅乚𠃌𠃍𠃊𠄌乛𠃎」')
 const VERTICAL_STROKES = new Set('丨亅丿㇑㇚㇒㇓')
@@ -8498,11 +8500,19 @@ export class Composer {
     let spelled
     try { spelled = this.parse(this.sequenceOf(outer) ?? '') } catch { return null }
     if (!Array.isArray(spelled) || spelled.length !== 3) return null
-    const [head, first, second] = spelled
+    const foldHalf = part => {
+      if (!Array.isArray(part)) return part
+      const joined = this.joined(part)
+      if (typeof joined === 'string') return joined
+      const alias = COMPOUND_HALVES.get(keyOf(joined))
+      return alias && !this.excluded(alias) ? alias : joined
+    }
+    const [head, rawFirst, rawSecond] = spelled
+    const first = foldHalf(rawFirst), second = foldHalf(rawSecond)
     const leaves = n => Array.isArray(n) ? n.slice(1).reduce((sum, kid) => sum + leaves(kid), 0) : 1
     const form = `${op}${head}`
     const draws = part => Array.isArray(part) ? part.slice(1).every(draws)
-      : Boolean(this.drawnGlyph(part) ?? this.borrowedGlyph(part) ?? this.sequenceOf(part)) || isPua(part)
+      : Boolean(this.drawnGlyph(part) ?? this.borrowedGlyph(part) ?? this.sequenceOf(part)) || this.data.places(part).length > 0 || isPua(part)
     if (!draws(first) || !draws(second)) return null
     if (form === '⿸⿰' && CORNER_FRAMES.has(second) && !CORNER_FRAMES.has(outer) && !isStroke(first))
       return { tree: ['⿰', first, ['⿸', second, inner]], innerIndex: leaves(first) + leaves(second) }

@@ -2184,6 +2184,8 @@ INSTANCE_HOSTS = 12
 ROOM_MARGIN = 0.4
 #: The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕).
 CORNER_FRAMES = frozenset("厂广尸户戶戸疒麻厤厭产歹𠃜屵庚")
+#: Spelled-out halves that have a named cut-bearing component even when not folded via a standalone glyph.
+COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
@@ -5058,7 +5060,18 @@ class Composer:
         ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole, as does a
         character with a part the font cannot draw, and one whose pocket the sequence numbers."""
         op, inner = node[0], node[2]
-        head, first, second = outer
+        head, raw_first, raw_second = outer
+
+        def _fold_half(part: Node) -> Node:
+            if not isinstance(part, tuple):
+                return part
+            joined = self._joined(part)
+            if isinstance(joined, str):
+                return joined
+            alias = COMPOUND_HALVES.get(key(joined))
+            return alias if alias and alias not in self.exclude else joined
+
+        first, second = _fold_half(raw_first), _fold_half(raw_second)
         if op not in ENCLOSE or isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
             return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
