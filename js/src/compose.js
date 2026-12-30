@@ -940,19 +940,22 @@ const TRIANGLE_ENDS = new Set(['serif', 'woodblock'])
 /** The space between two frames in a row, as a share of a frame's width. */
 const FRAME_GAP = 0.24
 /** The share of 爾 under its top bar that its dots take, over the frame. */
-const CROWN_SHARE = 0.24
+const CROWN_SHARE = 0.22
 /** The room beside the sweep of 乃 and under its shoulder, in shares of its box, as Sans and Serif draw 㚉. */
-const SWEEP_ROOM = { woodblock: [0.32, 0.25, 0.69, 0.59], fangsong: [0.39, 0.25, 0.71, 0.55], regular: [0.36, 0.28, 0.74, 0.58] }
+const SWEEP_ROOM = {
+  sans: [0.32, 0.14, 0.68, 0.46], serif: [0.36, 0.15, 0.74, 0.45], woodblock: [0.38, 0.18, 0.75, 0.50],
+  fangsong: [0.41, 0.23, 0.73, 0.54], regular: [0.4, 0.23, 0.73, 0.51], 'pen-writing': [0.34, 0.22, 0.73, 0.54],
+}
 /** How far above its foot the legs in a 四 that holds another part end, as a share of its height. */
-const LEGS_FOOT = 0.56
+const LEGS_FOOT = 0.63
 /** The share of the room in a frame that a lone sweep or dot takes across it (舟). */
 const LONE_STROKE = 0.5
 /** The smallest cell, across or down, in which crossing strokes are laid out. */
 const CROSSED_LEAST = 150
 /** The share of 舟 that its head takes over the frame. */
-const HEAD_SHARE = 0.17
+const HEAD_SHARE = 0.14
 /** The white between a part and the bar of the 丄 it stands on, as a share of the height. */
-const CLEAR_OF_BAR = 0.08
+const CLEAR_OF_BAR = 0.105
 /** How far down the sweep of 更 runs straight, as a share of its height. */
 const STRAIGHT = 0.52
 
@@ -13767,6 +13770,10 @@ export class Composer {
         body[1].target[3] = y1 - tall / 2
         return [whole('一', [x0, y1 - tall, x1, y1]), ...body]
       }
+      // 舟 has a narrow hull. Keep the crossing bar at the full width.
+      const hull = body.slice(0, -1), span = union(hull.map(p => p.target))
+      const seat = [x0 + 0.19 * w, span[1], x1 - 0.19 * w, span[3]]
+      for (const p of hull) p.target = mapped(p.target, span, seat)
       // It leans straight down to the left and ends in the bar of the frame.
       if (!has('丿')) return null
       const head = this.bentSweep(t => (0.5 - 0.13 * t) * w), top = inkAcross(body.slice(0, 1), 0, x0 + 0.4 * w)?.[1] ?? brow
@@ -13792,17 +13799,20 @@ export class Composer {
       if (parts.length < 2) return null
       const bar = this.glyph('一').box, stem = this.glyph('丨').box, [cx0, cy0, cx1, cy1] = corner.target
       const wide = (stem[2] - stem[0]) * Math.min(1, Math.sqrt(w / 1000)), tall = (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000))
-      const upright = whole('丨', [cx0 + 0.05 * w, cy0 + tall / 2, cx0 + 0.05 * w + wide, cy1]), base = whole('一', [x0, cy0, x1, cy0 + tall])
+      const upright = whole('丨', [cx0 + 0.05 * w, cy0 + tall * 0.2, cx0 + 0.05 * w + wide, cy1]), base = whole('一', [x0, cy0, x1, cy0 + tall])
       if (this.separate) base.sameLeaf = true
       let held = parts.slice(1)
-      const clear = upright.target[2] + Math.max(0.04 * w, 0.5 * wide), inner = union(held.map(p => p.target))
+      const clear = upright.target[2] + Math.max(0.06 * w, 0.7 * wide), inner = union(held.map(p => p.target))
       // White stays between the foot of the part and the bar.
-      const room = [Math.max(inner[0], clear), Math.max(inner[1], cy0 + tall + CLEAR_OF_BAR * h), inner[2], inner[3]]
+      const bottom = cy0 + tall + CLEAR_OF_BAR * h
+      const room = [Math.max(inner[0], clear), b === '目' ? bottom : Math.max(inner[1], bottom),
+        b === '目' ? Math.max(inner[2], x1 - 0.12 * w) : inner[2], inner[3]]
+      if (room[0] >= room[2] || room[1] >= room[3]) return null
       // 三 in 冂 stands on the bar without a hook, as in 具; its legs keep inside the ends of the bar.
       const barred = keyOf(b) === '⿵冂三' ? this.barredStand(['⿱', b, '一'], [b, '一'], region, false)?.slice(0, -1) : null
       const legs = barred && inkAcross(barred.slice(0, 1), 1, (y0 + y1) / 2)
       if (legs) {
-        const span = [legs[0], barred[0].target[1], legs[1], barred[0].target[3]], onto = [room[0], cy0 + tall / 2, Math.min(room[2], x1 - 0.12 * w), room[3]]
+        const span = [legs[0], barred[0].target[1], legs[1], barred[0].target[3]], onto = [room[0], cy0 + tall * 0.2, Math.min(room[2], x1 - 0.12 * w), room[3]]
         held = barred.map(p => ({ ...p, target: mapped(p.target, span, onto) }))
       } else for (const p of held) p.target = mapped(p.target, inner, room)
       return [upright, base, ...held]
@@ -13813,7 +13823,9 @@ export class Composer {
       const glyph = this.glyph(lent), middle = (glyph.box[0] + glyph.box[2]) / 2
       const dots = glyph.contours.filter(c => { const box = pointsBox(c.light); return box[2] < middle || box[0] > middle })
       if (dots.length !== 2) return null
-      const cap = derived(glyph, dots), brow = y1 - CROWN_SHARE * h, stem = this.glyph('丨').box
+      // In 爾 the shoulder strokes splay out toward the walls, like 八.
+      const spread = b[2] === '㸚' && has('八')
+      const cap = spread ? this.glyph('八') : derived(glyph, dots), brow = y1 - CROWN_SHARE * h, stem = this.glyph('丨').box
       const half = (stem[2] - stem[0]) * Math.min(1, Math.sqrt(w / 1000)) / 2, at = (x0 + x1) / 2
       // What it holds stands on both sides of the stem; anything else is an ordinary ⺌ on a frame.
       let held = b[2] === '㸚' ? CROSSES : b[2]
@@ -13821,21 +13833,22 @@ export class Composer {
       const sides = sideHalves(held), under = [x0, y0, x1, brow]
       const lid = sides && this.node(b[1], under), room = lid && this.room('⿵', lid, under)
       if (!room) return null
-      const gap = 0.6 * half, columns = [[room[0], at - half - gap], [at + half + gap, room[2]]]
+      const gap = Math.max(half, 0.035 * w), columns = [[room[0], at - half - gap], [at + half + gap, room[2]]]
       // Rows of one part (the crosses of 㸚) are of one size.
       const frame = [...lid, ...sides.flatMap((side, i) => {
         const [from, to] = columns[i], rows = Array.isArray(side) && !side.note && (side[0] === '⿱' || side[0] === '⿳') && side.slice(1).every(row => keyOf(row) === keyOf(side[1])) ? side.slice(1) : [side]
-        const tall = (room[3] - room[1]) / rows.length
+        const height = room[3] - room[1], tall = (height - (rows.length > 1 ? Math.min(0.055 * h, 0.1 * height) : 0)) / rows.length
         return rows.flatMap((row, k) => this.node(row, [from, room[3] - (k + 1) * tall + (k < rows.length - 1 ? 0.12 * tall : 0), to, room[3] - k * tall]))
       })]
-      const crown = placed(cap, cap.box, [x0 + 0.14 * w, brow + 0.04 * h, x1 - 0.14 * w, y1], this.ink('⺌'), 'glyph ⺌')
+      const inset = (spread ? 0.055 : 0.14) * w
+      const crown = placed(cap, cap.box, [x0 + inset, brow + 0.04 * h, x1 - inset, y1], this.ink(spread ? '八' : '⺌'), spread ? 'glyph 八' : 'glyph ⺌')
       const upright = whole('丨', [at - half, y0 + 0.03 * h, at + half, y1])
       if (this.separate) upright.sameLeaf = true
       return [crown, upright, ...frame]
     }
     if (node[0] === '⿵' && a === '乃' && Object.hasOwn(SWEEP_ROOM, this.fontStyle)) {
       if (!has('乃')) return null
-      const [left, low, right, high] = SWEEP_ROOM[/** @type {'woodblock' | 'fangsong' | 'regular'} */ (this.fontStyle)]
+      const [left, low, right, high] = SWEEP_ROOM[/** @type {keyof typeof SWEEP_ROOM} */ (this.fontStyle)]
       const outer = this.node('乃', region), frame = union(outer.map(p => p.target)), at = share => frame[0] + share * (frame[2] - frame[0])
       const up = share => frame[1] + share * (frame[3] - frame[1])
       return [...outer, ...this.node(b, [at(left), up(low), at(right), up(high)])]
@@ -13855,24 +13868,31 @@ export class Composer {
       const move = points => points.map((v, i) => i % 2 ? lift(v) : v)
       const part = derived(glyph, glyph.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })))
       const outer = placed(part, part.box, region.slice(), this.ink('四'), 'glyph 四')
-      return [outer, ...this.node(b, mapped([gx0 + 0.17 * gw, gy0 + 0.21 * gh, gx1 - 0.17 * gw, raised - 0.03 * gh], glyph.box, region))]
+      return [outer, ...this.node(b, mapped([gx0 + 0.17 * gw, gy0 + 0.25 * gh, gx1 - 0.17 * gw, raised - 0.055 * gh], glyph.box, region))]
     }
     if (node[0] === '⿻' && a === '丆' && Array.isArray(b) && !b.note && b[0] === '⿱' && ['日', '曰', '田', '目'].includes(b[1])) {
       if (this.excluded('丆') || !has('一', '丿')) return null
-      const thick = this.strokeWidth('一', 1), under = y1 - thick - 0.1 * h, bar = this.glyph('一').box
+      const thick = this.strokeWidth('一', 1), bar = this.glyph('一').box
+      const tallBar = (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000))
+      const under = y1 - tallBar - 0.075 * h
       // Under a thick bar in a low cell no room is left for the part.
       if (under < y0 + 0.6 * h) return null
       // The sweep runs straight down the middle of the part under the bar and turns left below it.
       const sweep = this.bentSweep(t => 0.5 * w * (1 - 0.96 * Math.max(0, (t - STRAIGHT) / (1 - STRAIGHT)) ** 1.7))
-      const tallBar = (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000))
       const lid = whole('一', [x0, y1 - tallBar, x1, y1]), hung = inkAcross([lid], 0, x0 + 0.5 * w)
       // The sweep hangs from the top of the bar, which slants in the brush faces.
       const cover = [lid, placed(sweep, sweep.box, [x0 + sweep.box[0], y0, x0 + sweep.box[2], hung?.[1] ?? y1 - tallBar + thick / 2], this.ink('丿'), 'glyph 丿')]
       if (this.separate) cover[1].sameLeaf = true
       // The stroke under the part starts left of the sweep and crosses it.
-      const foot = this.node(b[2], [x0 + 0.16 * w, y0, x1, y0 + 0.37 * h]), footBox = union(foot.map(p => p.target))
-      return [...cover, ...this.node(b[1], [x0 + 0.16 * w, y0 + 0.4 * h, x1 - 0.16 * w, under]),
-        ...foot.map(p => ({ ...p, target: mapped(p.target, footBox, [x0 + 0.16 * w, y0, x1, y0 + 0.37 * h]) }))]
+      const low = [x0 + 0.16 * w, y0, x1, y0 + 0.34 * h]
+      const foot = b[2] === '乀' && !this.excluded('乀') && has('㇏') ? [whole('㇏', low)] : this.node(b[2], low)
+      const cell = [x0 + 0.15 * w, y0 + 0.38 * h, x1 - 0.15 * w, under]
+      const middle = this.node(b[1], cell)
+      for (const [parts, target] of [[middle, cell], [foot, low]]) {
+        const span = union(parts.map(p => p.target))
+        for (const p of parts) p.target = mapped(p.target, span, target)
+      }
+      return [...cover, ...middle, ...foot]
     }
     return null
   }

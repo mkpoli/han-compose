@@ -8,6 +8,7 @@ const GLYPHS = {
   一: [box(50, 340, 950, 420)],
   丨: [box(460, -80, 540, 820)],
   丿: [box(100, -80, 600, 820)],
+  '㇏': [box(100, -80, 900, 500)],
   丷: [box(200, 500, 300, 700), box(700, 500, 800, 700)],
   冂: [box(100, 740, 900, 820), box(100, -80, 180, 820), box(820, -80, 900, 820)],
   乃: [box(50, -80, 950, 820)],
@@ -46,7 +47,7 @@ test('⺌ on 冂 puts the crosses of 㸚 on both sides of its stem', () => {
 
 test('other parts keep the ordinary layouts', () => {
   for (const node of [['⿻', '⺌', ['⿵', '冂', '口']], ['⿻', '丆', '日'], ['⿺', '辶', '目'], ['⿵', '冂', '三']]) expect(crossed(node)).toBeNull()
-  expect(crossed(['⿵', '乃', '多'], { fontStyle: 'sans' })).toBeNull()
+  expect(crossed(['⿵', '乃', '多'], { exclude: ['乃'] })).toBeNull()
   expect(crossed(['⿺', '丄', '目'], { exclude: ['一'] })).toBeNull()
 })
 
@@ -76,4 +77,21 @@ test('an abandoned layout leaves no record, and a kept one none of its trial fra
   c.node = () => { c.sweeps.push([[stale], [stale]]); throw new LookupError('no stroke') }
   expect(c.crossedParts(['⿺', '丄', '目'], ['丄', '目'], [0, 0, 1000, 1000])).toBeNull()
   expect(c.sweeps).toEqual([])
+})
+
+test('the counter of 更 fills its seat below the full crown', () => {
+  const [lid, sweep, day, foot] = crossed(['⿻', '丆', ['⿱', '日', '乀']])
+  expect(foot.origin).toBe('glyph ㇏')
+  expect(day.target[3]).toBeLessThan(lid.target[1])
+  expect(day.target[1]).toBeGreaterThan(foot.target[3])
+  expect(day.target[2] - day.target[0]).toBeCloseTo(700)
+  expect(sweep.target[3]).toBeGreaterThan(lid.target[1])
+})
+
+test('the part in 乃 leaves room at the knee and hook in every face', () => {
+  for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    const [, inside] = crossed(['⿵', '乃', '又'], { fontStyle })
+    expect(inside.target[1]).toBeGreaterThan(100)
+    expect(inside.target[3]).toBeLessThan(560)
+  }
 })
