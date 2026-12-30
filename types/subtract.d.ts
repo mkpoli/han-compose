@@ -89,3 +89,22 @@ export declare function seated(glyph: Part, part: Part): Paths;
 export declare function likeContours(glyph: Part, part: Part): number[] | null;
 /** Several finds as one. @param {Paths[]} each @returns {Paths} */
 export declare const joined: (each: Paths[]) => Paths;
+/**
+ * The outlines of `part` among those `glyph` draws apart, looked for together: each runs as the part's own
+ * does and stands to the others as it does there (the dots of 小 in 东). One of three or more may be missing,
+ * being drawn as one contour with other strokes; `missing` names it and `room` is where it would stand.
+ * @param {Part} glyph @param {Part} part
+ * @returns {{ at: number[], missing: number | null, room: number[] | null } | null}
+ */
+export declare function groupedStrokes(glyph: Part, part: Part): {
+    at: number[];
+    missing: number | null;
+    room: number[] | null;
+} | null;
+/** The box of the ink of `whole` that `kept` no longer holds, or null. @param {any[]} whole @param {any[]} kept */
+export declare function lostBox(whole: any[], kept: any[]): number[] | null;
+/**
+ * The place of an upright taken out of `glyph`, with the bars it crosses given back their own edges: each goes
+ * straight on from one side of the stem to the other. @param {Part} glyph @param {Paths} gone @returns {Paths}
+ */
+export declare function besideBars(glyph: Part, gone: Paths): Paths;

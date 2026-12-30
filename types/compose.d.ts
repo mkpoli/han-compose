@@ -158,6 +158,7 @@ export declare class Composer {
     handForms: boolean | undefined;
     leftColumn: any;
     huiColumn: any;
+    pairing: any;
     stroke: any[] | undefined;
     /**
      * `data`: `{ manifest, layout, rec(key), hosts(key, place), places(key), identity?(key), kin?(), siblings?() }`; `exclude`: characters nothing is taken from (a
@@ -1933,6 +1934,35 @@ export declare class Composer {
     /** Draws ⿲亻丨X using a shared 攸/修-family host for 亻 and short inset 丨 so 丨 is never
      *  stretched into a full-height pillar and X keeps its right-side proportion. */
     renGunTriple(node: any, region: any): any;
+    /** What ㇯ leaves of a character, cut from its own glyph, and the box of what went; null where it is drawn another way. */
+    remnant(node: any): {
+        base: string;
+        box: any;
+        part: any;
+        gone: number[];
+        leafSpan: any;
+    } | null;
+    /** What is left of two characters, drawn across each other, where one has lost a component: it keeps the place it
+     *  has in its own character, and the other stands in the gap, as the foot of 丈 does where 东 had its 小. One that
+     *  has lost a bar is set with the place of it on the bar that crosses the gap. Null where neither lost as much. */
+    remnants(children: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        leafSpan: any;
+    }[] | null;
+    remnantPair(children: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        leafSpan: any;
+    }[] | null;
     /** Operands drawn across each other (⿻): whole from a character that draws them so
      *  (`overlayGroup`), else where characters overlaying like operands put them. */
     overlay(children: any, region: any, note?: string): any;
@@ -2108,6 +2138,13 @@ export declare class Composer {
         part: any;
         how: string;
         took: string;
+    } | null;
+    /** A character's glyph without the strokes of `taken` looked for together (`groupedStrokes`): 小 in 东.
+     *  The one drawn as one contour with other strokes is cut out of it where the others say it stands.
+     *  @param {string} base @param {any} taken */
+    withoutGroup(base: string, taken: any): {
+        contours: any[];
+        box: number[];
     } | null;
     /** `erase` in the components of a character. */
     eraseWithin(char: any, glyph: any, strokes: any, by: any, depth: any): {
