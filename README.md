@@ -68,6 +68,13 @@ uv run scripts/compose_ids.py draw --style pen-writing ⿰亻哥 > 亻哥-pen-wr
 uv run scripts/compose_ids.py draw-many sequences.txt out/
 ```
 
+`draw-text` sets a whole text of ordinary characters and sequences as one SVG or PNG, in lines or in
+vertical columns, and `{base|gloss}` adds a small gloss:
+
+```sh
+uv run scripts/compose_ids.py draw-text poem.txt --out poem.png --style regular --title 清明 --vertical
+```
+
 `draw-many` draws every sequence in a file, one a line, into `out/` as `<sha256 of its NFC form>.svg`,
 with CJK compatibility ideographs kept as written (艹 U+FA5E is the split grass head), and lists those
 it cannot draw.
@@ -247,7 +254,7 @@ uv run ruff check
 | `src/han_compose/vocab.py` | the vocab tables and the cache |
 | `src/han_compose/variants.py` | a character's regional designs, variation sequences and compatibility ideographs |
 | `src/han_compose/web_export.py` | the layout and drawing data for the browser engine |
-| `scripts/compose_ids.py` | `draw`, `draw-many`, `variants`, `bench`, `calibrate`, `calibrate-parts`, `learn`, `learn-alone`, `export-web`, `export-web-pack` |
+| `scripts/compose_ids.py` | `draw`, `draw-many`, `draw-text`, `variants`, `bench`, `calibrate`, `calibrate-parts`, `learn`, `learn-alone`, `export-web`, `export-web-pack` |
 | `tests/` | tests over cutting, layout, drawn output and the web export |
 | `js/` | `han-compose`, the same composer in the browser, with its own tests |
 | `data/` | the vocab tables, and the outlines the engine draws a part from when no export has it |
