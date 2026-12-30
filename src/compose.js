@@ -2076,6 +2076,7 @@ export const designedSources = (tree, style = 'sans') => {
       }
     }
     const key = keyOf(node)
+    if (key === '⿱丆皿') { out.add('一'); out.add('血') }
     if (holdsInHalberd(node) && HALBERD_FRAMES[style]) out.add(HALBERD_FRAMES[style].char)
     if (node === '&VR-5902-02;') out.add('夊')
     if (node === '&VR-5902-06;') { out.add('文'); out.add('吝'); out.add('夊') }
@@ -2529,6 +2530,27 @@ const tagOf = (object) => {
   let tag = TAGS.get(object)
   if (tag === undefined) TAGS.set(object, (tag = ++tags))
   return tag
+}
+
+// The short stroke of 血 is a separate contour in sans and serif. In the four
+// brush faces it shares the outer contour with 皿. Match the command counts
+// before using a cut so a different outline falls back to ordinary operands.
+function bloodTick(body) {
+  const shape = body.contours.map(c => c.ops.length).join(',')
+  const tick = { '4,5,16': 1, '13,4,4,6,6': 3 }[shape]
+  if (tick != null) return contours => [contours[tick], contours.filter((_, i) => i !== tick)]
+  const cut = {
+    '20,4,4,4': [8, 13], // woodblock
+    '59,7,9,14': [14, 30], // fangsong
+    '82,8,14,17': [0, 22], // regular
+    '33,4,4,4': [11, 17], // pen-writing
+  }[shape]
+  if (!cut) return null
+  const [a, b] = cut
+  return contours => [
+    contourSections(contours, [0, a, b]),
+    [contourSections(contours, [0, b, contours[0].ops.length - 1], [0, 0, a]), ...contours.slice(1)],
+  ]
 }
 
 /** The room between a lying bent stroke and the part under it, in stems, how far that part grows, the
@@ -4444,6 +4466,14 @@ export class Composer {
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
+      // The join changes the proportions inside the original ink box.
+      if ((sequence === '⿱丆皿' || sequence === '⿱宀⿱丆皿') && out.some(p => p.joinedBowl)) {
+        const reference = this.ordinaryInkBounds(tree)
+        if (reference) {
+          const ink = union(groupRings(out, 32).map(pointsBox))
+          for (const p of out) p.target = mapped(p.target, ink, reference)
+        }
+      }
       if (!this.measuringBends && !this.partial && !marks && out.some(p => p.origin?.endsWith(', pen'))) {
         this.keepBentExtent(sequence, out)
       }
@@ -4890,14 +4920,16 @@ export class Composer {
     const yuLeaves = new Set()
     const leaves = this.sketched(sequence, yuLeaves)
     if (face.some((edge, at) => edge !== frame[at])) for (const leaf of leaves) leaf.box = mapped(leaf.box, frame, face)
-    if (yuLeaves.size || /⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
+    if (yuLeaves.size || /⿱丆皿|⿹勹[白百首]|⿻(?:口禸|禸口)/u.test(sequence)) {
       const editable = Object.create(this)
       editable.separate = true
       try {
         const drawn = editable.compose(sequence, marks).filter(p => !p.origin?.startsWith('mark '))
         if (drawn.length === leaves.length && drawn.every((p, i) => !p.cut && (p.leaf === undefined || p.leaf === i))) {
           // Restoring the extent of a shared 与 moves its contents along with the frame.
-          for (const [i, p] of drawn.entries()) if (yuLeaves.has(i) || p.clearedHook || p.sharedFrame === 'rou-overlay') leaves[i].box = drawnBox(p)
+          for (const [i, p] of drawn.entries()) {
+            if (yuLeaves.has(i) || p.clearedHook || p.sharedFrame === 'rou-overlay' || p.rccGroup?.key === '⿱丆皿') leaves[i].box = drawnBox(p)
+          }
         }
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
@@ -5432,6 +5464,10 @@ export class Composer {
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    if (Array.isArray(node) && !node.note && node[0] === '⿱' && node[1] === '丆' && node[2] === '皿') {
+      const joined = this.barredBlood(region)
+      if (joined) return [joined]
+    }
     const ticked = this.headTick(node, region)
     if (ticked) return ticked
     const fallen = !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
@@ -5771,7 +5807,7 @@ export class Composer {
 
   /** Select a verified low hook only after the face's contextual forms have had priority. */
   hookFrame(node, region, atRoot) {
-    if (this.measuringHookInk) return null
+    if (this.measuringOrdinaryInk) return null
     if (!Array.isArray(node) || node.note || node[0] !== '⿺') return null
     const [, outer] = node
     const explicit = Array.isArray(outer)
@@ -5906,7 +5942,7 @@ export class Composer {
       }
     }
     if (atRoot && !hasSlot(node)) {
-      const reference = this.hookInkBounds(node)
+      const reference = this.ordinaryInkBounds(node)
       if (reference) {
         const actual = union(groupRings(parts, 32).map(pointsBox))
         if (actual[2] > actual[0] && actual[3] > actual[1]) {
@@ -6036,15 +6072,15 @@ export class Composer {
   /** Keep the established root ink extent, including overshoot after stroke weighting.
    * A fresh composer isolates the ordinary layout's joints and weight adjustments.
    * The result is local to this loader pass, since more source shards can arrive. */
-  hookInkBounds(node) {
+  ordinaryInkBounds(node) {
     const key = keyOf(node)
-    this.hookInkMeasurements ??= new Map()
-    if (!this.hookInkMeasurements.has(key)) {
+    this.ordinaryInkMeasurements ??= new Map()
+    if (!this.ordinaryInkMeasurements.has(key)) {
       const ordinary = new Composer(this.data, {
         face: this.face, fontStyle: this.fontStyle, exclude: this.exclude,
         keepBars: this.keepBars,
       })
-      ordinary.measuringHookInk = true
+      ordinary.measuringOrdinaryInk = true
       let bounds = null
       try {
         const baseline = ordinary.compose(key)
@@ -6055,9 +6091,9 @@ export class Composer {
       } catch (error) {
         if (!(error instanceof LookupError)) throw error
       }
-      this.hookInkMeasurements.set(key, bounds)
+      this.ordinaryInkMeasurements.set(key, bounds)
     }
-    return this.hookInkMeasurements.get(key)
+    return this.ordinaryInkMeasurements.get(key)
   }
 
   /** Whether an enclosing lower-left operand has a usable native `⿺0` host library. */
@@ -7978,7 +8014,7 @@ export class Composer {
    *  part's box cut to the room they leave it. Null for any other outer. */
   describedSweep(op, outer, box, innerBox, region) {
     // A hook frame (⿱日乚) measures the ink it restores against the plain stack.
-    if (op !== '⿺' || this.partial || this.measuringHookInk || !Array.isArray(outer) || outer.note) return null
+    if (op !== '⿺' || this.partial || this.measuringHookInk || this.measuringOrdinaryInk || !Array.isArray(outer) || outer.note) return null
     // Of three parts the last is the foot: ⿳十日九 stands as ⿱十日 over 九.
     if (outer[0] === '⿳' && outer.length === 4) outer = ['⿱', ['⿱', outer[1], outer[2]], outer[3]]
     if (outer[0] !== '⿱' || outer.length !== 3) return null
@@ -13634,6 +13670,46 @@ export class Composer {
       inner.balanceBox = C.face
       return inner
     })
+  }
+
+  /** 𮕜 (⿱丆皿) shares the short falling stroke of 血. Seat 一 on its tip before
+   *  the stack under 宀 is spaced, so the cover cannot open either joint. */
+  barredBlood(region) {
+    if (this.measuringOrdinaryInk || !this.hosted || ['丆', '皿', '一', '血'].some(ch => this.excluded(ch) || this.forced(ch))) return null
+    const body = this.glyph('血'), bar = this.glyph('一')
+    if (!body || !bar) return null
+    const [l, b, r, t] = body.box, width = r - l
+    const [x0, y0, x1, y1] = bar.box
+    if (width <= 0 || b >= t || x0 >= x1 || y0 >= y1) return null
+    // The witness (R+222D) has a bar four fifths as wide as the foot of 皿.
+    const scale = 0.8 * width / (x1 - x0)
+    const target = [l + 0.1 * width, t, r - 0.1 * width, t + scale * (y1 - y0)]
+    const tip = inkAcross([placed(body, body.box, body.box)], 1, t - 0.02 * (t - b))
+    if (!tip) return null
+    const cross = inkAcross([placed(bar, bar.box, target)], 0, (tip[0] + tip[1]) / 2)
+    if (!cross) return null
+    const drop = (cross[0] + cross[1]) / 2 - t
+    target[1] -= drop
+    target[3] -= drop
+    const top = carried(bar, bar.box, target, Boolean(body.reverse))
+    // The weight slider reads the first contour's stem widths. The whole
+    // drawing and both editable pieces must use the same calibration.
+    top[0] = { ...top[0], width: body.contours[0].width }
+    const part = derived(body, [...top, ...body.contours])
+    const whole = this.place(part, region, partInk(part), '一 over 血')
+    whole.joinedBowl = true
+    if (!this.separate) return whole
+
+    // In the editor the stroke belongs to 丆. Keep the host intact through spacing
+    // and weighting, then divide its final outline at the two corners of the join.
+    const split = bloodTick(body)
+    if (!split) return null
+    const leafParts = final => {
+      const [tick, bowl] = split(final.contours.slice(top.length))
+      return [[derived(final, [...final.contours.slice(0, top.length), tick]), '丆 from 一 and 血'],
+        [derived(final, bowl), '皿 from 血']]
+    }
+    return { ...whole, rccGroup: { key: '⿱丆皿' }, rccLeaf: 0, rccLeafCount: 2, leafParts }
   }
 
   /** Whether a falling stroke over `child` is the short tick of 舟 and 鬼.

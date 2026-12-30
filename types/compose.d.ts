@@ -959,7 +959,7 @@ export declare class Composer {
     /** Keep the established root ink extent, including overshoot after stroke weighting.
      * A fresh composer isolates the ordinary layout's joints and weight adjustments.
      * The result is local to this loader pass, since more source shards can arrive. */
-    hookInkBounds(node: any): any;
+    ordinaryInkBounds(node: any): any;
     /** Whether an enclosing lower-left operand has a usable native `⿺0` host library. */
     hasNativeLowerLeftHost(outer: any): boolean;
     /** Place the enclosing strokes and map their opening into the same cell. */
@@ -2000,6 +2000,32 @@ export declare class Composer {
     /** Upright stems (丨) at `shares` of the width of `box`, from `foot` up to `top` (or `top(x)`), as heavy as the stems
      *  of the face's own 冊 at `press` of its width. Null where 丨 is excluded or missing. */
     innerStems(shares: any, box: any, foot: any, top: any, press: any): any;
+    /** 𮕜 (⿱丆皿) shares the short falling stroke of 血. Seat 一 on its tip before
+     *  the stack under 宀 is spaced, so the cover cannot open either joint. */
+    barredBlood(region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    } | {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        rccGroup: {
+            key: string;
+        };
+        rccLeaf: number;
+        rccLeafCount: number;
+        leafParts: (final: any) => (string | {
+            contours: any[];
+            box: number[];
+        })[][];
+    } | null;
     /** Whether a falling stroke over `child` is the short tick of 舟 and 鬼.
      *  @param {any} child @returns {boolean} */
     takesTick(child: any): boolean;
