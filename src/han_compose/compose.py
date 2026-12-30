@@ -3628,9 +3628,10 @@ class Composer:
             lx = float(pts[:, 0].min())
             upper = pts[pts[:, 1] >= mid_y]
             tx = float(upper[:, 0].max()) if len(upper) else x0
-            # Only a sweeping foot (bottom extends noticeably past its upper stroke) is tucked.
-            if rx > inner_left and tx < rx - (rx - x0) * 0.1 and tx > top_max_x:
-                top_max_x, r_max, l_min, found = tx, rx, lx, True
+            # Only a sweeping foot starting on the left (bottom extends noticeably past its upper stroke) is tucked.
+            if lx < (x0 + inner_left) / 2 and rx > inner_left and tx < rx - (rx - x0) * 0.1 and tx > top_max_x:
+                top_max_x, r_max, found = tx, rx, True
+                l_min = min(l_min, lx)
         if not found or top_max_x <= limit or r_max <= top_max_x or limit <= l_min:
             return None
         s_left = (limit - l_min) / max(1.0, top_max_x - l_min)
@@ -3641,8 +3642,9 @@ class Composer:
             if sx <= 0:
                 return arr
             tx = tgt[0] + (arr[:, 0] - src[0]) * sx
-            ntx = np.where(tx <= top_max_x, l_min + (tx - l_min) * s_left,
-                           np.where(tx <= r_max, limit + (tx - top_max_x) * s_right, tx))
+            ntx = np.where(tx < l_min, tx,
+                           np.where(tx <= top_max_x, l_min + (tx - l_min) * s_left,
+                                    np.where(tx <= r_max, limit + (tx - top_max_x) * s_right, tx)))
             out = arr.copy()
             out[:, 0] = src[0] + (ntx - tgt[0]) / sx
             return out
@@ -3694,9 +3696,36 @@ class Composer:
         low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
         low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
         foot_node = outer[2]
-        raw_below = (self._node(foot_node, low) if drawn_foot is None
-                     else [replace(drawn_foot, target=(box[0], low[1], box[2], low[3]))])
-        tucked = self._tuck_sweep_upper(raw_below, low, inner_box[0], right)
+        if drawn_foot is not None:
+            raw_below = [replace(drawn_foot, target=(box[0], low[1], box[2], low[3]))]
+        elif (isinstance(foot_node, str) and foot_node in ("乙", "乚", "九")
+              and foot_node not in self.exclude and (fg := self.font.glyph(foot_node)) is not None):
+            raw_below = [Placed(fg, fg.box, (box[0], low[1], box[2], low[3]),
+                                native=self.ink(foot_node), origin=f"glyph {foot_node}")]
+        elif (isinstance(foot_node, tuple) and len(foot_node) == 3 and foot_node[0] == "⿺"
+              and isinstance(foot_node[1], str)):
+            # An enclosed foot (⿺儿厶 in ⿺⿳⺈田⿺儿厶斗): draw and tuck the foot across `low` first,
+            # then seat its inner part (厶) compactly inside the right-facing bend of the foot (as in 魁).
+            base_below = self._node(foot_node[1], low)
+            tucked_base = self._tuck_sweep_upper(base_below, low, inner_box[0], right)
+            base_final = tucked_base if tucked_base is not None else base_below
+            # Find the right-facing leg's vertical stem x from the last contour of the foot.
+            leg_right = max(p.target[0] for p in base_final)
+            stem_w = self.font.stem[0][0]
+            sub_x0 = max(leg_right + stem_w * 1.4, right + FACING[0] * 0.4)
+            sub_w = min((low[2] - low[0]) * 0.28, max(1.0, low[2] - sub_x0 - FACING[0] * 0.6))
+            sub_h = (low[3] - low[1]) * 0.44
+            sub_y0 = low[1] + (low[3] - low[1]) * 0.16
+            sub_box = (sub_x0, sub_y0, max(sub_x0 + 1.0, sub_x0 + sub_w), sub_y0 + sub_h)
+            sub_parts = self._node(foot_node[2], sub_box)
+            _fit_inside(base_final, sub_parts, low, stem_w, room=sub_box)
+            raw_below = base_final + sub_parts
+            tucked = None
+        else:
+            raw_below = self._node(foot_node, low)
+        if not (isinstance(foot_node, tuple) and len(foot_node) == 3 and foot_node[0] == "⿺"
+                and isinstance(foot_node[1], str)):
+            tucked = self._tuck_sweep_upper(raw_below, low, inner_box[0], right)
         below = tucked if tucked is not None else raw_below
         # For a lower-right surround foot (⿽𬼂丶) that needed tucking, seat the inner dot natively in the tucked sweep's cavity.
         if tucked is not None and isinstance(foot_node, tuple) and len(foot_node) == 3 and foot_node[0] == "⿽":
@@ -6594,6 +6623,10 @@ class Composer:
                     target[1 - axis] = lo + (source.box[1 - axis] - frame[1 - axis]) / width * span
                     target[3 - axis] = lo + (source.box[3 - axis] - frame[1 - axis]) / width * span
                 target = tuple(target)
+                if _is_stroke(child) and self._stretch(source.box, target) > STRETCH:
+                    # A bare stroke (一 under 𠂉 in a tall narrow column) would swell if stretched
+                    # into the teacher's band; allocate the stack together with the thin-bar cap.
+                    return self._shares(op, children, region, at_root)
             else:
                 target = fitted(source.box, box)
             groups.append([Placed(source, source.box, target, native=self.ink(drawn.char), origin=f"host {drawn.char}")])
@@ -9789,28 +9822,31 @@ class Composer:
                                 if other_sum > 0:
                                     weights[0] += surplus * (weights[0] / other_sum)
                                     weights[1] += surplus * (weights[1] / other_sum)
-        # A thin single-stroke bar on the top or bottom of a ⿳ stack (e.g. 一 in 坙, 亜, 鿗, 佥)
-        # does not receive `middle` compression; cap its share to its own glyph's height ratio.
-        if not self._reference_only and op == "⿳" and len(children) == 3:
+        # A thin single-stroke bar on the top or bottom of a vertical stack (e.g. 一 in 坙, 亜, 鿗, 佥,
+        # or 一 under 𠂉 in ⿺⿳𠂉一乙票) does not receive `middle` compression; cap its share to its own
+        # glyph's height ratio so it never swells into a tall block.
+        if not self._reference_only and op in ("⿱", "⿳") and len(children) in (2, 3):
             face_span = max(self.face[3] - self.face[1], 1.0)
             total = sum(weights)
+            n = len(children)
             caps = []
             for k, c in enumerate(children):
-                g = self.font.glyph(c) if k != 1 and isinstance(c, str) else None
+                is_edge = (n == 2) or (k != 1)
+                g = self.font.glyph(c) if is_edge and isinstance(c, str) else None
                 h = (g.box[3] - g.box[1]) if g is not None else 0.0
                 w = (g.box[2] - g.box[0]) if g is not None else 0.0
                 ratio = h / face_span
                 caps.append(ratio * total if 0 < ratio < 0.14 and w > 3 * h else None)
             surplus = 0.0
             other_sum = 0.0
-            for k in range(3):
+            for k in range(n):
                 if caps[k] is not None and weights[k] > caps[k]:
                     surplus += weights[k] - caps[k]
                     weights[k] = caps[k]
                 elif caps[k] is None:
                     other_sum += weights[k]
             if surplus > 0 and other_sum > 0:
-                for k in range(3):
+                for k in range(n):
                     if caps[k] is None:
                         weights[k] += surplus * (weights[k] / other_sum)
         fit = (1 - gap * (len(children) - 1)) / sum(weights)

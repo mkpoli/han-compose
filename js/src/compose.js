@@ -5936,9 +5936,10 @@ export class Composer {
       const stack = stacked ?? (([op, ...parts]) => op === '⿱' && parts.length === 2 ? parts : null)([...sequence])
       if (!stack?.every(ch => typeof ch === 'string' && !this.excluded(ch) && !this.forced(ch) && this.own(ch))) return null
       // A falling stroke at the head is the short tick of 鬼 over a frame such as 田, else the flat one of 千.
-      const headed = explicit && fallingTop(['⿱', ...stack.slice(0, 2)], () => false)
+      const headed = explicit && fallingTop([stack.length === 3 ? '⿳' : '⿱', ...stack], () => false)
       const ticked = headed && stack.length > 2 && this.takesTick(stack[1])
-      const fall = headed ? this.cutStroke(ticked ? TICK : FALLING_TOP) : null
+      const fallAllowed = ticked ? !this.excluded(TICK_HOST) : !this.excluded('㇒') && !this.forced('㇒')
+      const fall = headed && fallAllowed ? this.cutStroke(ticked ? TICK : FALLING_TOP) : null
       const caps = stack.slice(0, -1).map((ch, i) => (i ? null : fall) ?? this.glyph(ch))
       const base = this.glyph(stack.at(-1))
       if (!hookFloor(base)) return null

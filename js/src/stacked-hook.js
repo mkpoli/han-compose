@@ -5,7 +5,12 @@ import { backwards, EM_BOX, makePart, segments, wound } from './geometry.js'
 // the wide 夂 occupies the top two-fifths. Its ends descend beside 見.
 // Two parts over the foot (⿳十日九 round ⿱不见, R+1113) take three-fifths, as printed, each in its box of
 // `seats`, shares of the upper room; the foot reaches up to `split` of the height.
-export function stackedHookPart(tops, base, seats = [[0, 0, 1, 1]], split = tops.length > 1 ? 0.40 : 0.58) {
+export function stackedHookPart(
+  tops,
+  base,
+  seats = tops.map((_, i) => [0, 1 - (i + 1) / tops.length, 1, 1 - i / tops.length]),
+  split = tops.length > 1 ? 0.40 : 0.58,
+) {
   if (![...tops, base].every(p => p?.contours.length && p.box[2] > p.box[0] && p.box[3] > p.box[1])) return null
   const [left, bottom, right, topY] = EM_BOX
   const height = topY - bottom
