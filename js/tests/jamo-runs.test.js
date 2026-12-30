@@ -3,11 +3,15 @@ import { pathRings, pointsBox } from '../src/geometry.js'
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { compose } from '../src/loader.js'
+import { compose, createSource } from '../src/loader.js'
 import { unicodeSource } from '../src/unicode.js'
 
+import { files, shards } from './fixtures/small-export.js'
+// Vowel outlines from the Sans, Serif, Fangsong and Regular exports c66fb03, bdfd736 and bb67056.
+import vowels from './fixtures/jamo-vowels.json' with { type: 'json' }
+
 const read = path => JSON.parse(gunzipSync(readFileSync(new URL(`../data/${path}`, import.meta.url))))
-const source = () => unicodeSource({ load: async name => read(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`) })
+const source = fallback => unicodeSource({ fallback, load: async name => read(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`) })
 // Boxes are [x, y, width, height], y down in the drawing's 1000-unit box.
 const right = part => part.box[0] + part.box[2]
 const bottom = part => part.box[1] + part.box[3]
@@ -51,7 +55,8 @@ describe('a run of jamo', () => {
 
 it('leaves the dot vowel and horizontal bar clear of their neighbours in a column (#213)', async () => {
   for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
-    const src = source()
+    const data = { ...files, ...shards('g', Object.entries(vowels[fontStyle] ?? {})) }
+    const src = source(createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null))
     const drawn = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
     expect(drawn.origins).toEqual(['glyph ᄃ', 'glyph ᆞ', 'glyph ᄅ', 'glyph ᅳ', 'glyph ᆨ', 'mark 〮'])
     const { parts } = drawn
@@ -66,4 +71,11 @@ it('leaves the dot vowel and horizontal bar clear of their neighbours in a colum
     const decomposed = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
     expect(decomposed.d).toBe(drawn.d)
   }
+})
+
+it('keeps the compound vowel ᆟ wider than the single dot in a column', async () => {
+  const src = source()
+  const compound = await compose(src, '⿱ᄃᆟ륵')
+  const dot = await compose(src, '⿱ᄃᆞ륵')
+  expect(compound.parts[1].box[2]).toBeGreaterThan(2 * dot.parts[1].box[2])
 })

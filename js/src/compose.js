@@ -7426,7 +7426,7 @@ export class Composer {
       // Each letter's box runs a little past its slot, so neighbour strokes close up as they do in
       // the workshop's own drawings instead of leaving white between them.
       const OVERLAP = 0.1
-      const hasDot = letters.some(letter => DOT_VOWELS.has(letter))
+      const hasDot = letters.includes('\u119e')
       const kinds = letters.map(letter => jamoClass(letter))
       const consonants = kinds.filter(kind => kind !== 'V').length, vowels = kinds.length - consonants
       const unit = fh / (consonants + vowels * VOWEL)
@@ -7436,7 +7436,7 @@ export class Composer {
         const tall = kinds[i] === 'V', slot = tall ? unit * VOWEL : unit
         // A dot needs a square of its own. In the same column the single bar ㅡ
         // needs clear space on both sides even when its font has heavy terminals.
-        const dot = DOT_VOWELS.has(letter), bar = hasDot && letter === '\u1173'
+        const dot = letter === '\u119e', bar = hasDot && letter === '\u1173'
         const height = dot ? Math.min(fw * 0.11, slot * 0.56) : bar ? slot * 0.55 : slot * (1 + OVERLAP)
         const width = dot ? height : fw * (tall ? 0.9 : 0.72)
         const cx = fx0 + fw / 2, cy = top - slot / 2
