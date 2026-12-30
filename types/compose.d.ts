@@ -2220,7 +2220,7 @@ export declare class Composer {
     settleJoints(): void;
     /** A part held over a swept foot is fitted before the drawing is weighted. In a small cell
      *  `balance` thickens both and the clearance closes: where the part's ink then comes within
-     *  `ROOM_MARGIN` of a stroke of the swept glyph's, the part is fitted again, no larger than it
+     *  `ROOM_MARGIN` of a stroke of the swept glyph's, or `SWEEP_CLEAR` of a foot drawn out under it, the part is fitted again, no larger than it
      *  stood and inside the box its ink stood in. Returns whether a part was made smaller, so that the
      *  caller can weight it again at its new size. Runs before `settleJoints`, which closes a stack
      *  on the ink this leaves. */
