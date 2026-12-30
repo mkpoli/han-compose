@@ -1044,7 +1044,7 @@ export declare class Composer {
         origin: any;
         fixed: boolean;
     }[] | null;
-    /** The two hands, 同, the cover and the lower body as drawn in the face's own 爨. */
+    /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161). */
     cuanParts(node: any, region: any, atRoot: any): any;
     dragonCuts(): any;
     dragonParts(node: any, region: any, atRoot: any): {
