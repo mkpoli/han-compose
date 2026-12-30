@@ -44,3 +44,38 @@ for (const fontStyle of ['serif', 'sans']) for (const char of ['半', '肖']) fo
     expect(svgPath(composer(records.木.G).compose(text))).toBe(svgPath(before.compose(text)))
   })
 }
+
+for (const fontStyle of ['sans', 'serif']) {
+  const face = masters[fontStyle]
+  const make = (exclude = []) => new Composer({
+    manifest: { constants: { ...constants, ...face.constants }, spelled: [] }, layout: null, hosts: () => [], places: () => [],
+    rec: key => ['氵', '立', '金'].includes(key) ? { G: face.氵, ink: face.waterInk } : face[key]?.p ? { G: face[key] } : null,
+  }, { fontStyle, exclude })
+  for (const [left, right, hosts] of [['氵', '半', ['伴', '泮']], ['氵', '肖', ['消', '消\u{E0101}']],
+    ['金', '肖', ['消', '銷']], ['立', '肖', ['䇌', '消\u{E0101}']]]) {
+    test(`${fontStyle} keeps the two sides of ${left}${right} editable at the native dot angle`, () => {
+      const c = make()
+      for (const i of [0, 1, 2, 3]) {
+        const text = '⿰' + left + right + String.fromCodePoint(0xE0100 + i)
+        for (const pair of [c.compose(text), c.cellLayout(c.parse(text))]) {
+          expect(pair).toHaveLength(2)
+          expect(pair[1].origin).toBe('host ' + hosts[i % 2])
+          const [a, b] = pair.map(p => raster([p], 512))
+          expect(a.some((v, i) => v && b[i])).toBe(false)
+        }
+      }
+    })
+  }
+
+  test(`${fontStyle} fits nested rows and leaves a reflected operand in its own frame`, () => {
+    const c = make()
+    const nested = c.compose('⿱⿰氵肖\u{E0101}肖\u{E0101}')
+    expect(nested.slice(0, 2).map(p => p.origin)).toEqual(['host 消\u{E0101}', 'host 消\u{E0101}'])
+    const reflected = '⿰氵⿾肖\u{E0101}'
+    expect(svgPath(c.compose(reflected))).toBe(svgPath(make(['消']).compose(reflected)))
+  })
+
+  test(`${fontStyle} respects an excluded native pair`, () => {
+    expect(make(['泮']).compose('⿰氵半\u{E0101}')[1].origin).not.toBe('host 泮')
+  })
+}

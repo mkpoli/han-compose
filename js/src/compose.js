@@ -81,7 +81,7 @@ import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, s
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
-import { weightDotForms } from './component-fixes.js'
+import { fitDotPairs, weightDotForms } from './component-fixes.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -4494,6 +4494,7 @@ export class Composer {
       fitClawInterior(out, tree, this.fontStyle)
       // Loose marks annotate the whole drawing; they take no part in its layout or weight.
       if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle, this.facingLeast(0))
+      fitDotPairs(this, tree, out)
       if (!marks) fitRecordedInk(this, sequence, out)
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
@@ -4935,7 +4936,10 @@ export class Composer {
     if (leafIndices) fitNestedHostChains(out)
     if (!this.partial && this.weighted) this.balance(out)
     else if (!this.partial && this.staticFace) this.staticBalance(out)
-    if (leafIndices && !this.partial && this.weighted) weightDotForms(this, out)
+    if (leafIndices && !this.partial && this.weighted) {
+      weightDotForms(this, out)
+      fitDotPairs(this, tree, out, true)
+    }
     this.fitMetricKeInterior(out, tree)
     fitClawInterior(out, tree, this.fontStyle, true)
     clearHookContacts(this, out)

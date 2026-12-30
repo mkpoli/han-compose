@@ -45,6 +45,82 @@ export function weightDotForms(composer, parts) {
   for (const p of parts) if (p.dotMaster) weightDotForm(composer, p)
 }
 
+// A freestanding master has the wrong width and dot angles for a right side.
+// Noto CJK JP 2.004 Sans / 2.003 Serif draw these sides as disjoint contours.
+// The first donor supplies the layout. A second supplies the other dot direction.
+const dotHosts = {
+  氵半: [['泮', 3, '伴', 2], ['泮', 3]],
+  亻半: [['伴', 2], ['伴\u{E0101}', 2]],
+  氵肖: [['消', 3], ['消\u{E0101}', 3]],
+  金肖: [['銷', 8, '消', 3], ['銷', 8]],
+  立肖: [['䇌', 5], ['䇌', 5, '消\u{E0101}', 3]],
+}
+dotHosts.釒肖 = dotHosts.金肖
+
+function dotSides(composer, key, count, right) {
+  if (composer.excluded(key) || composer.excluded(key[0])) return null
+  const record = composer.data.rec(key)?.G
+  if (record?.v !== 1 || record.f || record.p?.length !== count + right) return null
+  const glyph = partOf(record)
+  const centres = glyph.contours.map((c, i) => {
+    const [l, , r] = pointsBox(c.light)
+    return { i, x: (l + r) / 2 }
+  }).sort((a, b) => a.x - b.x)
+  if (centres[count].x - centres[count - 1].x < 60) return null
+  const left = new Set(centres.slice(0, count).map(c => c.i))
+  return [true, false].map(side => cutContours(glyph, glyph.contours.flatMap((_, i) => left.has(i) === side ? [i] : [])))
+}
+
+// A plain row or stack preserves operand order. A transformed or regrouped drawing
+// cannot be paired safely by leaf index and retains the weighted standalone forms.
+export function fitDotPairs(composer, tree, parts, cells = false) {
+  if (!parts.some(p => p.matchedDot)) return
+  let leaf = 0
+  const pairs = []
+  const visit = node => {
+    if (typeof node === 'string') { leaf++; return true }
+    if (!(node[0] in composer.AXIS) || node.note || node.ga) return false
+    if (node[0] === '⿰' && typeof node[1] === 'string' && typeof node[2] === 'string') pairs.push([node, leaf])
+    return node.slice(1).every(visit)
+  }
+  if (visit(tree) && leaf === parts.length) {
+    for (const [row, first] of pairs) fitDotPair(composer, row, parts.slice(first, first + 2), cells)
+  }
+}
+
+function fitDotPair(composer, tree, parts, cells) {
+  if (!parts[1].matchedDot || parts.some(p => p.flips || p.cut) || composer.excluded(tree[1])) return
+  const master = parts[1].dotMaster
+  const spec = dotHosts[tree[1] + master[0]]?.[Number(master.length > 1)]
+  if (!spec) return
+  const [host, count, other, n] = spec, right = master[0] === '半' ? 5 : 7
+  const sides = dotSides(composer, host, count, right)
+  if (!sides) return
+  const donor = other ? dotSides(composer, other, n, right)?.[1] : sides[1]
+  if (!donor) return
+  const ink = group => union(groupRings(group, 32).map(pointsBox))
+  const both = ink(parts)
+  const next = sides.map((side, i) => {
+    const part = i ? donor : side
+    return { ...parts[i], part, source: part.box, target: side.box, weight: [0, 0], fixed: true,
+      origin: 'host ' + (i && other ? other : host) }
+  })
+  // A different dot angle cannot use the original interlocking margins.
+  if (other) next[1].target = [Math.max(next[1].target[0], sides[0].box[2] + 18), ...next[1].target.slice(1)]
+  const frame = ink(next)
+  for (const [i, p] of next.entries()) {
+    p.target = cells ? mapped(p.target, ink([p]), ink([parts[i]])) : mapped(p.target, frame, both)
+    // A borrowed side or an equal cell has a different width from its native slot.
+    // Refit after interpolation so neither operand grows into the other.
+    if (cells || (other && i)) {
+      const bounds = ink([p])
+      p.weight = dotWeight(composer, scaleOf(p))
+      p.target = mapped(p.target, ink([p]), bounds)
+    }
+    Object.assign(parts[i], p)
+  }
+}
+
 function weightDotForm(composer, p) {
   if (p.cut || composer.excluded(p.dotMaster)) return
   const scale = scaleOf(p)
@@ -58,14 +134,18 @@ function weightDotForm(composer, p) {
     return JSON.stringify(c.ops) !== JSON.stringify(original.ops) ||
       c.light.length !== original.light.length || c.light.some((v, j) => Math.abs(v - original.light[j]) > 0.13)
   })) return
-  const weight = scale.map((s, axis) => {
+  const weight = dotWeight(composer, scale)
+  const base = { ...p, fixed: false }
+  Object.assign(p, fitInk({ ...base, part: glyph, weight }, base), { fixed: true, matchedDot: true })
+}
+
+function dotWeight(composer, scale) {
+  return scale.map((s, axis) => {
     const [light, heavy] = composer.stem0[axis]
     const power = composer.C.PART_STEMS[axis]
     s = Math.max(s, composer.C.PART_SCALE_LEAST ?? 0)
-    return s > 0 && s < 1 && heavy > light ? Math.min(1, (s ** (power - 1) - 1) / (heavy / light - 1)) : 0
+    return s > 0 && heavy > light ? Math.max(-0.4, Math.min(1, (s ** (power - 1) - 1) / (heavy / light - 1))) : 0
   })
-  const base = { ...p, fixed: false }
-  Object.assign(p, fitInk({ ...base, part: glyph, weight }, base), { fixed: true })
 }
 
 const widthOf = box => box[2] - box[0]
