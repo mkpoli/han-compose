@@ -2212,7 +2212,7 @@ COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
 #: The least white between a swept foot and the part it holds, in shares of the smaller side of the glyph
 #: it belongs to, and the grid it is measured on.
 SWEEP_CLEAR, SETTLE_SIZE = 0.032, 96
-#: The least share of a region's width and height an opening takes to hold a part.
+#: The least share of a region's width and height an opening takes to hold a part inside a roofed ⿺ holder.
 LEAST_OPENING = 0.3
 #: Enclosures whose outer frame roofs or closes the upper-right, leaving a built ⿺ holder no foot to wrap.
 ROOFED_ENCLOSURES = frozenset("⿸⿹⿵⿴⿷")
@@ -7568,6 +7568,18 @@ class Composer:
             room = self._ink_room(op, [frame], frame.target, 80, "quadrant" if adjacent else "side")
             if room is None or any(room[0] < b[2] and room[2] > b[0] and room[1] < b[3] and room[3] > b[1] for b in rooms):
                 return None
+            if (
+                op == "⿺"
+                and isinstance(node, tuple)
+                and node[0] == "⿺"
+                and self._is_roofed_holder(node[1])
+                and not _only_strokes(node[2])
+                and (
+                    room[2] - room[0] < 0.25 * (frame.target[2] - frame.target[0])
+                    or room[3] - room[1] < 0.25 * (frame.target[3] - frame.target[1])
+                )
+            ):
+                return None
             rooms.append(room)
         rooms = [_shrunk(room, OPENING_SHARE) for room in rooms]
         if len(slots) == 2 and key(slots[0][1]) == key(slots[1][1]):
@@ -9030,7 +9042,7 @@ class Composer:
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
                                                  min(room[2], held[2]), min(room[3], held[3]))
                 room = cut if cut[0] < cut[2] and cut[1] < cut[3] else room or held
-            elif (op == "⿺" and len(outer) > 1 and self.hosted and self._is_roofed_holder(children[0])
+            elif (op == "⿺" and len(outer) >= 1 and self.hosted and self._is_roofed_holder(children[0])
                   and not _only_strokes(children[1]) and _is_scrap(room, region)):
                 # A roofed/closed enclosure built from several parts (⿸尸十, ⿸虍攵) has no foot of its own
                 # to draw out: where it leaves the held part only a scrap, the two stand side by side.

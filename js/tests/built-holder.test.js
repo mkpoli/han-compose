@@ -52,3 +52,19 @@ it('leaves a held stroke in the figure of its holder', async () => {
   const beside = await compose(source(), '⿰⿸尸十一', options)
   expect(held.parts.map(p => p.d)).not.toEqual(beside.parts.map(p => p.d))
 })
+
+it('does not let sharedRooms hijack a roofed ⿸ frame with a tiny upper-right pocket under ⿺', async () => {
+  const pocketData = {
+    ...files,
+    ...shards('g', Object.entries({
+      // 尸 with a shallow upper-right bay (height ~0.18 of em) above its horizontal divider.
+      '尸': character('尸', [[100, 0, 160, 840], [100, 780, 900, 840], [100, 560, 900, 620]]),
+      '十': character('十', [[250, -80, 900, -20], [250, 170, 900, 230], [250, 420, 900, 480], [545, -80, 605, 520]]),
+      '口': character('口', [[150, 0, 850, 60], [150, 740, 850, 800], [150, 0, 210, 800], [790, 0, 850, 800]]),
+    })),
+  }
+  const src = createSource(async name => pocketData[name] === undefined ? null : Uint8Array.from(Buffer.from(pocketData[name])).buffer)
+  await compose(src, '⿺⿸尸十口', { fontStyle: 'woodblock' })
+  const c = new Composer(src.store(), { fontStyle: 'woodblock' })
+  expect(c.sharedRooms(c.parse('⿺⿸尸十口'), c.face)).toBeNull()
+})

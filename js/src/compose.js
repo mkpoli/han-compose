@@ -404,7 +404,7 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
-/** The least share of a region's width and height an opening takes to hold a part. */
+/** The least share of a region's width and height an opening takes to hold a part inside a roofed ⿺ holder. */
 const LEAST_OPENING = 0.3
 /** Whether an opening is missing or too small to hold a part. @param {number[] | null | undefined} room @param {number[]} region */
 const isScrap = (room, region) => !room || room[2] - room[0] < LEAST_OPENING * (region[2] - region[0]) || room[3] - room[1] < LEAST_OPENING * (region[3] - region[1])
@@ -11038,7 +11038,7 @@ export class Composer {
       // A roofed/closed enclosure built from several parts (⿸尸十, ⿸虍攵) has no foot of its own to draw out:
       // where it leaves the held part only a scrap, the two stand side by side. Non-enclosure holders (stacks,
       // rows, overlays) and held single strokes keep their ⿺ wrap.
-      if (op === '⿺' && !under && outer.length > 1 && this.hosted && !this.measuringHookInk && this.isRoofedHolder(children[0]) && !onlyStrokes(children[1]) && isScrap(room, region)) return this.besideNoFoot(children, region)
+      if (op === '⿺' && !under && outer.length >= 1 && this.hosted && !this.measuringHookInk && this.isRoofedHolder(children[0]) && !onlyStrokes(children[1]) && isScrap(room, region)) return this.besideNoFoot(children, region)
       if (op === '⿸' && typeof children[0] === 'string' && children[0] === '虍') {
         const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
         room = [x0 + 0.18 * w, y0 + 0.0 * h, x0 + 0.99 * w, y0 + 0.95 * h]
@@ -14567,6 +14567,9 @@ export class Composer {
         const adjacent = slots.some(other => other.op !== op && [...sides].some(side => this.ENCLOSE[other.op].includes(side)))
         const room = this.roomFromInk(op, [frame], frame.target, 80, adjacent ? 'quadrant' : 'side')
         if (!room) return null
+        // A roofed ⿸ frame (尸, 虍) wrapped in ⿺ has no upper-right corner opening — only a tiny pocket under its roof.
+        if (op === '⿺' && Array.isArray(node) && node[0] === '⿺' && this.isRoofedHolder(node[1]) && !onlyStrokes(node[2])
+          && (room[2] - room[0] < 0.25 * (frame.target[2] - frame.target[0]) || room[3] - room[1] < 0.25 * (frame.target[3] - frame.target[1]))) return null
         openings.set(op, [room])
       } else {
         const group = slots.filter(slot => slot.op === op)
