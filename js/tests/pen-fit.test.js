@@ -146,10 +146,11 @@ describe('Pen seats', () => {
     const lid = bar(0, 700, 900, 800), left = bar(0, 0, 400, 600), right = bar(430, 0, 900, 676)
     riseToCover(levelsOf(['⿱', '冖', ['⿰', '彳', '复']], [lid, left, right]))
     expect([left.target[3], right.target[3]].map(Math.round)).toEqual([672, 676])
-    // Under a cover with hanging legs, a half already tucked inside does not shoot past its sibling.
-    const canopy = bar(0, 540, 900, 800), chi = bar(100, 0, 340, 600), stack = bar(400, 0, 900, 614)
-    riseToCover(levelsOf(['⿱', '冖', ['⿰', '彳', '复']], [canopy, chi, stack]))
-    expect(chi.target[3]).toBeLessThanOrEqual(614)
+    // Under a hollow canopy with hanging legs, a half already tucked inside rises only to its sibling's head.
+    const roof = placed({ contours: [contour([0, 700], [900, 700], [900, 800], [0, 800]), contour([0, 540], [40, 540], [40, 700], [0, 700])], box: [0, 540, 900, 800] }, [0, 540, 900, 800], [0, 540, 900, 800], 0, 'glyph 冖')
+    const chi = bar(100, 0, 340, 600), stack = bar(400, 0, 900, 614)
+    riseToCover(levelsOf(['⿱', '冖', ['⿰', '彳', '复']], [roof, chi, stack]))
+    expect([chi.target[3], stack.target[3]].map(Math.round)).toEqual([614, 614])
   })
 
   test('two stacks side by side share a head and a foot line, and fill the face', () => {

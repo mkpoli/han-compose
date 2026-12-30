@@ -125,9 +125,10 @@ def test_each_half_rises_to_its_cover():
     lid, left, right = bar(0, 700, 900, 800), bar(0, 0, 400, 600), bar(430, 0, 900, 676)
     rise_to_cover(levels_of(("⿱", "冖", ("⿰", "彳", "复")), [lid, left, right]))
     assert (left.target[3], right.target[3]) == pytest.approx((672, 676))
-    canopy, chi, stack = bar(0, 540, 900, 800), bar(100, 0, 340, 600), bar(400, 0, 900, 614)
-    rise_to_cover(levels_of(("⿱", "冖", ("⿰", "彳", "复")), [canopy, chi, stack]))
-    assert chi.target[3] <= 614
+    roof = Placed(Part([contour((0, 700), (900, 700), (900, 800), (0, 800)), contour((0, 540), (40, 540), (40, 700), (0, 700))]), (0, 540, 900, 800), (0, 540, 900, 800))
+    chi, stack = bar(100, 0, 340, 600), bar(400, 0, 900, 614)
+    rise_to_cover(levels_of(("⿱", "冖", ("⿰", "彳", "复")), [roof, chi, stack]))
+    assert (chi.target[3], stack.target[3]) == pytest.approx((614, 614))
 
 
 def test_two_stacks_share_their_lines_and_fill_the_face():
