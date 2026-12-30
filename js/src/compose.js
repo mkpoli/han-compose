@@ -10042,19 +10042,6 @@ export class Composer {
     const C = this.C, stem = this.stem0[0][0], frameOf = region ?? this.face
     let boxes = this.learnedBoxes(op, children, region)
     if (!boxes) return null
-    // In 𠫤 the foot of 乂 straddles the start of 厷. A compressed cut from 䍔
-    // carries a step inside the bend of 厶. Give the intact glyph the lower two thirds.
-    if (op === '⿱' && children[0] === '乂' && children[1] === '厷' && !this.excluded('乂') && !this.excluded('厷')) {
-      const short = !this.excluded('㐅') && this.glyph('㐅'), base = this.glyph('厷')
-      const name = short ? '㐅' : '乂', cross = short || this.glyph('乂')
-      if (cross && base) {
-        const [l, b, r, t] = union(boxes), inset = (r - l) * 0.09, h = t - b
-        return this.flatten([
-          placed(cross, cross.box, [l + inset, t - 0.34 * h, r - inset, t], this.ink(name), `glyph ${name}`),
-          placed(base, base.box, [l, b, r, b + 0.68 * h], this.ink('厷'), 'glyph 厷'),
-        ])
-      }
-    }
     // The network can give a rare nested stack a band its strokes do not fill: when the top of a
     // pair takes more than half the height while holding under 40% of the pair's ink, the plain ink
     // shares place the pair (⿱㇒𭕄 over 𠙻).

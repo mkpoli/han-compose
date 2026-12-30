@@ -2459,10 +2459,6 @@ class Host:
     left: str = ""
 
 
-class _FittedStack(list[Placed]):
-    """A fitted stack whose intact lower bend would be lost to whole-character reuse."""
-
-
 class _FittedEnclosure(list[Placed]):
     """Root hosted enclosure with a feasible bare-inner fit before balancing or guidance."""
 
@@ -5286,7 +5282,7 @@ class Composer:
             # teachers, bare glyphs or instances, and hurts where the learned layout placed every part.
             # A character composed of parts stands for itself better than a form it takes round
             # or beside another part (茂 wrapped round 占 in 蒧).
-            if not isinstance(placed, (_FittedEnclosure, _FittedStack)):
+            if not isinstance(placed, _FittedEnclosure):
                 held = self._instances(encoded, forms=False) if self.standalone is not None and self.hosted else []
                 alone = self._alone(encoded, fallback=self._unhosted(tree), found=held)
                 if alone is not None:
@@ -6608,20 +6604,6 @@ class Composer:
         boxes = self._learned_boxes(op, [key(c) for c in children], region)
         if boxes is None:
             return None
-        # In 𠫤 the foot of 乂 straddles the start of 厷. A compressed cut from 䍔
-        # carries a step inside the bend of 厶. Give the intact glyph the lower two thirds.
-        if op == "⿱" and tuple(children) == ("乂", "厷") and "乂" not in self.exclude and "厷" not in self.exclude:
-            short = self.font.glyph("㐅") if "㐅" not in self.exclude else None
-            name = "㐅" if short is not None else "乂"
-            cross, base = short or self.font.glyph("乂"), self.font.glyph("厷")
-            if cross is not None and base is not None:
-                l, b = min(x[0] for x in boxes), min(x[1] for x in boxes)
-                r, t = max(x[2] for x in boxes), max(x[3] for x in boxes)
-                inset, h = (r - l) * 0.09, t - b
-                return _FittedStack([
-                    Placed(cross, cross.box, (l + inset, t - 0.34 * h, r - inset, t), native=self.ink(name), origin=f"glyph {name}"),
-                    Placed(base, base.box, (l, b, r, b + 0.68 * h), native=self.ink("厷"), origin="glyph 厷"),
-                ])
         groups = []
         outer_hosted = False
         outer_bay = None
