@@ -14875,17 +14875,17 @@ export class Composer {
   subtracted(node, region, atRoot) {
     const children = node.slice(1)
     const index = takenIndex(node)
+    if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
+      // The left-falling stroke of 𧰧, which every face leaves out alike.
+      const native = this.pigStroke(region) ?? this.less(children, region, 2)
+      if (native) return native
+    }
     if (!node.note && children[0] === '𧰧' && children[1] === '㇒') {
       const native = this.pigStroke(region, true)
       if (native) {
         this.tookOut(node, 'cut', '㇒')
         return native
       }
-    }
-    if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
-      // The left-falling stroke of 𧰧, which every face leaves out alike.
-      const native = this.pigStroke(region) ?? this.less(children, region, 2)
-      if (native) return native
     }
     // A stroke named once in the character goes from its own outlines, and the rest keeps its shape.
     const own = index === 0 && typeof children[1] === 'string' && strokesOf(children[1])?.length === 1 ? this.less(children, region, 0) : null
