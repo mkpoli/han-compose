@@ -93,6 +93,10 @@ describe('Pen seats', () => {
       expect(low.target[0]).toBeGreaterThanOrEqual(100)
       expect(low.target[2]).toBeLessThanOrEqual(900)
     }
+    // A cut that already fills most of its stack (吕 in ⿳亠吕夂) is not bloated further.
+    const top = bar(100, 640, 700, 800), mid = bar(0, 0, 600, 300, [180, 200, 620, 500])
+    ownWidths(levelsOf(['⿱', '亠', '吕'], [top, mid]), () => [])
+    expect(mid.target[2] - mid.target[0]).toBeCloseTo(440, 5)
   })
 
   test('a narrowed part keeps the slope of its bars', () => {
@@ -142,6 +146,10 @@ describe('Pen seats', () => {
     const lid = bar(0, 700, 900, 800), left = bar(0, 0, 400, 600), right = bar(430, 0, 900, 676)
     riseToCover(levelsOf(['⿱', '冖', ['⿰', '彳', '复']], [lid, left, right]))
     expect([left.target[3], right.target[3]].map(Math.round)).toEqual([672, 676])
+    // Under a cover with hanging legs, a half already tucked inside does not shoot past its sibling.
+    const canopy = bar(0, 540, 900, 800), chi = bar(100, 0, 340, 600), stack = bar(400, 0, 900, 614)
+    riseToCover(levelsOf(['⿱', '冖', ['⿰', '彳', '复']], [canopy, chi, stack]))
+    expect(chi.target[3]).toBeLessThanOrEqual(614)
   })
 
   test('two stacks side by side share a head and a foot line, and fill the face', () => {

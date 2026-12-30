@@ -299,7 +299,7 @@ def _widen(p: Placed, room: list[float]) -> None:
     x0, y0, x1, y1 = p.target
     wide, (sx, sy) = x1 - x0, p.scale
     squeezed, left, right = sy / sx, x0 - room[0], room[2] - x1
-    if squeezed < 1.15 or wide > 0.85 * (room[2] - room[0]):
+    if squeezed < 1.15 or wide > 0.65 * (room[2] - room[0]):
         return
     by = min(0.2 * wide, wide * (squeezed - 1), 0.6 * (left + right))
     p.target = (x0 - by * left / (left + right), y0, x1 + by * right / (left + right), y1)
@@ -392,10 +392,11 @@ def rise_to_cover(levels: list[Level]) -> None:
             row = next((level for level in levels if level.node is node[i + 1]), None)
             if row is None or row.axis != 0:
                 continue
+            cap = max(_union(groups[i - 1])[1] - AIM[1], *(_union(g)[3] for g in row.groups))
             for half in row.groups:
-                gap = ink_gap(groups[i - 1], half)
-                if gap > LOOSE[1]:
-                    _reach(half, 1, 1, min(gap - AIM[1], CHANGE * _extent(half, 1)))
+                gap, room = ink_gap(groups[i - 1], half), max(0.0, cap - _union(half)[3])
+                if gap > LOOSE[1] and room > 0:
+                    _reach(half, 1, 1, min(gap - AIM[1], CHANGE * _extent(half, 1), room))
 
 
 def fill_face(tree: Any, placed: list[Placed], face: Box, framed: Collection[int] = ()) -> None:

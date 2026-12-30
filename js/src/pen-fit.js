@@ -240,7 +240,7 @@ function widen(p, room) {
   const [x0, y0, x1, y1] = drawnBox(p), wide = x1 - x0
   const squeezed = (y1 - y0) / (p.source[3] - p.source[1]) / (wide / (p.source[2] - p.source[0]))
   const left = x0 - room[0], right = room[2] - x1, slack = left + right
-  if (squeezed < 1.15 || wide > 0.85 * (room[2] - room[0])) return
+  if (squeezed < 1.15 || wide > 0.65 * (room[2] - room[0])) return
   const by = Math.min(0.2 * wide, wide * (squeezed - 1), 0.6 * slack)
   drawIn(p, [x0 - by * left / slack, y0, x1 + by * right / slack, y1])
 }
@@ -317,9 +317,12 @@ export function centreTops(levels) {
 export function riseToCover(levels) {
   for (const { node, axis, groups } of levels) if (axis === 1 && !isTriple(node)) for (let i = 1; i < groups.length; i++) {
     const row = levels.find(level => level.node === node[i + 1])
-    if (row?.axis === 0) for (const half of row.groups) {
-      const gap = inkGap(groups[i - 1], half)
-      if (gap > SEAM.loose[1]) reach(half, 1, 1, Math.min(gap - SEAM.aim[1], SEAM.change * extent(half, 1)))
+    if (row?.axis === 0) {
+      const cap = Math.max(boxOf(groups[i - 1])[1] - SEAM.aim[1], ...row.groups.map(g => boxOf(g)[3]))
+      for (const half of row.groups) {
+        const gap = inkGap(groups[i - 1], half), room = Math.max(0, cap - boxOf(half)[3])
+        if (gap > SEAM.loose[1] && room > 0) reach(half, 1, 1, Math.min(gap - SEAM.aim[1], SEAM.change * extent(half, 1), room))
+      }
     }
   }
 }

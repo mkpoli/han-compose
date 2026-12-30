@@ -84,12 +84,15 @@ def test_stem_curve_is_fitted():
 
 
 def test_squeezed_part_takes_its_width_back():
-    """吕 under the wide 亠 of R+0751; a part in its own proportions keeps its width."""
+    """A part squeezed narrow takes width back; one already filling most of its stack stays put."""
     for tall, wider in ((600, True), (300, False)):
         lid, low = bar(100, 640, 900, 800), bar(0, 0, 600, 600, target=(400, 20, 700, 20 + tall))
         own_widths(levels_of(("⿱", "罒", "日"), [lid, low]), lambda *_: [])
         assert (low.target[2] - low.target[0] > 300) == wider
         assert low.target[0] >= 100 and low.target[2] <= 900
+    top, mid = bar(100, 640, 700, 800), bar(0, 0, 600, 300, target=(180, 200, 620, 500))
+    own_widths(levels_of(("⿱", "亠", "吕"), [top, mid]), lambda *_: [])
+    assert mid.target[2] - mid.target[0] == pytest.approx(440)
 
 
 def test_part_takes_the_width_of_its_cuts():
@@ -122,6 +125,9 @@ def test_each_half_rises_to_its_cover():
     lid, left, right = bar(0, 700, 900, 800), bar(0, 0, 400, 600), bar(430, 0, 900, 676)
     rise_to_cover(levels_of(("⿱", "冖", ("⿰", "彳", "复")), [lid, left, right]))
     assert (left.target[3], right.target[3]) == pytest.approx((672, 676))
+    canopy, chi, stack = bar(0, 540, 900, 800), bar(100, 0, 340, 600), bar(400, 0, 900, 614)
+    rise_to_cover(levels_of(("⿱", "冖", ("⿰", "彳", "复")), [canopy, chi, stack]))
+    assert chi.target[3] <= 614
 
 
 def test_two_stacks_share_their_lines_and_fill_the_face():
