@@ -442,6 +442,8 @@ export declare class Composer {
         contours: any[];
         box: number[];
     } | null;
+    /** Use one transform for both editable sides of the joint, within the original stack's ink. */
+    joinGu(parts: any): void;
     /** Both editable components of a native 耂 compound, with its joined strokes partitioned. */
     laoDonor(char: any): {
         glyph: any;
