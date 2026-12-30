@@ -1396,6 +1396,9 @@ export declare class Composer {
         contours: any[];
         box: number[];
     }[] | null;
+    /** Whether the frame of a ⿺ leaves its part much more room in the font's characters (是 in 匙, 走 in 超)
+     *  than in its own glyph. 辶 and 廴 are drawn open and leave as much in both. */
+    opensInCuts(op: any, [frame, inner]: [any, any]): boolean;
     /** The shares of its frame 天 takes inside 門, 门 or 鬥, measured on the face's own characters. 鬥
      *  has few of them and is seated as 門; the Regular face draws none with 门 and follows Fangsong. */
     gateSeat(op: any, [frame, inner]: [any, any]): any;
@@ -2435,6 +2438,9 @@ export declare function stackBands(region: any): {
 /** The middle band of a three-band stack, narrowed to `MIDDLE_ACROSS` of the region when it is an
  *  enclosed box; bars and covers own the full width the way the font draws them. */
 export declare function narrowMiddleBand(child: any, groups: any, region: any): void;
+/** Parts drawn at full size, set into `region` whole; the points they are mirrored about go with them.
+ *  @param {any[]} parts @param {number[]} region @returns {any[]} */
+export declare function setInto(parts: any[], region: number[]): any[];
 /** `part` with the middle horizontal of a `CONTAINED_MIDDLE_BARS` character cut back to its right vertical:
  *  the font lets 丑's third stroke run past that vertical, and the textbooks keep it inside. Answers
  *  `part` itself where it holds no separate middle bar and vertical to cut. */
