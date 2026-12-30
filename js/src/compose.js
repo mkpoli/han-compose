@@ -27,6 +27,7 @@ import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
+import maoVariants from './mao-variants.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
@@ -2871,6 +2872,11 @@ export class Composer {
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
       if (G) own = { G }
     }
+    // The bars inside 冒 meet the left edge in E0101 and float free in E0103.
+    if ((key === '冒\u{E0101}' || key === '冒\u{E0103}') && (!own?.G || own.G.bundled) &&
+        Object.hasOwn(maoVariants, this.fontStyle) && !this.excluded(base) &&
+        !(this.fontStyle === 'pen-writing' && this.excluded('二')))
+      own = { G: maoVariants[this.fontStyle][key === '冒\u{E0101}' ? 0 : 1] }
     if (!own?.G && key === '羽\u{E0100}' && !this.excluded(base)) {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
