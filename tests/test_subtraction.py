@@ -274,10 +274,10 @@ def test_a_lone_stroke_is_the_one_kanjivg_types_so():
     assert cutter.less("兵", "乚") is None
 
 
-def test_a_stroke_type_the_character_has_twice_is_not_guessed():
-    cutter, _ = typed_cutter(["㇐", "㇑", "㇐b", "㇑a"])
-    assert cutter.less("兵", "一") is None
-    assert cutter.less("兵", "丨") is None
+def test_interleaved_strokes_take_the_final_match_of_each_type():
+    cutter, glyph = typed_cutter(["㇐", "㇑", "㇐b", "㇑a"])
+    assert cutter.less("兵", "一").contours == [*glyph.contours[:2], glyph.contours[3]]
+    assert cutter.less("兵", "丨").contours == glyph.contours[:3]
 
 
 def test_a_stroke_sharing_its_outline_is_not_cut():
