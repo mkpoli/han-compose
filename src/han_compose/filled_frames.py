@@ -16,12 +16,12 @@ FILLED_FRAMES = {"両": True, "兩": False, "两": False, "㒼": False, "雨": F
 
 #: Shares of the height under the bar: the held part's, the hook's at most, and the least that the
 #: frame's own inside keeps of what they and the space round them leave.
-HELD, HOOK, INSIDE = 0.4, 0.14, 0.3
+HELD, HOOK, INSIDE = 0.44, 0.16, 0.34
 #: The stroke width of the held part, as a share of what a part of its size is drawn with, and how far
 #: it may be widened to fill the room.
-HELD_STROKE, WIDEN = 0.82, 1.3
+HELD_STROKE, WIDEN = 0.84, 1.52
 #: The space round the held part, in widths of the frame's leg, and its least share of the frame's width.
-CLEAR, LEAST_CLEAR = 0.55, 0.03
+CLEAR, LEAST_CLEAR = 0.45, 0.025
 #: How far from a leg's ink a point still belongs to the leg, as a share of the frame's width.
 LEG = 0.012
 
@@ -155,8 +155,8 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
 
     deep = max((bar(x) - y for x, y in points.tolist() if inside(x, y)), default=0.0)
     clear, small = max(CLEAR * leg, LEAST_CLEAR * w), min(hook_top - floor, HOOK * high)
-    # A slanted bar takes half its slant from the room as well.
-    kept = max(high * (1 - HELD) - small - 2 * clear - abs(bar_l - bar_r) / 2, INSIDE * high)
+    # A slanted bar takes a quarter of its slant from the room, matching the midpoint of the raised inside.
+    kept = max(high * (1 - HELD) - small - 2 * clear - abs(bar_l - bar_r) / 4, INSIDE * high)
     if deep <= kept:
         return None
     foot = 0.0
@@ -170,7 +170,7 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
     share = (kept - foot) / (deep - foot)
 
     # The hook shrinks towards the leg's foot, and the leg is drawn out over it.
-    above, slim = max(hook_top, floor + 0.6 * high), max(small / (hook_top - floor), 0.65)
+    above, slim = max(hook_top, floor + 0.6 * high), max(small / (hook_top - floor), 0.75)
 
     def lowered(y: float) -> float:
         if y <= hook_top:
@@ -187,6 +187,6 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
         past = x - leg_r(y)
         return leg_r(to) + (past * slim if past < 0 and y <= hook_top else past) - x, to - y
 
-    top, low = min(bar_l, bar_r) - kept - clear, floor + small + clear
+    top, low = (bar_l + bar_r) / 2 - kept - clear, floor + small + clear
     room = (max(leg_l(low), leg_l(top)) + clear, low, min(leg_r(low), leg_r(top)) - clear, top)
     return Raised(move, within, room) if room[2] > room[0] and top > low else None

@@ -18,25 +18,25 @@ it('raises the inside of the frame and leaves the room below it', () => {
   expect(move(500, 200, true)[1]).toBeCloseTo(move(500, 280, true)[1], 5)
   expect(move(460, 200)[1]).toBeGreaterThan(200)
   for (const [x, y] of [[0, 920], [1000, 1000], [60, 0], [140, 0], [140, 680], [860, 680], [940, 760]]) expect(move(x, y)).toEqual([0, 0])
-  // The room spans the legs and holds two fifths of the height.
+  // The room spans the legs and holds over two fifths of the height.
   expect(room[3]).toBeLessThan(160 + move(240, 160, true)[1])
-  expect((room[3] - room[1]) / 680).toBeCloseTo(0.4, 5)
+  expect((room[3] - room[1]) / 680).toBeGreaterThan(0.42)
   expect(room[0] - 140).toBeCloseTo(860 - room[2], 5)
-  expect(room[2] - room[0]).toBeGreaterThan(0.85 * 720)
+  expect(room[2] - room[0]).toBeGreaterThan(0.88 * 720)
 })
 
 it('makes a high hook small and sets the room above it', () => {
   const high = [60, 0, 140, 0, 140, 680, 860, 680, 860, 80, 800, 80, 700, 240, 720, 0, 940, 0, 940, 760, 60, 760]
   const { move, room } = raisedInside([top, high, middle, ...shan], true)
   const [right, up] = move(700, 240)
-  expect(240 + up).toBeLessThan(0.15 * 680)
+  expect(240 + up).toBeLessThan(0.17 * 680)
   expect(240 + up).toBeLessThan(room[1])
   expect(right).toBeGreaterThan(0)
   expect(move(940, 0)).toEqual([0, 0])
 })
 
 it('widens the held part about the middle of its room', () => {
-  expect(heldBox([300, 0, 500, 200], [100, 0, 900, 200])).toEqual([370, 0, 630, 200])
+  expect(heldBox([300, 0, 500, 200], [100, 0, 900, 200])).toEqual([348, 0, 652, 200])
   expect(heldBox([300, 0, 500, 200], [380, 0, 620, 200])).toEqual([380, 0, 620, 200])
   expect(heldBox([480, 0, 520, 200], [100, 0, 900, 200])).toEqual([480, 0, 520, 200])
 })

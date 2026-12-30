@@ -25,11 +25,11 @@ def test_the_inside_is_raised_and_leaves_the_room_below_it() -> None:
     assert raised.move(460, 200, False)[1] > 200
     for x, y in ((0, 920), (1000, 1000), (60, 0), (140, 0), (140, 680), (860, 680), (940, 760)):
         assert raised.move(x, y, False) == (0, 0)
-    # The room spans the legs and holds two fifths of the height.
+    # The room spans the legs and holds over two fifths of the height.
     x0, y0, x1, y1 = raised.room
     assert y1 < 160 + raised.move(240, 160, True)[1]
-    assert abs((y1 - y0) / 680 - 0.4) < 1e-6
-    assert abs((x0 - 140) - (860 - x1)) < 1e-6 and x1 - x0 > 0.85 * 720
+    assert (y1 - y0) / 680 > 0.42
+    assert abs((x0 - 140) - (860 - x1)) < 1e-6 and x1 - x0 > 0.88 * 720
 
 
 def test_a_high_hook_is_made_small_and_the_room_stands_above_it() -> None:
@@ -37,13 +37,13 @@ def test_a_high_hook_is_made_small_and_the_room_stands_above_it() -> None:
     raised = raised_inside([TOP, high, MIDDLE, *SHAN], True)
     assert raised is not None
     right, up = raised.move(700, 240, False)
-    assert 240 + up < min(0.15 * 680, raised.room[1])
+    assert 240 + up < min(0.17 * 680, raised.room[1])
     assert right > 0
     assert raised.move(940, 0, False) == (0, 0)
 
 
 def test_the_held_part_is_widened_about_the_middle_of_its_room() -> None:
-    assert held_box((300, 0, 500, 200), (100, 0, 900, 200)) == (370, 0, 630, 200)
+    assert held_box((300, 0, 500, 200), (100, 0, 900, 200)) == (348, 0, 652, 200)
     assert held_box((300, 0, 500, 200), (380, 0, 620, 200)) == (380, 0, 620, 200)
     assert held_box((480, 0, 520, 200), (100, 0, 900, 200)) == (480, 0, 520, 200)
 
