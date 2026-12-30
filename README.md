@@ -31,6 +31,10 @@ from a designed glyph. A side-by-side pair overlaid on a part with one stem down
 is drawn either side of the stem: ⿻丅⿰ab as ⿸⿹丅ab, ⿻丄⿰ab as ⿺⿽丄ab and ⿻丨⿰ab as ⿲a丨b.
 〾 draws its operand as it is.
 
+An angle after ⿿ turns the operand by that many degrees clockwise, as in ⿿[90]足 and ⿿[-90]足; ⿿ alone
+and ⿿[±180] are the half-turn. The notation is 鹏鹏喵's (对于⿿这一IDS的补充, V1.0.2, 2024-07-02), whose
+slides draw 90 clockwise without naming a direction.
+
 A number after ⿴ ⿵ ⿶ ⿷ ⿼ names the gap of the frame to fill, from 0, as in ⿴[1]日丶. ⿵ and ⿶ count
 columns from the left, each from the top; ⿷ and ⿼ count rows from the top, each from the left; ⿴
 counts columns from the top, with the middle one first where there are three or more. The order for ⿴,
@@ -62,6 +66,13 @@ uv run scripts/compose_ids.py draw --style fangsong ⿰亻哥 > 亻哥-fangsong.
 uv run scripts/compose_ids.py draw --style regular ⿰亻哥 > 亻哥-regular.svg
 uv run scripts/compose_ids.py draw --style pen-writing ⿰亻哥 > 亻哥-pen-writing.svg
 uv run scripts/compose_ids.py draw-many sequences.txt out/
+```
+
+`draw-text` sets a whole text of ordinary characters and sequences as one SVG or PNG, in lines or in
+vertical columns, and `{base|gloss}` adds a small gloss:
+
+```sh
+uv run scripts/compose_ids.py draw-text poem.txt --out poem.png --style regular --title 清明 --vertical
 ```
 
 `draw-many` draws every sequence in a file, one a line, into `out/` as `<sha256 of its NFC form>.svg`,
@@ -243,7 +254,7 @@ uv run ruff check
 | `src/han_compose/vocab.py` | the vocab tables and the cache |
 | `src/han_compose/variants.py` | a character's regional designs, variation sequences and compatibility ideographs |
 | `src/han_compose/web_export.py` | the layout and drawing data for the browser engine |
-| `scripts/compose_ids.py` | `draw`, `draw-many`, `variants`, `bench`, `calibrate`, `calibrate-parts`, `learn`, `learn-alone`, `export-web`, `export-web-pack` |
+| `scripts/compose_ids.py` | `draw`, `draw-many`, `draw-text`, `variants`, `bench`, `calibrate`, `calibrate-parts`, `learn`, `learn-alone`, `export-web`, `export-web-pack` |
 | `tests/` | tests over cutting, layout, drawn output and the web export |
 | `js/` | `han-compose`, the same composer in the browser, with its own tests |
 | `data/` | the vocab tables, and the outlines the engine draws a part from when no export has it |

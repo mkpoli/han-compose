@@ -20,8 +20,10 @@ export const shardOf = (folder, text) => {
  *  holds neither. */
 export const identityOf = entries => {
   const written = entries.filter(([, record]) => record.s !== undefined)
+  const count = new Map()
+  for (const [, { s }] of written) count.set(s, (count.get(s) ?? 0) + 1)
   const implied = new Map(written.map(([key, record]) => [record.s, key]))
-  const e = Object.fromEntries(entries.filter(([key, record]) => record.e !== undefined && implied.get(key) !== record.e).map(([key, record]) => [key, record.e]))
+  const e = Object.fromEntries(entries.filter(([key, record]) => record.e !== undefined && (implied.get(key) !== record.e || count.get(key) > 1)).map(([key, record]) => [key, record.e]))
   for (const [sequence] of implied) if (!entries.some(([key, record]) => key === sequence && record.e !== undefined)) e[sequence] = null
   const plain = entries.filter(([, record]) => record.s === undefined && record.e === undefined).map(([key]) => key)
   return JSON.stringify({ characters: written.map(([key]) => key).join('\n'), sequences: written.map(([, record]) => record.s).join('\n'), e, plain: plain.join('\n') })

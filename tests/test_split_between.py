@@ -1,4 +1,4 @@
-CHARS = "木口日十女子土黒厂里礻乚丿㇒𠃌排扌非早好墨厘礼勹匕行彳亍道辶首"
+CHARS = "木口日十女子土黒厂里礻乚丿㇒𠃌排扌非早好墨厘礼勹匕行彳亍道辶首月龹米"
 from types import SimpleNamespace
 
 import numpy as np
@@ -24,7 +24,7 @@ def fixture(sequences=SEQUENCES):
 
 
 CASES = [("⿴排", "⿲扌{inner}非"), ("⿴墨", "⿳黒{inner}土"), ("⿸早", "⿱日⿰十{inner}"),
-         ("⿹好", "⿰⿱女{inner}子"), ("⿷厘", "⿸厂⿱{inner}里"), ("⿺礼", "⿰礻⿺乚{inner}"),
+         ("⿸排", "⿰扌⿱非{inner}"), ("⿹好", "⿰⿱女{inner}子"), ("⿷厘", "⿸厂⿱{inner}里"), ("⿺礼", "⿰礻⿺乚{inner}"),
          ("⿺道", "⿺辶⿰首{inner}")]
 
 
@@ -42,7 +42,6 @@ def test_an_enclosed_part_stands_between_the_parts_of_its_enclosing_character(pr
     "⿸厂木",
     "⿺匕木",
     "⿵排木",   # no layout for this operator
-    "⿸排木",
     "⿴木口",   # no sequence
     "⿺好木",   # 子 is written round nothing
 ])
@@ -58,6 +57,26 @@ def test_a_character_written_round_others_keeps_its_room():
         tree = compose.parse(text)
         assert c._respelled(tree) == tree
     assert c._respelled(compose.parse("⿴排口")) == compose.parse("⿲扌口非")
+
+
+def test_a_right_half_that_is_a_frame_holds_the_part():
+    c = fixture({**SEQUENCES, "\uE100": "⿰扌厂", "疒": "⿰冫广", "\uE101": "⿸疒木"})
+    assert c._respelled(compose.parse("⿸\uE100口")) == compose.parse("⿰扌⿸厂口")
+    # 疒 is a frame of its own, however it is spelled.
+    whole = compose.parse("⿸疒口")
+    assert c._respelled(whole) == whole
+
+
+def test_a_corner_pair_is_split_though_a_character_is_written_round_it():
+    """謄 is written ⿸𰮤言, and 言 stands under the right half of 𰮤 there as well."""
+    c = fixture({**SEQUENCES, "\uE102": "⿸排木"})
+    assert c._respelled(compose.parse("⿸排口")) == compose.parse("⿰扌⿱非口")
+
+
+def test_a_spelled_out_corner_half_folds_to_its_named_arch():
+    """When 𰮤 is spelled ⿰月⿻丷夫, the right half folds to 龹 so arch interlocking applies."""
+    c = fixture({**SEQUENCES, "\uE103": "⿰月⿻丷夫", "龹": "⿻丷夫"})
+    assert c._respelled(compose.parse("⿸\uE103米")) == compose.parse("⿰月⿱龹米")
 
 
 def test_nested_walk_cycle_stays_unchanged():
