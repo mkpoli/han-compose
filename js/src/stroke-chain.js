@@ -17,7 +17,7 @@ import { STROKE_CHAINS, customAt } from './tree.js'
  * T up-right, and the clockwise quarter arcs a–d. A hook ends a stroke without moving its end.
  * @type {Readonly<Record<string, string>>}
  */
-const SEGMENTS = {
+export const SEGMENTS = {
   一: 'H', 丨: 'S', 丿: 'P', 乀: 'N', 丶: 'N', '㇀': 'T', '㇂': 'N', '㇄': 'SH', '㇅': 'HSH', '㇇': 'HP',
   '㇈': 'HSH', '㇉': 'SHS', '㇊': 'HST', '㇌': 'HPN', '㇘': 'SL', '㇢': 'P', '㇁': 'N', '㇋': 'HPHP', '㇍': 'HSH', '㇎': 'HSHS', '㇝': 'N', 乁: 'HN', 乙: 'HPH', 乚: 'SH',
   乛: 'H', 亅: 'S', 𠃊: 'SH', 𠃋: 'PH', 𠃌: 'HS', 𠃍: 'HS', 𠃑: 'SHS', 𠄌: 'ST', 𠄎: 'HSHS', '⺄': 'HN',

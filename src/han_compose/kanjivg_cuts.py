@@ -34,6 +34,8 @@ INSIDE = 0.6
 #: The ideographs that name a stroke, by the stroke KanjiVG types it as (`kvg:type`); a CJK stroke
 #: character (㇏) names itself.
 STROKES = {"一": "㇐", "丨": "㇑", "丶": "㇔", "丿": "㇒", "乚": "㇟", "亅": "㇚", "𠃌": "㇆", "𠃍": "㇕", "𠃊": "㇗", "乀": "㇏"}
+#: Reverse map from KanjiVG stroke type (`㇏`) to its stroke ideograph (`乀`).
+_STROKE_IDEOGRAPH = {v: k for k, v in STROKES.items()}
 #: Raster size an outline is filled at to test centreline points, and the pixels it is grown by.
 SIZE, GROW = 160, 2
 
@@ -431,7 +433,9 @@ class Cutter:
             leg = self._eight_leg(entry)
             if leg is not None:
                 return [{leg}]
-        want = self.names(taken)
+        # Single strokes must not expand through radical-variant aliases (e.g. 乀→丿, 乚→乙)
+        # or map a canonical CJK stroke (㇑, ㇔) onto an ideograph group (丨, 丶).
+        want = {taken} if (taken in STROKES or taken in _STROKE_IDEOGRAPH) else self.names(taken)
         named = [g for g in entry.root.walk() if g is not entry.root and g.element in want]
         pieces = {s for g in named if g.part for s in g.all_strokes()}
         found = [set(g.all_strokes()) for g in named if not g.part] + ([pieces] if pieces else [])

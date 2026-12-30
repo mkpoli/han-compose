@@ -316,3 +316,40 @@ def test_a_component_is_listed_under_the_forms_and_bases_the_table_gives_it():
     cutter._bases_of = {"庀": {"广"}}
     assert cutter.taken("鹿") == {"广": [0, 1], "庀": [0, 1], "比": [2, 3], "⺇": [2, 3]}
     assert cutter.less("鹿", "⺇").contours == cutter.less("鹿", "比").contours
+
+
+def test_single_stroke_subtraction_does_not_alias_through_radical_variants():
+    from han_compose import kanjivg_cuts as K
+
+    # 夫 has two horizontals, a <g kvg:element="丿"> (stroke 2), and a ㇏ (stroke 3).
+    # Even when bases maps 乀→丿 (cjkvi-variants radical-variant), ㇯夫乀 must drop stroke 3 (㇏), not stroke 2 (丿).
+    cutter, glyph = kanjivg_cutter([{0}, {1}, {2}, {3}])
+    cutter.c.bases = {"乀": ["丿"], "乚": ["乙"]}
+    cutter._bases_of = {"丿": {"乀"}, "乙": {"乚"}}
+    root = K.Group("夫", None, [0], [
+        K.Group("大", None, [1, 3], [K.Group("丿", None, [2])]),
+    ])
+    cutter.entries["夫"] = K.Entry(root, ["M0 0"] * 4, ["㇐", "㇐", "㇒", "㇏"])
+    cutter._owners["夫"] = [{0}, {1}, {2}, {3}]
+
+    assert cutter.less("夫", "乀").contours == glyph.contours[:3]
+    assert cutter.less("夫", "㇏").contours == glyph.contours[:3]
+    assert cutter.less("夫", "丿").contours == [glyph.contours[0], glyph.contours[1], glyph.contours[3]]
+    taken = cutter.taken("夫")
+    assert taken["乀"] == [3]
+    assert taken["㇏"] == [3]
+    assert taken["丿"] == [2]
+
+    # A character with <g kvg:element="丿"> and no ㇏ stroke must not match 乀.
+    root_no_na = K.Group("千", None, [1, 2], [K.Group("丿", None, [0])])
+    cutter.entries["千"] = K.Entry(root_no_na, ["M0 0"] * 3, ["㇒", "㇐", "㇑"])
+    cutter._owners["千"] = [{0}, {1}, {2}]
+    assert cutter.less("千", "乀") is None
+    assert "乀" not in cutter.taken("千")
+
+    # A canonical CJK stroke (㇑) must not match an ideograph group (<g kvg:element="丨">) holding a different stroke.
+    root_shi = K.Group("史", None, [0, 1, 2], [K.Group("丨", None, [3])])
+    cutter.entries["史"] = K.Entry(root_shi, ["M0 0"] * 4, ["㇑", "㇕", "㇐", "㇒"])
+    cutter._owners["史"] = [{0}, {1}, {2}, {3}]
+    assert cutter.occurrences("史", "㇑", indexed=False) == [{0}]
+    assert cutter.less("史", "㇑").contours == glyph.contours[1:]
