@@ -8,17 +8,19 @@ const CLIP_SCALE = 64
  * @param {any[]} contours @param {number[][]} clipRects @param {((box: number[]) => boolean) | null} [keepOuter] */
 export function clipContoursToRects(contours, clipRects, keepOuter = null) {
   const subj = []
-  let origSign = 0
+  let largest = 0
   for (const c of contours) {
     for (const flat of rings([c], [c.light], 8)) {
       if (flat.length < 6) continue
       const area = signedArea(flat)
-      if (!origSign && area) origSign = Math.sign(area)
+      if (Math.abs(area) > Math.abs(largest)) largest = area
       const pts = []
       for (let i = 0; i < flat.length; i += 2) pts.push({ X: Math.round(flat[i] * CLIP_SCALE), Y: Math.round(flat[i + 1] * CLIP_SCALE) })
       subj.push(pts)
     }
   }
+  // A counter can precede its outer contour in a brush font.
+  const origSign = Math.sign(largest)
   if (!subj.length) return []
   const clip = clipRects.map(([rx0, ry0, rx1, ry1]) => [
     { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
