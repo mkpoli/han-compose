@@ -81,7 +81,7 @@ import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, s
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
-import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
+import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, keptGlyph, isNativeForm, yieldsForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
 import { pyramidCells, pyramidOnBaseLayout } from './pyramid.js'
@@ -128,6 +128,7 @@ import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
 import numberedFiveContext from '../data/numbered-five-context.json' with { type: 'json' }
 import fangsongZero from './fangsong-zero.json' with { type: 'json' }
 import wheatFaceCuts from '../data/wheat-face-cuts.json' with { type: 'json' }
+import { joinDingTop } from './ding-top.js'
 import alternateNe from './genzui-alternate-ne.json' with { type: 'json' }
 import pyramidCatalog from './pyramid-glyphs.json' with { type: 'json' }
 import { createRenderNormalizer, ENCLOSED_DEER, isStackedDeerSpelling, spellingTwins } from './normalization.js'
@@ -2774,7 +2775,8 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph)
+      ?? (yieldsForm(mapped, this.fontStyle, donor => this.excluded(donor)) ? null : componentRecord(mapped, this.fontStyle))
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -2986,7 +2988,7 @@ export class Composer {
       this.siForm ??= siChainForm(this) ?? false
       if (this.siForm) return this.siForm
     }
-    if (isNativeForm(key, this.fontStyle)) return null
+    if (isNativeForm(key, this.fontStyle) || yieldsForm(key, this.fontStyle, donor => this.excluded(donor))) return null
     const form = componentRecord(key, this.fontStyle)
     if (!form || !tianLength(key)) return form
     // Either 天 is laid out as the face lays out its own; the outline and the description stay the form's.
@@ -4179,12 +4181,15 @@ export class Composer {
     this.carried = 1
   }
 
+  /** `tree` with 丆 and a level-topped part next to it made one operand (`joinDingTop`). */
+  joinDing = tree => joinDingTop(tree, mapOperands, node => Boolean(this.bySequence(keyOf(node))))
+
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
-    const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
+    const tree = this.joinDing(this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence))))))
     // `coverHolds` may regroup the tree; remember what the written description names so the glyph
     // that names it still draws when the face has one (㲄's ⿰⿱⿱士冖𤣩殳).
     this.rootDescription = Array.isArray(tree) && !this.spelled.has(keyOf(tree)) ? this.bySequence(keyOf(tree)) : null
@@ -6606,6 +6611,9 @@ export class Composer {
       const variant = ivdParts(ivd, key, ivdRecord, this.fontStyle, region, atRoot)
       if (variant) return variant
     }
+    // ⿱丆日 is drawn as the face draws 百, unless its parts are to be told apart.
+    const kept = this.separate ? null : keptGlyph(key, this.fontStyle)
+    if (kept && !this.excluded(kept) && this.glyph(kept)) return this.node(kept, region, atRoot, sideBySide)
     const allowBundled = (!nativeSource || !this.excluded(nativeSource)) && (!this.separate || isGroupedForm(key, this.fontStyle) || isAtomicForm(key, this.fontStyle)) && !ivdRecord
     const repeated = this.declaredParts(key, region, atRoot, allowBundled)
     if (repeated) return repeated
@@ -6664,6 +6672,7 @@ export class Composer {
           if (!glyph && !this.borrowedGlyph(encoded)) throw new LookupError(`${encoded} has no glyph, and its sequence is malformed.`)
         }
         if (typeof tree === 'string') tree = null
+        if (tree && !glyph) tree = this.joinDing(tree)
       }
       let squeezed = glyph !== null && stretchOf(glyph.box, region) > C.STRETCH
       const squeezedStrokes = !atRoot && Array.isArray(node) && !namesStroke(node)

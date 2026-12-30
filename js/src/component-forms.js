@@ -21,6 +21,7 @@ import hookedCliffForms from './hooked-cliff-forms.json' with { type: 'json' }
 import shuBottomForms from './shu-bottom-forms.json' with { type: 'json' }
 import jiuOpenForms from './jiu-open-forms.json' with { type: 'json' }
 import pieNetForms from './pie-net-forms.json' with { type: 'json' }
+import dingTopForms from './ding-top-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import u322c4Forms from './u322c4-forms.json' with { type: 'json' }
 import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
@@ -238,6 +239,15 @@ for (const [style, groups] of Object.entries(pieNetForms)) {
   const map = styles[style] ??= new Map()
   map.set('⿱丿罒', form)
   map.set('⿱㇒罒', form)
+}
+// ⿱丆X for the parts X with a level bar at the top (𮕜 is ⿱丆皿): 丆 with the short sweep of each face's 百,
+// standing on X (`scripts/build-ding-top.mjs`).
+const KEPT = new Set('百面頁而靣')
+for (const [style, entries] of Object.entries(dingTopForms)) for (const [text, { box, parts, donors, name, glyph }] of Object.entries(entries)) {
+  // These keep the glyph a face draws them with; the form draws the two parts where they are told apart.
+  const form = { ...formOf(parts), donors, yields: true, rootBox: box, native: KEPT.has(glyph), kept: KEPT.has(glyph) ? glyph : null }, map = styles[style] ??= new Map()
+  map.set(text, form)
+  if (name) map.set(name, form)
 }
 // Fangsong 𦈢 (U+26222) lifted from native 卸 (c0), avoiding scattered 午+一+𠃊 decomposition (#872).
 for (const [style, groups] of Object.entries(u26222Fangsong)) {
@@ -502,6 +512,10 @@ export function firstStrokeTrims(piece) {
 export const isAtomicForm = (text, style) => forms(style)?.get(text)?.atomic === true
 export const isGroupedForm = (text, style = 'sans') => (forms(style)?.get(text)?.parts.length ?? 0) > 1
 export const isComponentForm = (text, style = 'sans') => forms(style)?.has(text) ?? false
+/** Whether a form gives way to what the export records, a character it is cut from being excluded. */
+export const yieldsForm = (text, style, excluded) => { const form = forms(style)?.get(text); return Boolean(form?.yields && form.donors.some(excluded)) }
+/** The character `text` describes, where the face's own glyph draws it unless its parts are told apart. */
+export const keptGlyph = (text, style = 'sans') => forms(style)?.get(text)?.kept ?? null
 /** Whether `text` has a native form in `style`: one that keeps what the export knows of it. */
 export const isNativeForm = (text, style = 'sans') => forms(style)?.get(text)?.native ?? false
 /** Whether `text` holds a component whose form replaces the encoded character's own outline. */

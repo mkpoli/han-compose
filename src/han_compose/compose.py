@@ -55,7 +55,7 @@ from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.recordingPen import DecomposingRecordingPen, RecordingPen
 from fontTools.ttLib import TTFont
 
-from . import door_frames, flat_doors, stroke_check, yu_forms
+from . import ding_top, door_frames, flat_doors, stroke_check, yu_forms
 from ._raster import facing_gaps as _mask_gaps
 from ._raster import fill
 from ._raster import grown_mask as _grown_mask
@@ -2988,6 +2988,8 @@ class Composer:
         if isinstance(node, tuple):
             if key(node) in _BIANG_INTERIORS and "𰻞" not in self.exclude:
                 return 11000.0
+            if (form := self._ding_top(node)) is not None:
+                return sum(c.length for part in form[1] for c in part.contours)
             # A description that spells a drawn character holds that character's ink (⿰女馬 as 媽),
             # which is less than its parts hold standing alone: as `js/` measures it (`ink`).
             name = None if key(node) in self.spelled else self.by_sequence.get(key(self._joined(node)))
@@ -5163,7 +5165,7 @@ class Composer:
             tree = self._rate_leaves(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
-                self._normalize_requested_enclosures(self._cancel_transforms(tree))))))
+                self._normalize_requested_enclosures(self._join_ding_top(self._cancel_transforms(tree)))))))
         placed = self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)
@@ -5659,6 +5661,25 @@ class Composer:
         return [Placed(part, part.box, mapped(part.box, form["frame"], target), native=form["ink"], origin=origin)
                 for part in form["parts"]]
 
+    def _join_ding_top(self, tree: Node) -> Node:
+        """`tree` with 丆 and a level-topped part next to it made one operand (`ding_top.join`)."""
+        return ding_top.join(tree, renoded, lambda node: key(node) in self.by_sequence)
+
+    def _ding_top(self, node: Node) -> tuple[Box, list[Part]] | None:
+        """丆 over a part with a level bar at the top, as one component (`ding_top`): where it stands
+        alone, and its two parts. 𮕜, 靣 and 𠚑 are drawn so by the faces whose own font lacks them."""
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        text = ding_top.named(style).get(node, "") if isinstance(node, str) else key(node) if type(node) is tuple else ""
+        form = ding_top.forms().get(style, {}).get(text)
+        # 百 and its like keep the glyph of a face that has one.
+        if form is None or form.get("glyph") in ding_top.KEPT or self.exclude.intersection(form["donors"]):
+            return None
+        names = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
+        return tuple(form["box"]), [Part([
+            Contour([(names[op], int(n or (3 if op == "C" else 1)), False) for op, n in re.findall(r"([MLQC])(\d*)", ops)],
+                    np.array(light, dtype=float).reshape(-1, 2), np.array((heavy or [light])[0], dtype=float).reshape(-1, 2))
+            for ops, light, *heavy in contours]) for contours in form["parts"]]
+
     def _wheat_face(self, region: Box) -> list[Placed]:
         """The checked 榛, sweep and 麺 cuts for the described enclosure in Zhuque, TW-Kai and Nôm Na Tống."""
         from .web_export import decode_part, outline_digest, part_record
@@ -5794,6 +5815,12 @@ class Composer:
             return parts
         if isinstance(node, tuple) and key(node) in _BIANG_INTERIORS and (parts := self._biang_interior(region)):
             return parts
+        if (form := self._ding_top(node)) is not None:
+            box, parts = form
+            whole = Part([c for part in parts for c in part.contours])
+            target = mapped(box, ding_top.face(), region) if at_root else region
+            return [Placed(part, part.box, mapped(part.box, whole.box, target), native=self.ink(node, whole),
+                           origin=f"丆 of 百: {text}", fixed=True) for part in parts]
         if isinstance(node, str) and is_jamo_run(node):
             return self._jamo_syllable(node, region)
         encoded = node if isinstance(node, str) else None if key(node) in self.spelled else self.by_sequence.get(key(node))
@@ -5836,6 +5863,8 @@ class Composer:
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
+            if glyph is None and isinstance(node, str) and tree is not None:
+                tree = self._join_ding_top(tree)
             if (tree is None and glyph is None and encoded == "𤣥"
                     and not ({"𤣥", "玄", "丶"} & self.exclude)):
                 tree = parse("㇯玄丶")
