@@ -119,7 +119,9 @@ for (const [style, lengths] of Object.entries(tianForms)) {
 for (const [style, characters] of Object.entries(dotForms.dots)) {
   for (const [char, pair] of Object.entries(characters)) {
     pair.forEach((contours, i) => {
-      const form = { ...formOf([contours]), atomic: true }
+      // Noto JP maps the first orientation to the base and the second to VS18.
+      const master = style === 'sans' || style === 'serif' ? (i ? char + '\u{E0101}' : char) : null
+      const form = { ...formOf([contours]), atomic: true, master }
       for (const selector of [0xE0100 + i, 0xE0102 + i]) {
         (styles[style] ??= new Map()).set(char + String.fromCodePoint(selector), form)
       }
@@ -570,7 +572,8 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
   if (tianLength(text) && parts.length === 1) tian(parts[0])
-  return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
+  return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true,
+    ...(!atRoot && form.master ? { dotMaster: form.master } : {}) }))
 }
 // Placement is independent of the two first-stroke lengths.
 export function tianPair(op, children, region, style, exclude) {

@@ -38,6 +38,30 @@ function fitInk(revised, original) {
   return { ...revised, target: mapped(revised.target, ink(revised), ink(original)) }
 }
 
+/** Half and flesh-top forms share a drawing across two selectors. Use the native
+ * weight axis only where the export draws the same form as the reviewed outline. */
+export function weightDotForm(composer, p) {
+  if (p.cut || composer.excluded(p.dotMaster)) return
+  const scale = scaleOf(p)
+  if (!scale.some(s => s < 1)) return
+  const record = composer.data.rec(p.dotMaster)?.G
+  if (record?.v !== 1 || !record.p?.length) return
+  const glyph = partOf(record)
+  // The bundled coordinates are hundredths of an em unit, the export quarters.
+  if (glyph.contours.length !== p.part.contours.length || glyph.contours.some((c, i) => {
+    const original = p.part.contours[i]
+    return JSON.stringify(c.ops) !== JSON.stringify(original.ops) ||
+      c.light.length !== original.light.length || c.light.some((v, j) => Math.abs(v - original.light[j]) > 0.13)
+  })) return
+  const weight = scale.map((s, axis) => {
+    const [light, heavy] = composer.stem0[axis]
+    const power = composer.C.PART_STEMS?.[axis] ?? 0
+    return s > 0 && s < 1 && heavy > light ? Math.min(1, (s ** (power - 1) - 1) / (heavy / light - 1)) : 0
+  })
+  const base = { ...p, fixed: false }
+  Object.assign(p, fitInk({ ...base, part: glyph, weight }, base), { fixed: true })
+}
+
 const widthOf = box => box[2] - box[0]
 const heightOf = box => box[3] - box[1]
 const centreX = box => (box[0] + box[2]) / 2

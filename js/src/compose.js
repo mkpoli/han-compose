@@ -95,7 +95,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { weightDotForm, baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
 import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
@@ -4290,6 +4290,9 @@ export class Composer {
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
         const w = (sx1 - sx0) * scale, h = (sy1 - sy0) * scale
         part.target = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
+      }
+      if (!this.partial && this.weighted) for (const p of out) {
+        if (p.dotMaster) weightDotForm(this, p)
       }
       this.fitMetricKeInterior(out, tree)
       for (const part of out) if (part.finishOutline) Object.assign(part, part.finishOutline(part, out))
