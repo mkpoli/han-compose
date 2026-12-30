@@ -14819,32 +14819,53 @@ export class Composer {
     return leafTexts(tree).some(leaf => leaf !== EMPTY && this.mayHoldGrass(leaf, seen))
   }
 
-  /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
-   *  from one junction on the curved spine to the other; the closing segment restores the spine. */
-  pigStroke(region) {
-    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
-    const record = this.glyphRecord('豕')
-    if (!record) return null
-    const range = {
-      '2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908': [17, 23],
-      '8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc': [102, 119],
-      '4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814': [21, 24],
-      'e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b': [18, 20],
-    }[outlineDigest(record.p)]
-    if (!range) return null
-    const glyph = partOf(record), contour = glyph.contours[0]
-    const [first, last] = range, ops = contour.ops
+  /** Follow a left-falling branch from junction to junction. Closing the cut restores the spine. */
+  splitPigBranch(glyph, [first, last]) {
+    const contour = glyph.contours[0], ops = contour.ops
     const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
     const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
     const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
     const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
       light: kept(contour.light), heavy: kept(contour.heavy) }, ...glyph.contours.slice(1)])
-    const target = fitted(glyph.box, region, this.C.STRETCH)
-    const result = placed(body, glyph.box, target, this.ink('豕'), 'glyph 豕 minus ㇒')
-    if (!this.separate) return [result]
     const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1)],
       light: contour.light.slice(start - 2, end), heavy: contour.heavy.slice(start - 2, end) }])
-    return [result, { ...placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕'), cut: true }]
+    return [body, stroke]
+  }
+
+  /** 𧰧 omits the middle branch of 豕. In ㇯𧰧㇒ the ink search takes the lower branch.
+   * Keep its junctions in the original outline's coordinates, before either stroke goes. */
+  pigStroke(region, lower = false) {
+    if (this.excluded('㇒') || (lower && this.excluded('𧰧'))) return null
+    const own = lower ? this.glyphRecord('𧰧') : null
+    if (!own && (this.excluded('豕') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle))) return null
+    if (lower && !own && this.sequenceOf('𧰧') !== '㇯豕㇒') return null
+    const record = own || this.glyphRecord('豕')
+    if (!record) return null
+    const ranges = {
+      // 豕 has both branches. 𧰧 has only the lower of the two.
+      '2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908': [[17, 23], [10, 15]],
+      '8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc': [[102, 119]],
+      '4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814': [[21, 24], [26, 29]],
+      'e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b': [[18, 20], [22, 24]],
+      '9fabd93139fbbe9f3df954056f38bae2da26c18fa640663712cd95503ff6ff41': [null, [9, 11]],
+      '95dc77c1921df685aa369882bf8666901db84070369f6f54529f25c8a8e7206c': [null, [44, 54]],
+    }[outlineDigest(record.p)]
+    if (!ranges || (lower && !ranges[1])) return null
+    if (own ? ranges[0] : !ranges[0]) return null
+    const glyph = partOf(record), name = own ? '𧰧' : '豕'
+    const [middle, bottom] = ranges
+    // Work backwards so the first splice cannot move the second pair of junctions.
+    const cuts = [middle, lower && bottom].filter(Boolean).sort((a, b) => b[0] - a[0])
+    let body = glyph, stroke
+    for (const range of cuts) {
+      const [kept, removed] = this.splitPigBranch(body, range)
+      body = kept
+      if (range === (lower ? bottom : middle)) stroke = removed
+    }
+    const target = fitted(glyph.box, region, this.C.STRETCH)
+    const result = placed(body, glyph.box, target, this.ink(name), own ? 'glyph 𧰧' : 'glyph 豕 minus ㇒')
+    if (!this.separate) return [result]
+    return [result, { ...placed(stroke, glyph.box, target, this.ink(name), 'stroke of ' + name), cut: true }]
   }
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
@@ -14854,6 +14875,13 @@ export class Composer {
   subtracted(node, region, atRoot) {
     const children = node.slice(1)
     const index = takenIndex(node)
+    if (!node.note && children[0] === '𧰧' && children[1] === '㇒') {
+      const native = this.pigStroke(region, true)
+      if (native) {
+        this.tookOut(node, 'cut', '㇒')
+        return native
+      }
+    }
     if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
       // The left-falling stroke of 𧰧, which every face leaves out alike.
       const native = this.pigStroke(region) ?? this.less(children, region, 2)
