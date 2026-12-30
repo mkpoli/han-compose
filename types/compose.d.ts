@@ -1608,7 +1608,17 @@ export declare class Composer {
      *  part from the box the layout gives it: the swept pieces and that box mapped into `region`.
      *  Null where `outer` is no single glyph, the layout places nothing, or the glyph has no foot to
      *  sweep. */
-    sweptUnder(children: any, outer: any, region: any): {
+    sweptUnder(children: any, outer: any, region: any): any;
+    /** Round the lower left where `outer` leaves the part no room: 是 cut from the foot of a stack (翨), drawn
+     *  in two halves, or in one outline that no sweep parts. Its own glyph swept, else the 是 of a character
+     *  that draws it round a part (匙), with the box the layout gives that part.
+     *  @param {any[]} children @param {any[]} outer @param {number[]} region */
+    framedFoot(children: any[], outer: any[], region: number[]): any;
+    /** The box the layout gives the part a lower-left surround holds, in `region`; null where it places nothing.
+     *  @param {any[]} children @param {number[]} region */
+    heldBox(children: any[], region: number[]): any[] | null;
+    /** `sweptUnder` for an outer part that is one glyph. */
+    sweptGlyph(children: any, outer: any, region: any): {
         swept: any[];
         held: any[];
     } | null;
