@@ -45,6 +45,21 @@ it('leaves a frame alone that holds nothing', () => {
   expect(raisedInside([top, frame], true)).toBeNull()
 })
 
+it('keeps the room below the lowest raised inside stroke on a slanted frame', () => {
+  const slant = (ring, onlyHigh = false) => ring.map((v, i) =>
+    i % 2 === 1 && (!onlyHigh || v >= 680) ? v + 0.2 * (ring[i - 1] - 500) : v)
+  const slantedFrame = slant(frame, true)
+  const slantedShan = shan.map(r => slant(r))
+  const raised = raisedInside([top, slantedFrame, middle, ...slantedShan], true)
+  expect(raised).not.toBeNull()
+  for (const ring of slantedShan) {
+    for (let i = 0; i < ring.length; i += 2) {
+      const [x, y] = [ring[i], ring[i + 1]]
+      expect(y + raised.move(x, y, true)[1]).toBeGreaterThan(raised.room[3])
+    }
+  }
+})
+
 // 両 in bars, and 口 as a plain box.
 const barred = () => {
   const bars = character('両', [[0, 920, 1000, 1000], [60, 0, 140, 760], [860, 0, 940, 760], [60, 680, 940, 760], [460, 200, 540, 1000],

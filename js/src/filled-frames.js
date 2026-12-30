@@ -158,7 +158,15 @@ export function raisedInside(rings, barred) {
     const to = y < floor ? y : lowered(y), edge = legR(y), past = x - edge
     return [legR(to) + (past < 0 && y <= hookTop ? past * slim : past) - x, to - y]
   }
-  const top = (barL + barR) / 2 - kept - clear, low = floor + small + clear
+  let ceiling = (barL + barR) / 2 - kept
+  for (const ring of rings) {
+    const whole = within(ring)
+    for (let i = 0; i < ring.length; i += 2) {
+      const x = ring[i], y = ring[i + 1]
+      if (whole || inside(x, y)) ceiling = Math.min(ceiling, y + move(x, y, whole)[1])
+    }
+  }
+  const top = ceiling - clear, low = floor + small + clear
   const room = [Math.max(legL(low), legL(top)) + clear, low, Math.min(legR(low), legR(top)) - clear, top]
   return room[2] > room[0] && top > low ? { move, within, room } : null
 }

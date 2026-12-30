@@ -187,6 +187,12 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
         past = x - leg_r(y)
         return leg_r(to) + (past * slim if past < 0 and y <= hook_top else past) - x, to - y
 
-    top, low = (bar_l + bar_r) / 2 - kept - clear, floor + small + clear
+    ceiling = (bar_l + bar_r) / 2 - kept
+    for ring in rings:
+        whole = within(ring)
+        for x, y in ring.tolist():
+            if whole or inside(x, y):
+                ceiling = min(ceiling, y + move(x, y, whole)[1])
+    top, low = ceiling - clear, floor + small + clear
     room = (max(leg_l(low), leg_l(top)) + clear, low, min(leg_r(low), leg_r(top)) - clear, top)
     return Raised(move, within, room) if room[2] > room[0] and top > low else None

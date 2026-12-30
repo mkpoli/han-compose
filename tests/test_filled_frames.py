@@ -50,3 +50,19 @@ def test_the_held_part_is_widened_about_the_middle_of_its_room() -> None:
 
 def test_a_frame_that_holds_nothing_is_left_alone() -> None:
     assert raised_inside([TOP, FRAME], True) is None
+
+
+def test_the_room_stays_below_the_lowest_raised_inside_stroke_on_a_slanted_frame() -> None:
+    def slant(ring: np.ndarray, only_high: bool = False) -> np.ndarray:
+        out = ring.copy()
+        mask = out[:, 1] >= 680 if only_high else np.ones(len(out), dtype=bool)
+        out[mask, 1] += 0.2 * (out[mask, 0] - 500)
+        return out
+
+    slanted_frame = slant(FRAME, only_high=True)
+    slanted_shan = [slant(ring) for ring in SHAN]
+    raised = raised_inside([TOP, slanted_frame, MIDDLE, *slanted_shan], True)
+    assert raised is not None
+    for ring in slanted_shan:
+        for x, y in ring.tolist():
+            assert y + raised.move(x, y, True)[1] > raised.room[3]
