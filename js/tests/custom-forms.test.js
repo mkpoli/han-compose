@@ -258,3 +258,18 @@ it('places a cut across the row at the centre its recorded box gives it', async 
   const expected = centre + (580 - (EM_BOX[1] + EM_BOX[3]) / 2) / (EM_BOX[3] - EM_BOX[1]) * span
   expect(880 - cut.box[1] - cut.box[3] / 2).toBeCloseTo(expected, 1)
 })
+
+it('a layout loaded after the source is ready reaches the drawing', async () => {
+  const { customFormsSource } = await import('../src/custom-forms.js')
+  let layout = null
+  const missing = new Set()
+  const fallback = { manifest: { constants: {}, spelled: [] }, ready: async () => {}, get layout() { return layout },
+    store: () => ({ manifest: null, missing, get layout() { if (!layout) missing.add('layout.json'); return layout } }) }
+  const source = customFormsSource({ fallback, load: async () => data, style: 'sans' })
+  await source.ready()
+  expect(source.store().layout).toBeNull()
+  expect([...missing]).toEqual(['layout.json'])
+  layout = { ops: ['⿱'] }
+  expect(source.layout).toBe(layout)
+  expect(source.store().layout).toBe(layout)
+})
