@@ -203,6 +203,23 @@ def test_a_bar_that_ends_far_from_the_neighbour_stays() -> None:
     assert left.tolist() == [list(p) for p in wing] and right[:, 0].max() < 530
 
 
+def test_a_clear_bar_inside_the_influence_zone_stays() -> None:
+    def rect(x0, y0, x1, y1):
+        pts = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)
+        return C.Contour([("moveTo", 1, False)] + [("lineTo", 1, False)] * 3, pts, pts.copy())
+
+    stem = rect(120, 0, 200, 800)
+    clear_bar = rect(100, 300, 450, 340)
+    reaching_bar = rect(480, 300, 560, 340)
+    a_part = C.Part([stem, clear_bar, reaching_bar])
+    b_part = C.Part([rect(520, 0, 850, 800)])
+    a = [C.Placed(a_part, a_part.box, a_part.box, origin="glyph a")]
+    b = [C.Placed(b_part, b_part.box, b_part.box, origin="glyph b")]
+    assert C.yield_facing(a, b, *C._facing_masks(a, b), C.FACING_BOX, 16, 80)
+    assert np.allclose(a[0].part.contours[1].light, clear_bar.light)
+    assert a[0].part.contours[2].light[:, 0].max() < 520
+
+
 def test_a_shortened_bar_does_not_fold_over_itself() -> None:
     bar = _drawn_back([[(100, 300), (405, 300), (415, 300), (520, 300), (520, 360), (100, 360)]], 460)[0]
     assert (np.diff(bar[:4, 0]) >= 0).all() and bar[3, 0] < 480

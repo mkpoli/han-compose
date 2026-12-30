@@ -44,7 +44,8 @@ def _bar_end(points: np.ndarray, right: bool, sx: float, sy: float) -> np.ndarra
     return points[:, 0] >= x1 - reach if right else points[:, 0] <= x0 + reach
 
 
-def _draw_back(group: list[Placed], right: bool, profile: np.ndarray, top: float, unit: float, stem: float) -> bool:
+def _draw_back(group: list[Placed], right: bool, profile: np.ndarray, top: float, unit: float, stem: float,
+               opposing: np.ndarray | None = None, least: float = 0.0) -> bool:
     """The ends of `group` on its facing side drawn back by `profile`, given per row from `top` down."""
     eligible = [p for p in group if _yields(p)]
     if profile.max() < 1 or not eligible:
@@ -59,6 +60,12 @@ def _draw_back(group: list[Placed], right: bool, profile: np.ndarray, top: float
 
         def moved(c: Contour) -> Contour:
             x, y = tx0 + (c.light[:, 0] - left) * sx, ty0 + (c.light[:, 1] - low) * sy
+            row_idx = np.clip(np.rint((top - y) / unit - 0.5).astype(int), 0, len(profile) - 1)
+            if opposing is not None:
+                # Skip a contour that is already at least `least` clear of the opposing ink on its rows.
+                gap = (opposing[row_idx] - x) if right else (x - opposing[row_idx])
+                if np.all(gap >= least):
+                    return c
             back = np.minimum(np.interp((top - y) / unit - 0.5, rows, profile), cap)
             into = np.clip(((x - (tx1 - zone)) if right else (tx0 + zone - x)) / max(zone, 1.0), 0, 1)
             shift = np.where(back < 0.5, 0, back * into)
@@ -122,6 +129,8 @@ def yield_facing(a: list[Placed], b: list[Placed], first: np.ndarray, second: np
     plain = can_a / (can_a + can_b)
     share = np.where(total > 1, out_a / np.maximum(total, 1e-9), plain)
     radius = max(2, round(0.5 * max(stem, 40.0) / unit))
-    back_a = _draw_back(a, True, _smoothed(need * share, radius), box[3], unit, stem)
-    back_b = _draw_back(b, False, _smoothed(need * (1 - share), radius), box[3], unit, stem)
+    opp_a = np.where(has_b, box[0] + start, np.inf)
+    opp_b = np.where(has_a, box[0] + last, -np.inf)
+    back_a = _draw_back(a, True, _smoothed(need * share, radius), box[3], unit, stem, opp_a, least)
+    back_b = _draw_back(b, False, _smoothed(need * (1 - share), radius), box[3], unit, stem, opp_b, least)
     return back_a or back_b
