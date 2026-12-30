@@ -7130,6 +7130,19 @@ export class Composer {
         const part = parts[index], [, by0, bx1, by1] = boxes[index]
         const inner = inset ? [x0 + inset, by0, bx1, by1] : boxes[index]
         const body = part.run ? this.runLeaf(part.run, inner) : this.node(part.node, inner)
+        if (index === 1 && part.run === '라' && jamoVowel(parts[0].run) === '\u119e'
+          && (this.fontStyle === 'woodblock' || this.fontStyle === 'pen-writing')) {
+          // The bundled ㅏ has two overlapping rectangles. Set the stem's inner edge
+          // at the start of the arm to match ㄹ and leave room for the dot above.
+          const vowel = body[1], record = this.glyphRecord('ᅡ')
+          if (vowel?.origin === 'glyph ᅡ' && record?.bundled &&
+              outlineDigest(record.p) === '402d6ebee39b17df05228d81d5fbba3637040589f20718518fe2f69b5acd7315') {
+            const [stem, arm] = vowel.part.contours
+            const trim = (points, edge) => points.map((v, i) => i % 2 ? v : Math.max(v, edge))
+            vowel.part = derived(vowel.part, [{ ...stem, light: trim(stem.light, arm.light[0]),
+              heavy: trim(stem.heavy, arm.heavy[0]) }, arm])
+          }
+        }
         for (const mark of voice[index]) mark.fixed = true
         return [...body, ...voice[index]]
       }
