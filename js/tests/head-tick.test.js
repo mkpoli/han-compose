@@ -110,6 +110,13 @@ it('follows a sloping bar at each stem and shifts the pair off an inset right wa
       expect(Math.abs(top - (name === '口' ? 104 + 16 * x : 128))).toBeLessThan(0.6)
     }
   }
+  // The top of 吕 is narrower and shifted to the right. Both legs must fit both boxes.
+  contours.splice(0, contours.length, strip(8, 16, 0, 64), strip(112, 120, 0, 64),
+    strip(36, 44, 64, 128), strip(104, 112, 64, 128))
+  const [, l, r] = Composer.prototype.stemsBetween.call(font, ['吕', '〢'], frame)
+  expect((l.target[0] + r.target[2]) / 2).toBeCloseTo(74)
+  expect(l.target[0]).toBeGreaterThan(44)
+  expect(r.target[2]).toBeLessThan(104)
   contours.splice(0, contours.length, strip(0, 128, 4, 6, 32), strip(0, 128, 88, 90, 32))
   const [, ...pair] = Composer.prototype.stemsBetween.call(font, ['口', '〢'], frame)
   for (const { target: [left, foot, right, top] } of pair) {

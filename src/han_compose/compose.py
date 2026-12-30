@@ -7570,7 +7570,7 @@ class Composer:
             press = min(1.0, (fitted[2] - fitted[0]) / src_w) if src_w > 0 else 1.0
             pierced = self._inner_stems(at, fitted, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
             if pierced and not under:
-                _fit_barred_stems(body, fitted, pierced, at, close_top=not over)
+                _fit_barred_stems(body, fitted, pierced, at, close_top=not over, boxed=name in ("口", "𠮛", "吕"))
             return pierced and ([*body, *pierced] if first else [*pierced, *body])
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))
@@ -9632,8 +9632,8 @@ BARRED_BODIES = {
 }
 
 
-def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares: tuple[float, float], close_top: bool) -> None:
-    """Follow the inside of the right wall and seat each closed end in its local bar."""
+def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares: tuple[float, float], close_top: bool, boxed: bool) -> None:
+    """Divide a shared opening into three counters and seat each end in its local bar."""
     x0, y0, x1, y1 = box
     if not (x1 > x0 and y1 > y0):
         return
@@ -9647,6 +9647,21 @@ def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares:
     if len(gaps) >= 8:
         wall = (n // 2 + float(np.median(gaps.argmax(axis=1)))) / n
         scale = max(0.8, min(1.0, wall / 0.9))
+
+    # A long top bar in 𠮛 can overhang both walls. Read the common opening
+    # of the two boxes of 吕 too, ignoring the outer fifth of each sample.
+    left_rows = ink[26:102, :n // 2][:, ::-1]
+    both = ~right[:, 0] & right.any(axis=1) & left_rows.any(axis=1)
+    lefts = n // 2 - left_rows[both].argmax(axis=1)
+    rights = n // 2 + right[both].argmax(axis=1)
+    open_rows = rights - lefts + 1 > n / 3
+    room = None
+    if boxed and open_rows.sum() >= 8:
+        inset = int(open_rows.sum()) // 5
+        l = np.sort(lefts[open_rows])[-1 - inset] / n
+        r = np.sort(rights[open_rows])[inset] / n
+        if r - l > 1 / 3:
+            room = (l, r)
 
     def spans(row: int, col: int, step: int) -> bool:
         # Trace even a hairline that slopes by up to one pixel per column.
@@ -9681,11 +9696,22 @@ def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares:
             start = end
         return fallback
 
-    for stem, share in zip(stems, shares, strict=True):
+    for i, (stem, share) in enumerate(zip(stems, shares, strict=True)):
         left, foot, right_edge, top = stem.target
         half = (right_edge - left) / 2
-        x = x0 + share * scale * (x1 - x0)
-        col = int(share * scale * n)
+        width = 2 * half / (x1 - x0)
+        if room:
+            span = room[1] - room[0]
+            width = min(width, 0.24 * span)
+            half = width * (x1 - x0) / 2
+            share = room[i] + (1 if not i else -1) * (span / 3 - width / 6)
+        else:
+            share *= scale
+            # Broad stems have room to move toward the open side of 𫜹.
+            if not boxed and len(gaps) >= 8 and width > 0.05:
+                share -= min(0.035, (width - 0.05) / 2)
+        x = x0 + share * (x1 - x0)
+        col = int(share * n)
         foot = seat(ink[::-1], col, y0, 1, foot)
         if close_top:
             top = seat(ink, col, y1, -1, top)

@@ -71,3 +71,11 @@ def test_slanted_hairlines_reach_both_stems():
     for x, foot, top in stems("口", [strip(0, 128, 4, 6, 32), strip(0, 128, 88, 90, 32)]):
         assert foot == pytest.approx(45 + 32 * x, abs=.6)
         assert top == pytest.approx(129 + 32 * x, abs=.6)
+
+
+def test_stems_share_the_narrower_opening_of_stacked_boxes():
+    body = [*BARS, strip(8, 16, 0, 64), strip(112, 120, 0, 64),
+            strip(36, 44, 64, 128), strip(104, 112, 64, 128)]
+    left, right = [x for x, _, _ in stems("吕", body)]
+    assert (left + right) / 2 == pytest.approx(74 / 128, abs=0.005)
+    assert 44 / 128 < left < right < 104 / 128

@@ -933,21 +933,34 @@ const BARRED_BODIES = Object.freeze({
   𠄠: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
 })
 /** Follow the inner wall and stop each stem in its local bar, even where the bar slopes. */
-function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop) {
+function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) {
   if (!(x1 > x0 && y1 > y0)) return
   const n = 128, ink = fill(groupRings(body), n, [x0, y0, x1, y1])
   // Across the middle 60% the rows with a clear centre reveal the wall.
-  const walls = []
+  const walls = [], openings = []
   for (let row = 26; row < 102; row++) {
     let col = n / 2
     while (col < n && !ink[row * n + col]) col++
-    if (col > n / 2 && col < n) walls.push(col)
+    if (col <= n / 2 || col === n) continue
+    walls.push(col)
+    let left = n / 2 - 1
+    while (left >= 0 && !ink[row * n + left]) left--
+    if (left >= 0 && col - left > n / 3) openings.push([left + 1, col])
   }
   let scale = 1
   if (walls.length >= 8) {
     walls.sort((a, b) => a - b)
     const wall = (walls[(walls.length - 1) >> 1] + walls[walls.length >> 1]) / (2 * n)
     scale = Math.max(0.8, Math.min(1, wall / 0.9))
+  }
+  // In 𠮛 the top bar overhangs the box. In 吕 the two boxes can be
+  // different widths. Divide the common opening into three clear counters.
+  let room = null
+  if (boxed && openings.length >= 8) {
+    const inset = Math.floor(openings.length / 5)
+    const l = openings.map(o => o[0]).sort((a, b) => b - a)[inset] / n
+    const r = openings.map(o => o[1]).sort((a, b) => a - b)[inset] / n
+    if (r - l > 1 / 3) room = [l, r]
   }
   // Follow the bar across both sides of the stem, allowing a one-pixel
   // rise per column so a thin slanted stroke can still span the sample.
@@ -982,8 +995,19 @@ function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop) {
   }
   stems.forEach((p, i) => {
     const [left, foot, right, top] = p.target, half = (right - left) / 2
-    const share = shares[i] * scale, x = x0 + share * (x1 - x0), col = Math.floor(share * n)
-    p.target = [x - half, seat(col, false, foot), x + half, closeTop ? seat(col, true, top) : top]
+    let width = half * 2 / (x1 - x0), share = shares[i] * scale
+    if (room) {
+      const span = room[1] - room[0]
+      width = Math.min(width, 0.24 * span)
+      share = room[i] + (i ? -1 : 1) * (span / 3 - width / 6)
+    } else if (!boxed && walls.length >= 8 && width > 0.05) {
+      // The open left of 𫜹 has no wall. Share the extra ink of a broad
+      // upright between the open side and the two spaces on its right.
+      share -= Math.min(0.035, (width - 0.05) / 2)
+    }
+    const x = x0 + share * (x1 - x0), col = Math.floor(share * n)
+    const radius = width * (x1 - x0) / 2
+    p.target = [x - radius, seat(col, false, foot), x + radius, closeTop ? seat(col, true, top) : top]
   })
 }
 
@@ -13784,7 +13808,7 @@ export class Composer {
       const srcW = body[0].source[2] - body[0].source[0]
       const press = srcW > 0 ? Math.min(1, (fitted[2] - fitted[0]) / srcW) : 1
       const stems = this.innerStems(at, fitted, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
-      if (stems && !under) fitBarredStems(body, fitted, stems, at, !over)
+      if (stems && !under) fitBarredStems(body, fitted, stems, at, !over, ['口', '𠮛', '吕'].includes(found.host))
       return stems && laid(body, stems)
     }
     const through = found.way === 'through'
