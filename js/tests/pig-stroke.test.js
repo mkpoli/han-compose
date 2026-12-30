@@ -38,10 +38,35 @@ for (const [fontStyle, records] of Object.entries(branches)) {
     expect(right).toBeGreaterThan(l + (r - l) * 0.42)
     expect(top).toBeLessThan(b + (t - b) * 0.7)
     expect(bottom).toBeLessThan(b + (t - b) * 0.3)
-    const kept = raster([body], 400)
-    const branch = raster([{ ...stroke, cut: false }], 400)
-    expect(branch.some(Boolean)).toBe(true)
-    expect(branch.some((v, i) => v && kept[i])).toBe(false)
+    for (const w of [0, 0.5, 1]) {
+      const weight = [w, w]
+      const kept = raster([{ ...body, weight }], 512)
+      const branch = raster([{ ...stroke, weight, cut: false }], 512)
+      expect(branch.some(Boolean)).toBe(true)
+      expect(branch.some((v, i) => v && kept[i])).toBe(false)
+    }
     expect(draw(false, '㇯𧰧㇒')[0].part.contours).toEqual(body.part.contours)
   })
 }
+
+test('Regular can cut both branches directly when 𧰧 has no fallback', () => {
+  const data = { manifest: { constants, spelled: [] }, layout: null, hosts: () => [], places: () => [],
+    rec: key => key === '豕' ? { G: regularPig } : key === '𧰧' ? { s: '㇯豕㇒' } : null }
+  const c = new Composer(data, { fontStyle: 'regular', separate: true })
+  const [body, branch] = c.compose('㇯𧰧㇒')
+  expect(branch.cut).toBe(true)
+  expect(pointsBox(branch.part.contours[0].light)[1]).toBeLessThan(100)
+  const mask = raster([body], 400)
+  expect(raster([{ ...branch, cut: false }], 400).some((v, i) => v && mask[i])).toBe(false)
+})
+
+test('numbered ㇒ follows the requested occurrence', () => {
+  const data = { manifest: { constants, spelled: [] }, layout: null, hosts: () => [], places: () => [],
+    rec: key => branches.sans[key] }
+  const c = new Composer(data)
+  let automatic = false
+  c.pigStroke = () => { automatic = true; return null }
+  c.less = (_, __, index) => index === 1 ? [] : null
+  c.subtracted(c.parse('㇯[1]𧰧㇒'), c.face, true)
+  expect(automatic).toBe(false)
+})

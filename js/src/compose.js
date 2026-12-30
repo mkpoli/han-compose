@@ -126,6 +126,7 @@ import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedR
 import { fullFormOf } from './full-forms.js'
 import { airedBox, insetBox, HALBERD_FRAMES, holdsInHalberd, isBox, isDense, isFlat, openedAcross, roomFor, GAINED, NARROWER } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
+import pigBranches from './pig-branches.json' with { type: 'json' }
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
 import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
@@ -14824,11 +14825,19 @@ export class Composer {
     const contour = glyph.contours[0], ops = contour.ops
     const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
     const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
+    // The synthetic heavy master of the Regular fallback folds back at both
+    // concave joints. Anchor each joint and its neighboring controls to the light outline.
+    const heavy = contour.heavy.slice()
+    if (first === 44 && last === 54) {
+      for (const joint of [start - 2, end - 2]) {
+        heavy.set(contour.light.slice(joint - 4, joint + 6), joint - 4)
+      }
+    }
     const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
     const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
-      light: kept(contour.light), heavy: kept(contour.heavy) }, ...glyph.contours.slice(1)])
+      light: kept(contour.light), heavy: kept(heavy) }, ...glyph.contours.slice(1)])
     const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1)],
-      light: contour.light.slice(start - 2, end), heavy: contour.heavy.slice(start - 2, end) }])
+      light: contour.light.slice(start - 2, end), heavy: heavy.slice(start - 2, end) }])
     return [body, stroke]
   }
 
@@ -14841,15 +14850,8 @@ export class Composer {
     if (lower && !own && this.sequenceOf('𧰧') !== '㇯豕㇒') return null
     const record = own || this.glyphRecord('豕')
     if (!record) return null
-    const ranges = {
-      // 豕 has both branches. 𧰧 has only the lower of the two.
-      '2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908': [[17, 23], [10, 15]],
-      '8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc': [[102, 119]],
-      '4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814': [[21, 24], [26, 29]],
-      'e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b': [[18, 20], [22, 24]],
-      '9fabd93139fbbe9f3df954056f38bae2da26c18fa640663712cd95503ff6ff41': [null, [9, 11]],
-      '95dc77c1921df685aa369882bf8666901db84070369f6f54529f25c8a8e7206c': [null, [44, 54]],
-    }[outlineDigest(record.p)]
+    // Inclusive command ranges in contour zero, indexed by the uncut outline.
+    const ranges = pigBranches[outlineDigest(record.p)]
     if (!ranges || (lower && !ranges[1])) return null
     if (own ? ranges[0] : !ranges[0]) return null
     const glyph = partOf(record), name = own ? '𧰧' : '豕'
@@ -14880,10 +14882,11 @@ export class Composer {
       const native = this.pigStroke(region) ?? this.less(children, region, 2)
       if (native) return native
     }
-    if (!node.note && children[0] === '𧰧' && children[1] === '㇒') {
+    if (this.hosted && !node.note && children[0] === '𧰧' && children[1] === '㇒') {
       const native = this.pigStroke(region, true)
       if (native) {
         this.tookOut(node, 'cut', '㇒')
+        if (native.length === 1) native[0].leafSpan = leafTexts(node).length
         return native
       }
     }

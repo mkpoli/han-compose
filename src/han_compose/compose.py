@@ -748,6 +748,12 @@ def _jian_variant_part(style: str, char: str) -> Part | None:
 
 
 @cache
+def _pig_branches() -> dict:
+    """Inclusive middle and lower branch command ranges on the first contour."""
+    return json.loads((ROOT / "js" / "src" / "pig-branches.json").read_text(encoding="utf-8"))
+
+
+@cache
 def _host_chain_cuts() -> dict:
     """`js/`'s host chain cuts: per chain, per style, its host, the host's outline digest and the
     contours, or runs of segments, that draw the chain."""
@@ -6133,6 +6139,10 @@ class Composer:
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
+        if self.hosted and (node == "𧰧" or type(node) is tuple and node == ("㇯", "𧰧", "㇒")):
+            lower = isinstance(node, tuple)
+            if drawn := self._pig_branch(region, lower):
+                return [drawn]
         if type(node) is tuple and node == ("⿱", "丆", "皿") and not self._shared_off:
             joined = self._barred_blood(region)
             if joined is not None:
@@ -9226,6 +9236,44 @@ class Composer:
         sx = (target[2] - target[0]) / max(source[2] - source[0], 1)
         sy = (target[3] - target[1]) / max(source[3] - source[1], 1)
         return max(sx / sy, sy / sx)
+
+    def _pig_branch(self, region: Box, lower: bool) -> Placed | None:
+        """Draw 𧰧 or its unnumbered subtraction. A whole 𧰧 already lacks the middle branch.
+        Otherwise cut both branches from 豕 in descending order to keep the joints stable."""
+        from .web_export import outline_digest, part_record
+
+        if {"𧰧", "㇒"} & self.exclude:
+            return None
+        glyph = self.font.glyph("𧰧")
+        if self._style_name == "fangsong" and not self.font.own("𧰧") and "豕" not in self.exclude:
+            glyph = None
+        if glyph and not lower:
+            return None
+        source = "𧰧" if glyph else "豕"
+        if not glyph and "豕" not in self.exclude:
+            glyph = self.font.glyph("豕")
+        if not glyph:
+            return None
+        ranges = _pig_branches().get(outline_digest(part_record(glyph)["p"]))
+        if not ranges or bool(ranges[0]) != (source == "豕") or (lower and (len(ranges) < 2 or not ranges[1])):
+            return None
+        contour = glyph.contours[0]
+        cuts = [cut for cut in ranges[:2 if lower else 1] if cut]
+        for first, last in sorted(cuts, reverse=True):
+            start = sum(n for _, n, _ in contour.ops[:first])
+            stop = start + sum(n for _, n, _ in contour.ops[first:last + 1])
+            # Hold the Regular fallback's folded synthetic joints at their light positions.
+            if (first, last) == (44, 54):
+                heavy = contour.heavy.copy()
+                for joint in (start - 1, stop - 1):
+                    heavy[joint - 2:joint + 3] = contour.light[joint - 2:joint + 3]
+                contour = replace(contour, heavy=heavy)
+            # Replace the detour with a line between the two points on the stem.
+            ops = [*contour.ops[:first], ("lineTo", 1, False), *contour.ops[last + 1:]]
+            contour = replace(contour, ops=ops, light=np.delete(contour.light, slice(start, stop - 1), axis=0),
+                              heavy=np.delete(contour.heavy, slice(start, stop - 1), axis=0))
+        body = Part([contour, *glyph.contours[1:]])
+        return Placed(body, glyph.box, fitted(glyph.box, region), native=self.ink(source), origin=f"glyph {source} minus ㇒")
 
     def _without(self, char: str, taken: Node, index: int | None = None) -> Part | None:
         """`char`'s glyph less the component `taken`: where the character's sequence names it, as
