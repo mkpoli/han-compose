@@ -1,9 +1,10 @@
 // @ts-check
 import clipper from 'clipper-lib'
+import { clipContoursToRects } from './clip-contours.js'
 import constants from './constants.json' with { type: 'json' }
 import decomposeCuts from './yao-decompose-cuts.json' with { type: 'json' }
 import hostsIndex from './yao-hosts.json' with { type: 'json' }
-import { ASCENT, derived, fill, fitted, makePart, partInk, pathRings, placed, pointsBox, rings, svgPath, union, windingOf, wound } from './geometry.js'
+import { ASCENT, signedArea, derived, fill, fitted, makePart, partInk, pathRings, placed, pointsBox, rings, svgPath, union, windingOf, wound } from './geometry.js'
 import { prepareWeight } from './mix-contours.js'
 import { tokens } from './tokens.js'
 import { arity, splitToneMarks } from './tree.js'
@@ -270,17 +271,6 @@ function scoreYao(contours, box, extra = []) {
   for (const t of templates()) { const s = softScore(mask, t); if (s > best) best = s }
   for (const t of extra) { const s = softScore(mask, t); if (s > best) best = s }
   return best
-}
-
-/** Signed polygon area of a flat `[x0, y0, ...]` ring (positive = CCW in y-up coordinates).
- * @param {number[]} flat */
-function signedArea(flat) {
-  let sum = 0
-  for (let i = 0; i < flat.length; i += 2) {
-    const j = (i + 2) % flat.length
-    sum += flat[i] * flat[j + 1] - flat[j] * flat[i + 1]
-  }
-  return sum / 2
 }
 
 /** Detect a fused `幺 + 丨` contour (such as Japanese/brush `糸` or `系` where `幺`'s lower bar
@@ -1136,67 +1126,6 @@ function withSerifReturningHookOnMidDiag(cls) {
     for (const [x, y] of s.pts) light.push(x, y)
   }
   return { ops, light, heavy: light }
-}
-
-const CLIP_SCALE = 64
-/** Intersect `contours` against one or more rectangular clip boxes (in font coordinates), returning
- * polygonal contours matching the original winding sign. An optional `keepOuter(box)` predicate
- * filters each clipped outer polygon (and its holes) by bounding box.
- * @param {any[]} contours @param {number[][]} clipRects @param {((box: number[]) => boolean) | null} [keepOuter] */
-function clipContoursToRects(contours, clipRects, keepOuter = null) {
-  const subj = []
-  let origSign = 0
-  for (const c of contours) {
-    for (const flat of rings([c], [c.light], 8)) {
-      if (flat.length < 6) continue
-      const area = signedArea(flat)
-      if (!origSign && area) origSign = Math.sign(area)
-      const pts = []
-      for (let i = 0; i < flat.length; i += 2) pts.push({ X: Math.round(flat[i] * CLIP_SCALE), Y: Math.round(flat[i + 1] * CLIP_SCALE) })
-      subj.push(pts)
-    }
-  }
-  if (!subj.length) return []
-  const clip = clipRects.map(([rx0, ry0, rx1, ry1]) => [
-    { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
-    { X: Math.round(rx1 * CLIP_SCALE), Y: Math.round(ry0 * CLIP_SCALE) },
-    { X: Math.round(rx1 * CLIP_SCALE), Y: Math.round(ry1 * CLIP_SCALE) },
-    { X: Math.round(rx0 * CLIP_SCALE), Y: Math.round(ry1 * CLIP_SCALE) },
-  ])
-  const engine = new clipper.Clipper()
-  engine.AddPaths(subj, clipper.PolyType.ptSubject, true)
-  engine.AddPaths(clip, clipper.PolyType.ptClip, true)
-  const tree = new clipper.PolyTree()
-  engine.Execute(clipper.ClipType.ctIntersection, tree, clipper.PolyFillType.pftNonZero, clipper.PolyFillType.pftNonZero)
-  const out = []
-  const toContour = (/** @type {{ X: number, Y: number }[]} */ path, /** @type {number} */ wantSign) => {
-    if (path.length < 3) return null
-    /** @type {number[]} */
-    const flat = []
-    for (const pt of path) flat.push(pt.X / CLIP_SCALE, pt.Y / CLIP_SCALE)
-    if (Math.abs(signedArea(flat)) < 2) return null
-    if (wantSign && Math.sign(signedArea(flat)) !== wantSign) {
-      for (let a = 0, b = flat.length - 2; a < b; a += 2, b -= 2) {
-        const tx = flat[a], ty = flat[a + 1]
-        flat[a] = flat[b]; flat[a + 1] = flat[b + 1]
-        flat[b] = tx; flat[b + 1] = ty
-      }
-    }
-    const ops = [['M', 1, false]]
-    for (let i = 2; i < flat.length; i += 2) ops.push(['L', 1, false])
-    return { ops, light: flat, heavy: flat }
-  }
-  for (const poly of clipper.JS.PolyTreeToExPolygons(tree)) {
-    const outer = toContour(poly.outer, origSign || 1)
-    if (!outer) continue
-    if (keepOuter && !keepOuter(pointsBox(outer.light))) continue
-    out.push(outer)
-    for (const hole of poly.holes) {
-      const h = toContour(hole, -(origSign || 1))
-      if (h) out.push(h)
-    }
-  }
-  return out
 }
 
 /** Find the vertical join height inside `targetBox` where the replacement 幺's lowest stroke

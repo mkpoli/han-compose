@@ -25,6 +25,8 @@ export declare function makePart(contours: any[], box?: number[], reverse?: bool
     contours: any[];
     box: number[];
 };
+/** A contour's signed area, y up; its sign is its winding. */
+export declare const signedArea: (flat: any) => number;
 /** The winding of the contour enclosing the most ink: `pointLists` are flat [x, y, …] arrays. */
 export declare function windingOf(pointLists: any): number;
 /** `part` marked to be drawn backwards when its outermost contour runs against `WINDING`; mark it
