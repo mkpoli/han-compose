@@ -734,6 +734,10 @@ export const composableDescription = description => ![...description].some(char 
 /** How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening. */
 const OPEN_SEAT_TOUCH = 0.005
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
+/** Single-stroke ideographs whose `ls`/`lo` keys in pre-fix exports were aliased through CJKVI
+ *  radical variants (`乀`→`丿`, `乚`/`𠃌`/`𠃍`/`𠃊`→`乙`), mapped to `[canonicalStroke, radicalAlias]`.
+ *  @type {Record<string, [string, string]>} */
+const STROKE_RECORD_KEY = { 乀: ['㇏', '丿'], 乚: ['㇟', '乙'], '𠃌': ['㇆', '乙'], '𠃍': ['㇕', '乙'], '𠃊': ['㇗', '乙'] }
 /** Whether a description takes a part out somewhere. @param {any} node @returns {boolean} */
 const subtracts = node => Array.isArray(node) && (node[0] === SUBTRACT || node.slice(1).some(subtracts))
 /** The place of a part taken out of a description: an empty slot with no number, which is laid
@@ -4312,12 +4316,14 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
-      if (marks) out.push(...markParts(this, marks, frame, face))
+      const beside = marks ? markParts(this, marks, frame, face) : []
+      out.push(...beside)
       clearHookContacts(this, out)
       if (!this.partial) this.clearGate(out)
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
+      if (!this.partial) keepInside(out.filter(part => !beside.includes(part)), mapped(union([EM_BOX, frame]), frame, face))
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -13881,18 +13887,36 @@ export class Composer {
     return kept && [placed(derived(glyph, kept, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(base), `glyph ${base}`)]
   }
 
+  /** The `ls` outline indices for `taken` on `record`, preferring the canonical KanjiVG stroke key
+   *  for single strokes whose ideograph key was radical-variant aliased in pre-fix exports.
+   *  @param {any} record @param {string} taken @returns {number[] | null} */
+  listedOutlines(record, taken) {
+    const ls = record?.ls
+    if (!ls) return null
+    const alias = STROKE_RECORD_KEY[taken]
+    if (!alias) return ls[taken] ?? null
+    const [canonical, radical] = alias
+    if (ls[canonical]) return ls[canonical]
+    const raw = ls[taken], poisoned = ls[radical]
+    if (!raw) return null
+    // Ignore pre-fix export entries where `ls[taken]` was copied from the radical-variant group (e.g. 千/册: ls['乀'] === ls['丿']).
+    if (poisoned && raw.length === poisoned.length && raw.every((v, i) => v === poisoned[i])) return null
+    return raw
+  }
+
   /** The outlines a character keeps without `taken`, as the export names the part in it: all but the
    *  part's own (`ls`), or those of the glyph cut where the part joins them (`lo`). Null where it names none.
    *  @param {string} base @param {string} taken @param {number} [index] */
   keptWithout(base, taken, index = 0) {
     const glyph = this.glyph(base), record = this.glyphRecord(base)
-    const gone = index === 0 ? record?.ls?.[taken] : null
+    const gone = index === 0 ? this.listedOutlines(record, taken) : null
     if (gone) {
       const kept = glyph.contours.filter((_, k) => !gone.includes(k))
       return kept.length ? kept : null
     }
     const lo = record?.lo
-    let cut = lo?.[index > 0 ? `${taken}@${index}` : taken]
+    const key = STROKE_RECORD_KEY[taken]?.[0] ?? taken
+    let cut = lo?.[index > 0 ? `${key}@${index}` : key] ?? (key !== taken ? lo?.[index > 0 ? `${taken}@${index}` : taken] : undefined)
     if (typeof cut === 'string') cut = lo[cut]
     if (!cut || typeof cut !== 'object') return null
     const kept = []
@@ -13911,7 +13935,7 @@ export class Composer {
   lessFree([base, taken], region) {
     if (this.partial || typeof base !== 'string' || typeof taken !== 'string' || this.excluded(base) || this.excluded(taken)) return null
     // Outlines named for the part that `less` would not take out are not looked for again.
-    if (this.glyphRecord(base)?.ls?.[taken]) return null
+    if (this.listedOutlines(this.glyphRecord(base), taken)) return null
     const sequence = this.sequenceOf(base)
     if (sequence && !sequence.startsWith(SUBTRACT)) return null
     const glyph = this.glyph(base), part = this.glyph(taken)
@@ -16004,6 +16028,27 @@ function peakOf(group) {
   for (const part of group) for (const points of drawnContours(part))
     for (let k = 0; k < points.length; k += 2) if (points[k + 1] > top) { top = points[k + 1]; x = points[k] }
   return x
+}
+
+/** How far inside the picture a drawing that ran over its edge ends, in em units. */
+const EDGE_CLEAR = 4
+/** Bring a drawing whose strokes grew over the edge of the picture back inside it, as one. A single glyph keeps the
+ *  place its font gives it, and a mark beside the drawing, which is not among `parts`, the one it has there.
+ *  @param {any[]} parts @param {number[]} edge the room of the drawing in the picture */
+function keepInside(parts, edge) {
+  const inked = parts.filter(part => !part.operandOnly && !part.cut && part.part?.contours.length)
+  if (inked.length < 2) return
+  const box = union(inked.flatMap(part => drawnContours(part).map(pointsBox))), room = box.slice()
+  for (const axis of [0, 1]) if (box[axis] < edge[axis] || box[axis + 2] > edge[axis + 2]) {
+    room[axis] = Math.max(box[axis], edge[axis] + EDGE_CLEAR)
+    room[axis + 2] = Math.min(box[axis + 2], edge[axis + 2] - EDGE_CLEAR)
+    if (room[axis] >= room[axis + 2]) return
+  }
+  if (room.every((edge, at) => edge === box[at])) return
+  for (const part of parts) {
+    part.target = mapped(part.target, box, room)
+    if (part.flips) part.flips = part.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], box, room).slice(0, 2) }))
+  }
 }
 
 /** The foot and head at `x` of the bar a group ends in, or null where its lowest ink is no bar or

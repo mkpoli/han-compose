@@ -2029,6 +2029,10 @@ export declare class Composer {
      *  drawing is the one part that is left, as it is for a remainder.
      *  @param {(string | any[])[]} children @param {number[]} region @param {number} [index] */
     less(children: (string | any[])[], region: number[], index?: number): any;
+    /** The `ls` outline indices for `taken` on `record`, preferring the canonical KanjiVG stroke key
+     *  for single strokes whose ideograph key was radical-variant aliased in pre-fix exports.
+     *  @param {any} record @param {string} taken @returns {number[] | null} */
+    listedOutlines(record: any, taken: string): number[] | null;
     /** The outlines a character keeps without `taken`, as the export names the part in it: all but the
      *  part's own (`ls`), or those of the glyph cut where the part joins them (`lo`). Null where it names none.
      *  @param {string} base @param {string} taken @param {number} [index] */
