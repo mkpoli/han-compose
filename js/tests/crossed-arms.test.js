@@ -30,8 +30,13 @@ it('leaves other crossings, and a missing part, to the general overlay', () => {
   for (const ch of '丨一凵冂コ匚') expect(arms('⿻屮⿱⿻⿰コ匚一冂', '', ch)).toBe(null)
 })
 it('gives every leaf the seat it is drawn in before it is drawn', () => {
-  const composer = Object.assign(Object.create(Composer.prototype), { excluded: () => false })
-  const [cup, stem, ...rest] = /** @type {number[][]} */ (composer.crossedArmBoxes(/** @type {any[]} */ (parseTree('⿻屮⿱⿻⿰コ匚一冂', arity)).slice(1), REGION))
+  const kids = /** @type {any[]} */ (parseTree('⿻屮⿱⿻⿰コ匚一冂', arity)).slice(1)
+  const composer = Object.assign(Object.create(Composer.prototype), { excluded: () => false, glyph: () => ({}) })
+  const [cup, stem, ...rest] = /** @type {number[][]} */ (composer.crossedArmBoxes(kids, REGION))
   const drawn = arms('⿻屮⿱⿻⿰コ匚一冂').map((/** @type {any} */ p) => p.target)
   expect(drawn).toEqual([cup, stem, ...rest])
+  for (const ch of '丨一凵冂コ匚') {
+    const missing = Object.assign(Object.create(Composer.prototype), { excluded: () => false, glyph: (/** @type {string} */ k) => k === ch ? null : {} })
+    expect(missing.crossedArmBoxes(kids, REGION)).toBe(null)
+  }
 })

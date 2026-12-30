@@ -12891,7 +12891,8 @@ export class Composer {
    *  and `sketch`. @param {any[]} children @param {number[]} region @returns {number[][] | null} */
   crossedArmBoxes(children, region) {
     if (children.length !== 2 || children.map(keyOf).join(' ') !== CROSSED_ARMS) return null
-    if (['屮', '凵', '丨', 'コ', '匚', '一', '冂'].some(ch => this.excluded(ch))) return null
+    const parts = ['凵', '丨', 'コ', '匚', '一', '冂']
+    if (this.excluded('屮') || parts.some(ch => this.excluded(ch) || !this.glyph(ch))) return null
     const { deep, half, stem } = ARM, low = 0.5 - half, high = 0.5 + half
     return [[low, 1 - deep, high, 1], [0.5 - stem, 0, 0.5 + stem, 1], [0, low, deep, high], [1 - deep, low, 1, high],
       [0, 0.5 - stem, 1, 0.5 + stem], [low, 0, high, deep]].map(box => mapped(box, [0, 0, 1, 1], region))
@@ -12901,7 +12902,7 @@ export class Composer {
    *  its own stem bends away in most faces. @param {any[]} children @param {number[]} region */
   crossedArms(children, region) {
     const boxes = this.crossedArmBoxes(children, region), names = ['凵', '丨', 'コ', '匚', '一', '冂']
-    if (!boxes || names.some(ch => !this.glyph(ch))) return null
+    if (!boxes) return null
     const groups = names.map((ch, i) => this.node(ch, boxes[i]))
     // The cup and the stem are the one leaf 屮.
     for (const p of groups[1]) p.sameLeaf = true
