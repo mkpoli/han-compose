@@ -2280,6 +2280,10 @@ export const designedSources = (tree, style = 'sans') => {
 // Use their descriptions from data/vocab/han-ids.tsv when the export carries neither
 // an outline nor a description, including when one occurs inside another missing glyph.
 const MISSING_DESCRIPTIONS = new Map([
+  // GlyphWiki contributors, u6d88-j / u6d88-k, dump 2026-11-15. Name 肖’s dots even in faces
+  // where 肖 by itself takes the opposite orientation.
+  ['消\u{E0100}', '⿰氵肖\u{E0100}'], ['消\u{E0102}', '⿰氵肖\u{E0100}'],
+  ['消\u{E0101}', '⿰氵肖\u{E0101}'], ['消\u{E0103}', '⿰氵肖\u{E0101}'],
   ['𠮚', '⿴口丶'], ['𡥦', '⿲子子子'], ['𢀛', '⿱工口'],
   ['𤍾', '⿱林𤆍'], ['𤆍', '⿱大火'], ['𤣥', '㇯玄丶'], ['𥾴', '⿰糹⿻口乚'], ['𦉪', '⿵冂儿'], ['𬺣', '⿱口一'], ['𭰏', '⿰氵杂'],
 ])
@@ -3990,7 +3994,9 @@ export class Composer {
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
-    return sequence && !this.excluded(ch) && ![...sequence].some(key => this.excluded(key)) ? sequence : null
+    if (!sequence || this.excluded(ch)) return null
+    if (ch.startsWith('消') && !['sans', 'serif', 'woodblock', 'regular', 'fangsong', 'pen-writing'].includes(this.fontStyle)) return null
+    return this.exclude.size && leafTexts(this.parse(sequence)).some(key => this.excluded(key)) ? null : sequence
   }
   /** The cells of the sequence of a character this style has only as a bundled outline of another
    *  design, or null where the style draws it or its sequence cannot be drawn whole. */
