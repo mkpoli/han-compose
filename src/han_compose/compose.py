@@ -2203,6 +2203,8 @@ COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
 SWEEP_CLEAR, SETTLE_SIZE = 0.032, 96
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
+#: Minimum ink length of a full component and minimum useful area share in a footless ⿺.
+COMPONENT_INK, FOOT_ROOM = 4000, 0.1
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
 OPEN_SEAT_TOUCH = 0.005
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
@@ -6516,6 +6518,23 @@ class Composer:
         sides, room = found
         return sides + self._node(children[1], room)
 
+    def _footless_row(self, children: list[Node], region: Box) -> list[Placed]:
+        """A footless ⿺ owns the clearance of its substitute row."""
+        count = len(self._columns)
+        pair = self._node(("⿰", *children), region)
+        del self._columns[count:]
+        if len(pair) == 2 and all(isinstance(ch, str) and not _is_stroke(ch) and self.ink(ch) >= COMPONENT_INK for ch in children):
+            left, right = pair
+            a, b = left.target, right.target
+            height, middle = b[3] - b[1], (b[3] + b[1]) / 2
+            if left.origin == f"glyph {children[0]}" and a[3] - a[1] < 0.84 * height:
+                left.target = (a[0], middle - 0.42 * height, a[2], middle + 0.42 * height)
+            gaps = _gaps_from_edges(_facing_edge([left], 0), _facing_edge([right], 1))
+            least = 0.035 * (region[2] - region[0])
+            if gaps is not None and gaps.min() < least:
+                _apart([left], [right], 0, least - gaps.min())
+        return pair
+
     def _learned(self, op: str, children: list[Node], region: Box | None = None) -> list[Placed] | None:
         """Two operands in the boxes the learned layout gives them, each cut from the host that fits
         its box best, or drawn into it. A whole character's boxes stand in the em; a nested node's
@@ -6603,6 +6622,13 @@ class Composer:
                         if room is not None:
                             box = _moved_into(box, room)
                     opening = self._room(op, groups[0], region or self.face)
+                    # An unhosted 林 can exhaust the small opening in 両 just as a host cut can.
+                    if (op == "⿺" and opening and _area(opening) < FOOT_ROOM * _area(region or self.face)
+                            and len(groups[0]) == 1 and groups[0][0].origin == f"glyph {children[0]}"
+                            and all(isinstance(ch, str) and not _is_stroke(ch) and self.ink(ch) >= COMPONENT_INK for ch in children)):
+                        edge = box[0] - FACING[0]
+                        if not (_swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)):
+                            return self._footless_row(children, region or self.face)
                     unseen_inner = (op in COVERING and room is None and opening is not None
                                     and not self.layout.saw(self, slot(op, 1), key(child),
                                                             next(iter(self.exclude)) if len(self.exclude) == 1 else None))
@@ -6676,11 +6702,7 @@ class Composer:
                 else:
                     # A part drawn alone that does not sweep under the other (瓜, whose last stroke
                     # falls short of 交 in 㼎) stands beside it.
-                    # The enclosure owns the clearance of this substitute row.
-                    count = len(self._columns)
-                    pair = self._node(("⿰", *children), region or self.face)
-                    del self._columns[count:]
-                    return pair
+                    return self._footless_row(children, region or self.face)
             if op in ENCLOSE and i == 1 and all(p.origin.startswith("glyph") for p in groups[0]):
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
