@@ -43,3 +43,43 @@ it('centres an offset part in both directions before reducing it', () => {
   expect(Math.abs((b + t) / 2 - 250)).toBeLessThan(10)
   expect(near([outer], [inner], face, 10, 200)).toBe(false)
 })
+
+it('keeps a projecting pair proportional inside its original extent', () => {
+  const outer = gate(), inner = placed(rect(300, -100, 700, 200))
+  settle(outer, inner)
+  const [l, b, r, t] = inner.target
+  expect((r - l) / (t - b)).toBeCloseTo(4 / 3)
+  expect(outer.target).toEqual([100, -50, 900, 850])
+  expect(near([outer], [inner], face, 0, 200)).toBe(false)
+})
+
+it('clears the bars with the full heavy outline above and left of the target', () => {
+  for (const [outline, heavy] of [
+    [rect(270, 35, 650, 465), rect(245, 10, 675, 490)],
+    [rect(270, 60, 650, 440), rect(220, 60, 650, 490)],
+  ]) {
+    const outer = gate(), inner = placed(outline)
+    outline.heavy = heavy.light
+    inner.weight = [1, 1]
+    settle(outer, inner)
+    expect(near([outer], [inner], face, 0, 200)).toBe(false)
+  }
+})
+
+it('leaves a gate whose rotation is baked into the contours in its own opening', async () => {
+  const { turnParts } = await import('../src/turned-parts.js')
+  const outer = gate(), inner = placed(rect(460, 120, 540, 420))
+  turnParts([outer, inner], face, 30)
+  const before = inner.target.slice()
+  settle(outer, inner)
+  expect(inner.target).toEqual(before)
+})
+
+it('still centres a pair with a shared deferred half-turn', () => {
+  const outer = gate(), inner = placed(rect(185, 10, 585, 310))
+  const reference = placed(rect(185, 10, 585, 310))
+  settle(gate(), reference)
+  outer.flips = inner.flips = [{ x: true, y: true, about: [500, 500] }]
+  settle(outer, inner)
+  expect(inner.target).toEqual(reference.target)
+})

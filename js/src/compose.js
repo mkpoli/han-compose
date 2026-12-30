@@ -15013,14 +15013,18 @@ export class Composer {
       const margin = Math.max(C.ROOM_MARGIN * stroke, foot ? SWEEP_CLEAR * Math.min(foot[2] - foot[0], foot[3] - foot[1]) : 0)
       const [bx0, by0, bx1, by1] = bounds(held), width = bx1 - bx0, height = by1 - by0
       if (frame[0].gateFrame) {
+        // turnParts bakes rotations into the outlines and leaves a no-op flip.
+        // Removing that marker cannot make the gate upright again.
+        if (outer[0].flips?.some(f => !f.x && !f.y)) continue
         if ([...outer, ...inner].some(p => p.empty !== undefined || p.cut || (placed && !placed.includes(p)))) continue
-        // A foot can project below the gate before fitting. Return the pair to that extent.
+        // Centre the pair inside its former extent without stretching either part.
         const ink = () => union(groupRings([...frame, ...held], 32).map(pointsBox))
         const before = ink()
         if (!seatInGate(frame, held, stroke, C)) continue
         const after = ink()
         if (before.some((edge, i) => Math.abs(edge - after[i]) > 0.01)) {
-          for (const p of [...outer, ...held]) p.target = mapped(p.target, after, before)
+          const room = fitted(after, before, 1)
+          for (const p of [...outer, ...held]) p.target = mapped(p.target, after, room)
         }
       } else {
         // The raster covers the part and twice the margin round it, square so that its cells are:

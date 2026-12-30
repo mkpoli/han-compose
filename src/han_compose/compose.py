@@ -2396,6 +2396,34 @@ class Placed:
         return [(c.light + (c.heavy - c.light) * weight - centre) * scale + goal for c in self.part.contours]
 
 
+@dataclass
+class _Gate:
+    outer: list[Placed]
+    inner: list[Placed]
+    upside_down: bool = False
+
+    def seat(self, held: list[Placed], stroke: float) -> bool:
+        if not self.upside_down:
+            return _seat_in_gate(self.outer, held, stroke)
+
+        # Run the whole search upright, including its raster tie-breaking.
+        # A half-turn about the origin is its own inverse.
+        def turn(box: Box) -> Box:
+            x, y, right, top = box
+            return -right, -top, -x, -y
+
+        def upright(p: Placed) -> Placed:
+            part = Part([replace(c, light=-c.light, heavy=-c.heavy) for c in p.part.contours])
+            return replace(p, part=part, source=turn(p.source), target=turn(p.target))
+
+        local = [upright(p) for p in held]
+        if not _seat_in_gate([upright(p) for p in self.outer], local, stroke):
+            return False
+        for p, q in zip(held, local):
+            p.target = turn(q.target)
+        return True
+
+
 def _paths(tree: Node, wanted: str, at: tuple[int, ...] = ()) -> list[tuple[int, ...]]:
     """The path to each node under `tree` written as `wanted`, in reading order."""
     if isinstance(tree, str):
@@ -2752,7 +2780,7 @@ class Composer:
     _sweeps: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
     #: Each gate (`GATES`) with what stands in it, fitted again once the drawing is weighted.
-    _gates: list = field(default_factory=list, init=False, repr=False)
+    _gates: list[_Gate] = field(default_factory=list, init=False, repr=False)
     #: The frames `_shared_rooms` drew (by id), and whether it is off, for the drawing it is measured against.
     _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
@@ -5256,7 +5284,9 @@ class Composer:
             carried = {id(p): replace(p, target=mapped(p.target, self.face, self._beside)) for p in placed}
             self._columns = [[[carried.get(id(p), p) for p in group] for group in row] for row in self._columns]
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
-            self._gates = [tuple([carried.get(id(p), p) for p in group] for group in pair) for pair in self._gates]
+            for gate in self._gates:
+                gate.outer = [carried.get(id(p), p) for p in gate.outer]
+                gate.inner = [carried.get(id(p), p) for p in gate.inner]
             self._sweeps = [[[carried.get(id(p), p) for p in group] for group in pair] for pair in self._sweeps]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
@@ -6062,6 +6092,7 @@ class Composer:
                 child = self._standalone_expanded_overlay(self._standalone_pyramid(
                     self._standalone_repeated_grid(child)))
             angle = turn_angle(node.note) if isinstance(node, Noted) else 180
+            first_gate = len(self._gates)
             if angle != 180:
                 out = self._node(child, turned_room(region, angle), at_root)
                 self._stand_on_yen(child, out)
@@ -6069,10 +6100,15 @@ class Composer:
                     # The strokes that wait for their part's last box take the one they are turned in.
                     fit_nested_host_chains(out)
                     turn_parts(out, region, angle)
+                    # The upright row scan no longer applies after baking the rotation.
+                    del self._gates[first_gate:]
                     self._spaced = turned_spacing(self._spaced, out, angle)
                 return out
             out = self._node(child, region, at_root)
             self._stand_on_yen(child, out)
+            if op == "⿿":
+                for gate in self._gates[first_gate:]:
+                    gate.upside_down = not gate.upside_down
             for item in out:
                 axes = (0,) if op == "⿾" else (0, 1)
                 def reflect(points, item=item, axes=axes):
@@ -6662,7 +6698,7 @@ class Composer:
             self._space(AXIS[op], groups)
         _fit_under_cover(op, children, groups)
         if op == "⿵" and children[0] in GATES:
-            self._gates.append((groups[0], groups[1]))
+            self._gates.append(_Gate(groups[0], groups[1]))
         if op == "⿱" and children[-1] in BARRED_FEET:
             self._clear_of_legs(children[-1], groups)
         placed = [p for group in groups for p in group]
@@ -8581,22 +8617,24 @@ class Composer:
         density = sum(self.ink("", p.part) * (p.scale[0] + p.scale[1]) / 2 for p in placed)
         stroke = float(self.font.width(density, 0))
         drawn, resized = {id(p) for p in placed}, False
-        for outer, inner in self._gates:
-            if not outer or not inner or not all(id(p) in drawn and not p.cut for p in (*outer, *inner)):
+        for gate in self._gates:
+            outer, inner = gate.outer, gate.inner
+            if not outer or not inner or not all(id(p) in drawn and not p.cut and p.part.contours for p in (*outer, *inner)):
                 continue
             held = [replace(p) for p in inner]
             box = _target_box(held)
-            if not _seat_in_gate(outer, held, stroke):
+            if not gate.seat(held, stroke):
                 continue
-            # A foot can project below the gate before fitting. Return the pair to that extent.
+            # Centre the pair inside its former extent without stretching either part.
             def extent(group: list[Placed]) -> Box:
                 points = np.concatenate([r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)])
                 return (*points.min(axis=0), *points.max(axis=0))
 
             before, after = extent(outer + inner), extent(outer + held)
             if not np.allclose(before, after, atol=0.01):
+                room = fitted(after, before, 1.0)
                 for p in outer + held:
-                    p.target = mapped(p.target, after, before)
+                    p.target = mapped(p.target, after, room)
             for p, q in zip(held, inner):
                 q.target = p.target
             now = _target_box(held)

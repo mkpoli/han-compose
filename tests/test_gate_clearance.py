@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from han_compose.compose import Composer, Contour, Part, Placed, _near
+from han_compose.compose import Composer, Contour, Part, Placed, _Gate, _near, parse
 
 FACE = (0, 0, 1000, 1000)
 
@@ -26,7 +26,7 @@ def gate() -> Placed:
 
 
 def settle(outer: Placed, inner: Placed) -> bool:
-    stand_in = SimpleNamespace(ink=lambda *_: 1.0, font=SimpleNamespace(width=lambda *_: 60.0), _gates=[([outer], [inner])])
+    stand_in = SimpleNamespace(ink=lambda *_: 1.0, font=SimpleNamespace(width=lambda *_: 60.0), _gates=[_Gate([outer], [inner])])
     return Composer._settle_gates(stand_in, [outer, inner])
 
 
@@ -55,3 +55,56 @@ def test_offset_part_moves_in_both_directions_without_shrinking():
     assert abs((left + right) / 2 - 500) < 10
     assert abs((bottom + top) / 2 - 250) < 10
     assert not _near([outer], [inner], FACE, 10, 200)
+
+
+def test_projecting_pair_stays_proportional_inside_its_original_extent():
+    outer, inner = gate(), placed(rect(300, -100, 700, 200))
+    settle(outer, inner)
+    l, b, r, t = inner.target
+    assert np.isclose((r - l) / (t - b), 4 / 3)
+    assert np.allclose(outer.target, (100, -50, 900, 850))
+    assert not _near([outer], [inner], FACE, 0, 200)
+
+
+def test_weighted_overhang_stays_clear_of_bars():
+    for heavy in [(220, 10, 700, 490), (220, 60, 650, 490)]:
+        outline = rect(270, 60, 650, 440)
+        outline.heavy = rect(*heavy).light
+        outer, inner = gate(), placed(outline)
+        inner.weight = (1., 1.)
+        settle(outer, inner)
+        assert not _near([outer], [inner], FACE, 0, 200)
+
+
+def turned_gate(box, sequence="⿿⿵門口"):
+    c = Composer(SimpleNamespace(glyph=lambda _: None, width=lambda *_: 60.), {}, hosted=False)
+    c.ink = lambda *_: 1.
+    outer, inner = gate(), placed(rect(*box))
+
+    def child(*args):
+        c._gates.append(_Gate([outer], [inner]))
+        return [outer, inner]
+
+    c._node = child
+    parts = c._node_parts(parse(sequence), FACE)
+    before = inner.target
+    c._settle_gates(parts)
+    return before, inner.target
+
+
+def test_half_turn_keeps_the_inner_part_in_the_opening():
+    before, after = turned_gate((460, 120, 540, 420))
+    assert before == after == (460, 580, 540, 880)
+
+
+def test_baked_rotation_does_not_trigger_an_upright_scan():
+    before, after = turned_gate((460, 120, 540, 420), "⿿[30]⿵門口")
+    assert before == after
+
+
+def test_half_turn_centres_an_offset_part_as_in_the_upright_gate():
+    box = (185, 10, 585, 310)
+    outer, inner = gate(), placed(rect(*box))
+    settle(outer, inner)
+    x, y, right, top = inner.target
+    assert np.allclose(turned_gate(box)[1], (1000 - right, 1000 - top, 1000 - x, 1000 - y))
