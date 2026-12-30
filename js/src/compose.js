@@ -10130,7 +10130,8 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
-    if (op === '⿸' && !this.partial && !(region === null && !this.exclude.size && barExample(children[0], children[1]))) {
+    if (op === '⿸' && !this.partial && (CORNER_FRAMES.has(children[0]) || ['𠂇', '龵'].includes(children[0]))
+        && !(region === null && !this.exclude.size && barExample(children[0], children[1]))) {
       this.clearOfBar(children, groups, boxes[0], frameOf, region === null)
     }
     if (op === '⿰' && children.length === 2 && !even && !wangLeft && !this.partial) {

@@ -6741,7 +6741,8 @@ class Composer:
                 opening = self._room(op, groups[0], region or self.face)
                 limit = box if opening is None or _area(opening) <= _area(box) else _shrunk(opening, OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
-        if (op == "⿸" and self._rank_pick == 0
+        if (op == "⿸" and self._rank_pick == 0 and isinstance(children[0], str)
+                and (children[0] in CORNER_FRAMES or children[0] in ("𠂇", "龵"))
                 and not (region is None and not self.exclude and self.guide is None
                          and children[0] in ("𠂇", "龵") and children[1] in ("口", "日", "田", "目"))):
             self._clear_of_bar(children, groups, boxes[0], region or self.face, region is None)
