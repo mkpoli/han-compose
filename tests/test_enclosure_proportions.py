@@ -223,3 +223,66 @@ def test_yen_at_a_foot_stands_midway_between_its_cut_and_its_cell() -> None:
     assert yen_spread((200, 0, 600, 400), (300, 10, 500, 500)) == (200, 10, 600, 500)
     dotted = ("⿵", "冂", ("⿱", "丶", "㇐"))
     assert yen_twin(dotted) == ("円", dotted)
+
+
+def test_a_frame_no_host_can_be_cut_for_comes_from_what_a_host_leaves():
+    glyph = rectangle(40, -80, 960, 840)
+    left = rectangle(40, 600, 960, 660)
+    asked = []
+
+    def less(char, held):
+        asked.append((char, held))
+        return left if held == "木" else None
+
+    c = SimpleNamespace(
+        exclude=set(), font=SimpleNamespace(own=lambda _: True, glyph=lambda _: glyph), _frames_left={},
+        kvg=SimpleNamespace(less=less, less_overlap=lambda char, held: None),
+        wrong_cut=lambda char: False, _host_node=lambda char, tree, path: None,
+        _memo=lambda store, name, compute: store.setdefault(name, compute()),
+    )
+    c._frame_left = lambda char, held: C.Composer._frame_left(c, char, held)
+    entries = [("栽", ("⿹", "𢦏", "木"), (), 0), ("哉", ("⿹", "𢦏", "口"), (), 0),
+               ("鐵", ("⿰", "釒", ("⿹", "𢦏", "呈")), (1,), 0)]
+    found = C.Composer._left_frames(c, "⿹", entries)
+    assert list(found) == ["栽"]
+    assert found["栽"].pieces == [left] and found["栽"].whole and found["栽"].frame == glyph.box
+    # The frame names the part it held, which 岸 (⿱山厈) does not say of 干 itself.
+    assert found["栽"].left == "木"
+    # A host that holds the frame deeper is not read, nor one that can be cut.
+    assert asked == [("栽", "木"), ("哉", "口")]
+    c._host_node = lambda char, tree, path: object()
+    assert C.Composer._left_frames(c, "⿹", entries) == {}
+
+
+def test_a_left_frame_is_weighed_by_the_part_its_host_held():
+    box, frame = (0, 0, 1000, 1000), rectangle(0, 0, 1000, 1000)
+    left = {char: C.Host(char, [frame], box, 0.0, whole=True, op="⿸", left=held) for char, held in (("崖", "圭"), ("岸", "干"))}
+    # 岸 is written ⿱山厈: only the name of the held part says that its 屵 stands over 干.
+    entries = [("崖", ("⿱", "山", "厓"), (), 0), ("岸", ("⿱", "山", "厈"), (), 0)]
+    c = SimpleNamespace(
+        hosted=True, _index=({(C.slot("⿸", 0), "屵"): entries}, None), ink=lambda node: 1.0, by_sequence={}, hands={},
+        exclude=set(), japanese={"岸", "崖"}, font=SimpleNamespace(own=lambda _: True), _door_agrees=lambda *_: True,
+        alternatives=lambda node, place: [node], _host_node=lambda *_: None, _native_shapes=lambda rows: rows,
+        _top_er_hosts=lambda *_: [], _left_frames=lambda op, rows, written: left, _outlines=lambda _: 1,
+    )
+    ranked = C.Composer._ranked(c, "⿸", 0, "屵", ["干"], box)
+    assert [host.char for _, host, _ in ranked] == ["岸", "崖"]
+    # Beside the very same part: 干 with 干.
+    assert [score[0] for score, _, _ in ranked] == [False, True]
+
+
+def test_of_the_frames_hosts_leave_the_closest_that_opens_far_enough_is_taken():
+    box, piece = (0, 0, 1000, 1000), rectangle(0, 0, 1000, 1000)
+    rooms = {"虎": (200, 0, 1000, 350), "膚": (200, 0, 1000, 600), "慮": (200, 0, 1000, 300)}
+    c = SimpleNamespace(ink=lambda _: 1.0, _stretch=lambda a, b: 1.0,
+                        _room=lambda op, outer, region: rooms[outer[0].origin[-1]])
+
+    def take(names, held, left="口"):
+        c._ranked = lambda *_: [((), C.Host(n, [piece], box, 0.0, left=left), 0) for n in names]
+        found = C.Composer._open_frame(c, "⿸", ["虍", "言"], box, held, box, True)
+        return found and found[0].char
+
+    assert take("虎膚", (300, 0, 900, 340)) == "虎"
+    assert take("虎膚", (300, 0, 900, 700)) == "膚"
+    assert take("慮虎", (300, 0, 900, 900)) == "虎"
+    assert take("膚", (300, 0, 900, 700), left="") is None
