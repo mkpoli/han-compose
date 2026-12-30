@@ -4320,6 +4320,7 @@ export class Composer {
       if (this.fontStyle === 'pen-writing') this.finishPenParts(out)
       if (out.some(p => p.dottedHe)) fitDottedHe(out, this.fontStyle)
       if (!this.partial) settleStemOverlays(out)
+      if (!this.partial && !marks && this.weighted) this.fitBarBox(tree, out)
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -10129,7 +10130,9 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
-    if (op === '⿸' && !this.partial) this.clearOfBar(children, groups, boxes[0], frameOf, region === null)
+    if (op === '⿸' && !this.partial && !(region === null && !this.exclude.size && barExample(children[0], children[1]))) {
+      this.clearOfBar(children, groups, boxes[0], frameOf, region === null)
+    }
     if (op === '⿰' && children.length === 2 && !even && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
@@ -11712,6 +11715,45 @@ export class Composer {
     const share = this.rooms[`${op}\t${keyOf(outer)}`]
     if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin))) return null
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
+  }
+
+  /** Use the frame and the opening from the same face. 右 and 看 show where
+   *  a rectangular part meets the sweep without reaching the horizontal. */
+  fitBarBox(tree, parts) {
+    if (!Array.isArray(tree) || tree[0] !== '⿸' || parts.length !== 2 || this.exclude.size ||
+        !/^(?:learned|host) /.test(parts[0].origin) || parts.some(p => p.fixed || p.flips || p.empty !== undefined || p.cut || !p.part.contours.length)) return
+    const [, hand, box] = tree
+    const reference = barExample(hand, box)
+    if (!reference) return
+    const [host, child] = reference
+    const whole = this.glyph(host)
+    if (!whole) return
+    const found = this.ranked('⿸', 0, hand, [child], this.face, true).find(([, c]) => c.record.h === host)
+    if (!found) return
+    const frame = found[1].piece
+    const mask = part => fill(groupRings([placed(part, part.box, part.box, 0, '')]), BAR_SIZE, whole.box)
+    const kept = mask(frame), held = mask(whole).map((v, i) => v && !kept[i] ? 1 : 0)
+    const opening = barOpening(kept, held, BAR_SIZE, box)
+    if (!opening) return
+    const visible = group => union(groupRings(group, 32).map(pointsBox))
+    const before = visible(parts)
+    const outer = placed(frame, frame.box, frame.box, partInk(frame), 'learned ' + host)
+    outer.weight = parts[0].weight.slice()
+    outer.leaf = parts[0].leaf
+    const inner = { ...parts[1] }
+    const seat = mapped(opening, [0, 0, BAR_SIZE, BAR_SIZE], whole.box)
+    // A thickened bar may grow down into the reference opening.
+    const bar = barGap(fill(groupRings([outer]), BAR_SIZE, whole.box), held, BAR_SIZE)
+    if (bar !== null) {
+      const unit = (whole.box[3] - whole.box[1]) / BAR_SIZE
+      const ceiling = whole.box[1] + (BAR_SIZE - Math.floor(held.findIndex(Boolean) / BAR_SIZE) + bar - BAR_SIZE / 20) * unit
+      seat[3] = Math.min(seat[3], ceiling)
+    }
+    inner.target = mapped(inner.target, visible([inner]), seat)
+    const after = visible([outer, inner])
+    for (const p of [outer, inner]) p.target = mapped(p.target, after, before)
+    parts[0] = outer
+    parts[1].target = inner.target
   }
 
   /** A part that stands against the bar of a corner, lowered at its top to the gap in the character
@@ -16000,7 +16042,43 @@ function inkCounterSpan(group, box) {
   return counter > size * size * 0.015 ? { w: (x1 - x0 + 1) / size, h: (y1 - y0 + 1) / size } : null
 }
 
-/** The box of a group's ink, from the contours as drawn. */
+function barExample(hand, box) {
+  if (!['口', '日', '田', '目'].includes(box)) return null
+  return hand === '𠂇' ? ['右', '口'] : hand === '龵' ? ['看', '目'] : null
+}
+
+/** Ignore isolated pixels along the edge of a donor cut. */
+function barOpening(frame, held, size, box) {
+  const rows = new Uint16Array(size), cols = new Uint16Array(size)
+  for (let i = 0; i < held.length; i++) if (held[i]) { rows[Math.floor(i / size)]++; cols[i % size]++ }
+  const solid = n => n >= size / 32
+  const top = rows.findIndex(solid), bottom = rows.findLastIndex(solid) + 1
+  const left = cols.findIndex(solid), right = cols.findLastIndex(solid) + 1
+  if (top < size / 4 || left < size / 6 || right - left < size / 4 || bottom - top < size / 5) return null
+  // Across the right half only the bar hangs above the box. Keep the gap
+  // of the face, sharing some of a tall gap with 日 and 田 for their crossbars.
+  const ends = []
+  for (let x = (left + right) >> 1; x < right; x++) {
+    let y = top
+    while (y && !frame[(y - 1) * size + x]) y--
+    if (y) ends.push(y)
+  }
+  if (!ends.length) return null
+  const bar = ends.sort((a, b) => a - b)[Math.floor(ends.length * 0.9)]
+  const gap = Math.max(size / 20, top - bar)
+  const room = bottom - bar
+  const clear = box === '口' ? Math.max(gap, room / 5) : box === '目' ? gap : Math.min(gap, room / 6)
+  const start = Math.ceil(bar + clear)
+  if (bottom - start < size / 5) return null
+  // Seat the upper left corner against the falling stroke, never across it.
+  let edge = left
+  for (let x = left; x < (left + right) / 2; x++) if (frame[start * size + x]) edge = x
+  // The corner can touch the sweep, but the box needs space for its counters.
+  const width = right - left
+  edge = Math.min(edge, left + width / 12)
+  return [edge, size - bottom, right, size - start]
+}
+
 /** Whether a part begins with a level stroke: two fifths of its columns begin within a few rows of its top.
  *  @param {ArrayLike<number>} held @param {number} size @returns {boolean} */
 function levelTop(held, size) {
@@ -16034,6 +16112,7 @@ function barGap(frame, held, size) {
   return gaps.length ? gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.05)] : null
 }
 
+/** The box of a group's ink, from the contours as drawn. */
 function inkBounds(group) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const p of group) for (const points of drawnContours(p)) {

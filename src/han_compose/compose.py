@@ -4448,6 +4448,70 @@ class Composer:
                     return None
         return best_host, best_i
 
+    def _fit_bar_box(self, tree: Node, parts: list[Placed]) -> None:
+        """Fit the box to the space under the bar in this face's 右 or 看."""
+        _, hand, child = tree
+        if (hand not in ("𠂇", "龵") or child not in ("口", "日", "田", "目") or self.exclude
+                or not parts[0].origin.startswith(("learned ", "host "))
+                or any(p.fixed or p.cut or not p.part.contours for p in parts)):
+            return
+        host, sibling = ("右", "口") if hand == "𠂇" else ("看", "目")
+        whole = self.font.glyph(host)
+        if whole is None:
+            return
+        frame = next((c.pieces[k] for _, c, k in self._ranked("⿸", 0, hand, [sibling], self.face, True)
+                      if c.char == host), None)
+        if frame is None:
+            return
+        size = BAR_SIZE
+        ink, kept = (fill(_rings(p.contours, [c.light for c in p.contours]), size, whole.box).astype(bool)
+                     for p in (whole, frame))
+        held = ink & ~kept
+        rows, cols = (np.flatnonzero(held.sum(axis=axis) >= size / 32) for axis in (1, 0))
+        if len(rows) < 2 or len(cols) < 2:
+            return
+        top, bottom, left, right = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
+        if top < size / 4 or left < size / 6 or right - left < size / 4 or bottom - top < size / 5:
+            return
+
+        # Read the bar over the right half, away from the falling stroke.
+        ends = [np.flatnonzero(kept[:top, x]) for x in range((left + right) // 2, right)]
+        stops = sorted(int(e[-1]) + 1 for e in ends if len(e))
+        if not stops:
+            return
+        bar = stops[int(len(stops) * 0.9)]
+        gap = max(size / 20, top - bar)
+        # More of a tall gap goes to the crossbars of 日 and 田.
+        clear = gap
+        if child == "口":
+            clear = max(gap, (bottom - bar) / 5)
+        elif child in ("日", "田"):
+            clear = min(gap, (bottom - bar) / 6)
+        top = math.ceil(bar + clear)
+        if bottom - top < size / 5:
+            return
+        sweep = np.flatnonzero(kept[top, left:(left + right + 1) // 2])
+        if len(sweep):
+            left += min(int(sweep[-1]), (right - left) / 12)
+
+        def visible(group: list[Placed]) -> Box:
+            points = np.concatenate([r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)])
+            return (*points.min(axis=0), *points.max(axis=0))
+
+        before = visible(parts)
+        seat = mapped((left, size - bottom, right, size - top), (0, 0, size, size), whole.box)
+        parts[0] = Placed(frame, frame.box, frame.box, weight=parts[0].weight,
+                          native=self.ink(hand, frame), origin=f"learned {host}")
+        weighted = fill(_rings(frame.contours, parts[0].contours()), size, whole.box)
+        distance = _bar_gap(weighted, held)
+        if distance is not None:
+            ceiling = whole.box[3] - (np.nonzero(held)[0].min() - distance + size / 20) * (whole.box[3] - whole.box[1]) / size
+            seat = (*seat[:3], min(seat[3], ceiling))
+        parts[1].target = mapped(parts[1].target, visible(parts[1:]), seat)
+        after = visible(parts)
+        for p in parts:
+            p.target = mapped(p.target, after, before)
+
     def _clear_of_bar(self, children: list[Node], groups: list[list[Placed]], box: Box, region: Box,
                       placed: bool) -> None:
         """A part that stands against the bar of a corner, lowered at its top to the gap in the character
@@ -5297,6 +5361,9 @@ class Composer:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
+        if (not marks and self.weighted and type(tree) is tuple and tree[0] == "⿸" and len(placed) == 2
+                and self.guide is None and self._beside is None):
+            self._fit_bar_box(tree, placed)
         return placed
 
     def _keep_shared_extent(self, sequence: str, placed: list[Placed]) -> None:
@@ -6671,7 +6738,9 @@ class Composer:
                 opening = self._room(op, groups[0], region or self.face)
                 limit = box if opening is None or _area(opening) <= _area(box) else _shrunk(opening, OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
-        if op == "⿸" and self._rank_pick == 0:
+        if (op == "⿸" and self._rank_pick == 0
+                and not (region is None and not self.exclude and self.guide is None
+                         and children[0] in ("𠂇", "龵") and children[1] in ("口", "日", "田", "目"))):
             self._clear_of_bar(children, groups, boxes[0], region or self.face, region is None)
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)

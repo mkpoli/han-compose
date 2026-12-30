@@ -69,3 +69,27 @@ test('sets a level top as low as another level top, a tip as near as the nearest
   expect(Math.abs(under([ring(0, 0, 1000, 1000)]) - 600)).toBeLessThan(12)
   expect(under([ring(400, 0, 600, 1000), ring(0, 0, 1000, 500)])).toBeGreaterThan(660)
 })
+
+test('seats a box in the matching hand without resetting weight or squeezing 目', () => {
+  function seat(hand, box) {
+    const host = hand === '龵' ? '看' : '右'
+    const font = { ...composer, exclude: new Set(), ranked: () => [[0, { record: { h: host }, piece: corner }]] }
+    const outer = placed(corner, EM, EM, 0, 'learned 友')
+    outer.weight = [0.5, 0.6]
+    outer.hostPlacement = { source: EM, target: EM }
+    const inner = placed(part(ring(...EM)), EM, [350, 0, 880, 690], 0, 'glyph')
+    const parts = [outer, inner]
+    Composer.prototype.fitBarBox.call(font, ['⿸', hand, box], parts)
+    expect(parts[0].origin).toBe('learned ' + host)
+    expect(parts[0].weight).toEqual([0.5, 0.6])
+    expect(parts[0].hostPlacement).toBeUndefined()
+    return inner.target[3]
+  }
+  expect(seat('龵', '目')).toBeCloseTo(500, -1)
+  expect(seat('𠂇', '口')).toBeCloseTo(500, -1)
+  for (const child of ['日', '田']) {
+    const high = seat('𠂇', child)
+    expect(high).toBeGreaterThan(550)
+    expect(high).toBeLessThan(650)
+  }
+})

@@ -65,3 +65,19 @@ def test_tells_a_level_top_from_a_tip():
     assert C._level_top(level)
     assert not C._level_top((level & (rows >= 150)) | (level & (columns >= 160) & (columns < 175)))
     assert not C._level_top(np.zeros((256, 256), bool))
+
+
+@pytest.mark.parametrize(("hand", "box"), [("𠂇", "口"), ("龵", "目"), ("𠂇", "日"), ("龵", "田")])
+def test_reference_preserves_weight_and_only_shares_the_gap_with_crossbars(hand, box):
+    host = SimpleNamespace(char="右" if hand == "𠂇" else "看", pieces=[CORNER])
+    composer = SimpleNamespace(font=SimpleNamespace(glyph=lambda _: WHOLE), exclude=set(),
+                               _ranked=lambda *_: [((), host, 0)], face=EM, ink=lambda *_: 12)
+    parts = [C.Placed(CORNER, EM, EM, weight=(0.5, 0.6), origin="learned 友"),
+             C.Placed(SQUARE, EM, (350, 0, 880, 690), origin="glyph")]
+    C.Composer._fit_bar_box(composer, ("⿸", hand, box), parts)
+    assert parts[0].origin == f"learned {host.char}"
+    assert parts[0].weight == (0.5, 0.6)
+    if box in ("日", "田"):
+        assert 550 < parts[1].target[3] < 650
+    else:
+        assert parts[1].target[3] == pytest.approx(500, abs=5)
