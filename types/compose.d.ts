@@ -1305,7 +1305,8 @@ export declare class Composer {
     /**
      * An enclosure round a character that two parts spell and no character is written round: a whole
      * character leaves no room inside it, so the enclosed part stands between its two parts or beside
-     * the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as ⿱日⿰十一). Strokes spell a frame (勹 as
+     * the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as ⿱日⿰十一, ⿸𰮤言 as ⿰月⿱龹言). A right half
+     * that is a frame holds the part itself (⿸㕧毛 as ⿰口⿸尸毛). Strokes spell a frame (勹 as
      * ㇒𠃌, 厂 as 一丿), which stays whole, as does a character with a part the face cannot draw, and
      * one whose pocket the sequence numbers.
      */
