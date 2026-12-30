@@ -1184,6 +1184,17 @@ def drawn_sequences(style: str) -> dict[str, str]:
     return sequences
 
 
+def common_rank(ch: str) -> tuple[int, int]:
+    """How common a character's block is, then its code point: of the characters that share a
+    sequence, the lowest names it (⿸虍文 is 虔, not 𪪐)."""
+    cp = ord(ch[0])
+    if 0x4E00 <= cp <= 0x9FFF:
+        return (0, cp)
+    if 0x3400 <= cp <= 0x4DBF:
+        return (1, cp)
+    return (2 if cp >= 0x20000 else 3, cp)
+
+
 #: BabelStone's tag for another analysis of the same shape, not a glyph of its own (主 as ⿱亠土).
 ANALYSIS = "X"
 
@@ -2182,6 +2193,10 @@ INSTANCE_HOSTS = 12
 #: An enclosed part's room stays this many stroke widths clear of the enclosing part's ink: drawn
 #: parts come within half a stroke of it (枼 under the sweep of 尸 in 屟, 合 inside 匸 in 匼).
 ROOM_MARGIN = 0.4
+#: The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕).
+CORNER_FRAMES = frozenset("厂广尸户戶戸疒麻厤厭产歹𠃜屵庚")
+#: Spelled-out halves that have a named cut-bearing component even when not folded via a standalone glyph.
+COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
@@ -2765,20 +2780,12 @@ class Composer:
         rekeyed: list[tuple[str, str]] = []
         owned = set(self.sequences.values())
 
-        def rank(ch: str) -> tuple[int, int]:
-            cp = ord(ch)
-            if 0x4E00 <= cp <= 0x9FFF:
-                return (0, cp)
-            if 0x3400 <= cp <= 0x4DBF:
-                return (1, cp)
-            return (2 if cp >= 0x20000 else 3, cp)
-
         for char, seq in self.sequences.items():
             if not self.font.has(char):
                 continue
             if char in ENCLOSED_DEER and "⿱鹿" in seq:
                 rekeyed.append((seq, char))
-            elif seq not in found or rank(char) < rank(found[seq]):
+            elif seq not in found or common_rank(char) < common_rank(found[seq]):
                 found[seq] = char
         for seq, char in rekeyed:
             for twin in spelling_twins(seq):
@@ -5050,16 +5057,31 @@ class Composer:
         """An enclosure round a character that two parts spell (`outer`) and no character is
         written round: a whole character leaves no room inside it, so the enclosed part stands
         between its two parts or beside the one on the open side (⿴排字 as ⿲扌字非, ⿸早一 as
-        ⿱日⿰十一). A character ending in a part that characters are written round on the lower
+        ⿱日⿰十一, ⿸𰮤言 as ⿰月⿱龹言). A right half that is a frame holds the part itself
+        (⿸㕧毛 as ⿰口⿸尸毛). A character ending in a part that characters are written round on the lower
         left holds the enclosed part there, whatever is written round the whole (⿺礼X as
         ⿰礻⿺乚X). Strokes spell a frame (勹 as ㇒𠃌, 厂 as 一丿), which stays whole, as does a
         character with a part the font cannot draw, and one whose pocket the sequence numbers."""
         op, inner = node[0], node[2]
-        head, first, second = outer
+        head, raw_first, raw_second = outer
+
+        def _fold_half(part: Node) -> Node:
+            if not isinstance(part, tuple):
+                return part
+            joined = self._joined(part)
+            if isinstance(joined, str):
+                return joined
+            alias = COMPOUND_HALVES.get(key(joined))
+            return alias if alias and alias not in self.exclude and self._draws(alias) else joined
+
+        first, second = _fold_half(raw_first), _fold_half(raw_second)
         if op not in ENCLOSE or isinstance(node, Noted) or not (self._draws(first) and self._draws(second)):
             return node
         if (op, head) == ("⿺", "⿰") and isinstance(second, str) and self._written_round.get(("⿺", second)):
             return ("⿰", first, ("⿺", second, inner))
+        # Characters written round the pair (謄 as ⿸𰮤言) stand the same way, so they do not make it a frame.
+        if (op, head) == ("⿸", "⿰") and node[1] not in CORNER_FRAMES and not (_is_stroke(first) or _is_stroke(second)):
+            return ("⿰", first, ("⿸" if second in CORNER_FRAMES else "⿱", second, inner))
         if self._written_round.get((op, node[1])) or _is_stroke(first) or _is_stroke(second):
             return node
         if (op, head) == ("⿴", "⿰"):
