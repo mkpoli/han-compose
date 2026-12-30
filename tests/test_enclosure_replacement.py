@@ -67,7 +67,7 @@ def test_threshold_is_inclusive(monkeypatch):
 
 
 def fake_composer(placed):
-    replacement=NS(origin='alone donor')
+    replacement=NS(origin='alone donor',part=NS(contours=[]))
     calls=[]
     class Fake:
         # These tests exercise replacement after normalisation, not its glyph lookup.
@@ -89,7 +89,7 @@ def fake_composer(placed):
 
 
 def test_guard_only_first_branch(monkeypatch):
-    initial=C._FittedEnclosure([NS(origin='learned outer'),NS(origin='glyph inner')])
+    initial=C._FittedEnclosure([NS(origin='learned outer',part=NS(contours=[])),NS(origin='glyph inner',part=NS(contours=[]))])
     c,replacement,calls=fake_composer(initial)
     assert C.Composer.compose(c,'⿷匚斤') is initial
     assert calls==[('balance',initial)]
@@ -100,7 +100,7 @@ def test_guard_only_first_branch(monkeypatch):
 
 
 def test_second_branch_preserved_even_with_marker(monkeypatch):
-    initial=C._FittedEnclosure([NS(origin='learned outer'),NS(origin='learned inner')])
+    initial=C._FittedEnclosure([NS(origin='learned outer',part=NS(contours=[])),NS(origin='learned inner',part=NS(contours=[]))])
     c,replacement,calls=fake_composer(initial)
     monkeypatch.setattr(C,'raster',lambda p,size:np.array([[p is initial,p is not initial]]))
     assert C.Composer.compose(c,'⿷匚斤')==[replacement]
@@ -199,7 +199,7 @@ def test_eligible_root_certifies_visibility_once(monkeypatch):
 
 
 def test_signal_does_not_persist_across_calls():
-    initial=C._FittedEnclosure([NS(origin='learned outer'),NS(origin='glyph inner')])
+    initial=C._FittedEnclosure([NS(origin='learned outer',part=NS(contours=[])),NS(origin='glyph inner',part=NS(contours=[]))])
     c,replacement,_calls=fake_composer(initial)
     assert C.Composer.compose(c,'⿷匚斤') is initial
     c._node=lambda *a,**kw:list(initial)

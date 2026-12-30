@@ -46,6 +46,15 @@ describe('a document source', () => {
     expect(made.complete).toBe(false)
     expect(made.partsByLeaf.get(1)).toBeUndefined()
   })
+  it('gives what ㇯ leaves to its first leaf, and no ink to the part taken out', () => {
+    const less = { root: { ...document.root, op: '㇯', children: [component('a', '眞'), component('b', '丶')] } }
+    const made = documentSource(less, { d: '', parts: [{ d: 'M0 0L1000 1000Z', leaf: 0 }], slots: [] }, sketch)
+    expect(made.issues).toEqual([])
+    expect(made.source.geometry(less.root.children[0]).pieces).toHaveLength(1)
+    expect(made.source.geometry(less.root.children[1])).toEqual({ pieces: [] })
+    const beside = documentSource(document, { d: '', parts: [{ d: 'M0 0L1000 1000Z', leaf: 0 }], slots: [] }, sketch)
+    expect(beside.complete).toBe(false)
+  })
   it('lists the parts drawn for each leaf, complete or not', () => {
     const renderer = { layerFrames: () => new Map(), renderScopes: () => ({ complete: true, issues: [], leafFrames: new Map() }) }
     const a = { d: 'M0 0L500 1000Z', leaf: 0 }, b = { d: 'M500 0L1000 1000Z', leaf: 1 }, c = { d: 'M0 0L500 500Z', leaf: 0 }
