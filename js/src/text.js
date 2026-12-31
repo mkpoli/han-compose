@@ -9,7 +9,7 @@ import { fill, partInk, partOf, placed as placedPart, svgPath } from './geometry
 import { bopomofoSource } from './bopomofo.js'
 import { LookupError, compose } from './loader.js'
 import { sourceFor, traitsOf } from './source.js'
-import { arity, customAt, hangulClusterAt, modifierAt, takesModifier } from './tree.js'
+import { arity, customAt, gaModifierAt, hangulClusterAt, modifierAt, takesModifier } from './tree.js'
 import { eachLimited } from './typst.js'
 import { pageLoader } from './unicode.js'
 
@@ -171,6 +171,8 @@ function unitEnd(chars, at) {
     if (operands) {
       const note = takesModifier(chars[at]) ? modifierAt(chars, at + 1) : ''
       at += note ? [...note].length + 3 : 1
+      const ga = gaModifierAt(chars, at)
+      if (ga) at += [...ga].length + 3
       wanted += operands
       continue
     }
