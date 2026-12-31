@@ -8,6 +8,7 @@ from han_compose.kage_serif import (
     KAGE_SERIF_STYLE,
     KageSerifFont,
     kage_name_to_char,
+    kage_positional_key,
     polygons_to_part,
 )
 
@@ -80,3 +81,39 @@ def test_kage_serif_font_composes_without_target_glyph() -> None:
     placed = composer.compose(parse("⿰木木"))
     assert len(placed) == 2
     assert placed[0].target[2] <= placed[1].target[0] + 60
+
+
+def test_kage_positional_key_and_variant_selection() -> None:
+    assert kage_positional_key("u8d70-05") == ("走", "05")
+    assert kage_positional_key("u6728-01") == ("木", "01")
+    assert kage_positional_key("u6728-j") is None
+    assert kage_positional_key("u6728") is None
+
+    records = {
+        **_fixture_records(),
+        "走": [_rect_stroke(30, 20, 140, 180)],
+        "己": [_rect_stroke(40, 40, 160, 160)],
+        "辶": [_rect_stroke(15, 20, 185, 180)],
+        "辶": [_rect_stroke(20, 30, 185, 180)],
+    }
+    positional = {
+        ("走", "05"): [_rect_stroke(10, 12, 189, 188)],
+        ("木", "01"): [_rect_stroke(12, 14, 72, 188)],
+        ("木", "02"): [_rect_stroke(105, 14, 188, 188)],
+    }
+    font = KageSerifFont(records, positional=positional)
+    # Surround 走 in ⿺ uses u8d70-05 (full-width sweeping foot) instead of standalone u8d70.
+    zou_surround = font.positional_glyph("走", "⿺", 0)
+    zou_bare = font.glyph("走")
+    assert zou_surround is not None and zou_bare is not None
+    assert zou_surround.box[2] > zou_bare.box[2] + 200
+    # Left/right 木 in ⿰ uses u6728-01 / u6728-02.
+    assert font.positional_glyph("木", "⿰", 0) is not None
+    assert font.positional_glyph("木", "⿰", 1) is not None
+    # 辶 in ⿺ uses Japanese 1-dot alias 辶 (ufa66).
+    assert font.positional_glyph("辶", "⿺", 0) is font.glyph("辶")
+    # Composer picks u8d70-05 for ⿺走己.
+    composer = Composer(font, {"起": "⿺走己"}, exclude={"起"}, hosted=True)
+    placed = composer.compose(parse("⿺走己"))
+    assert len(placed) == 2
+    assert placed[0].origin == "host 走"

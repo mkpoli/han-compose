@@ -42,6 +42,47 @@ KAGE_SCALE = EM / KAGE_UPEM
 DEFAULT_KAGE_DUMP = Path.home() / ".cache" / "han-decompose" / "glyphwiki" / "glyphwiki-20261115.jsonl.gz"
 
 _UCS_RE = re.compile(r"^u([0-9a-f]{4,6})(?:-u(e01[0-9a-f]{2}))?$")
+_POS_RE = re.compile(r"^u([0-9a-f]{4,6})-(0[1-9]|1[01])$")
+
+#: Official GlyphWiki KAGE positional/surround suffix conventions per (IDC, operand index):
+#:   -01 left (偏), -02 right (旁), -03 top (冠), -04 bottom (脚),
+#:   -05 surround/enclosure frame (構/垂/繞, e.g. u8d70-05 走, u9580-05 門, u52f9-05 勹),
+#:   -06 enclosed inner form, -08 narrow middle.
+KAGE_POSITION_SUFFIXES: dict[tuple[str, int], tuple[str, ...]] = {
+    ("⿰", 0): ("01",),
+    ("⿰", 1): ("02",),
+    ("⿲", 0): ("01",),
+    ("⿲", 1): ("08", "01"),
+    ("⿲", 2): ("02",),
+    ("⿱", 0): ("03",),
+    ("⿱", 1): ("04",),
+    ("⿳", 0): ("03",),
+    ("⿳", 2): ("04",),
+    ("⿴", 0): ("05",),
+    ("⿴", 1): ("06",),
+    ("⿵", 0): ("05",),
+    ("⿵", 1): ("06",),
+    ("⿶", 0): ("05",),
+    ("⿶", 1): ("06",),
+    ("⿷", 0): ("05",),
+    ("⿷", 1): ("06",),
+    ("⿸", 0): ("05",),
+    ("⿸", 1): ("06",),
+    ("⿹", 0): ("05",),
+    ("⿹", 1): ("06",),
+    ("⿺", 0): ("05",),
+    ("⿺", 1): ("06",),
+    ("⿼", 0): ("05",),
+    ("⿼", 1): ("06",),
+    ("⿽", 0): ("05",),
+    ("⿽", 1): ("06",),
+}
+
+#: GlyphWiki KAGE compound-position aliases where KAGE uses a different code point in compounds
+#: (e.g. Japanese 1-dot 辶 ufa66-j for 辶 in 道/遠/通/進/運 rather than 2-dot u8fb6-j).
+KAGE_POSITION_ALIASES: dict[tuple[str, int, str], str] = {
+    ("⿺", 0, "辶"): "辶",
+}
 
 #: Internal Style descriptor cloned from Serif static parameters (never registered in `STYLES`).
 KAGE_SERIF_STYLE = dataclasses.replace(
@@ -66,6 +107,17 @@ def kage_name_to_char(name: str) -> str | None:
     if m.group(2):
         return base + chr(int(m.group(2), 16))
     return base
+
+
+def kage_positional_key(name: str) -> tuple[str, str] | None:
+    """Convert a GlyphWiki positional name (`u8d70-05`, `u6728-01`) to `(char, suffix)`, or None."""
+    m = _POS_RE.match(name)
+    if not m:
+        return None
+    cp = int(m.group(1), 16)
+    if not (0x2E80 <= cp <= 0x323AF):
+        return None
+    return chr(cp), m.group(2)
 
 
 def polygons_to_part(strokes: Iterable[Mapping[str, object]]) -> Part | None:
@@ -93,40 +145,59 @@ def polygons_to_part(strokes: Iterable[Mapping[str, object]]) -> Part | None:
     return Part(contours) if contours else None
 
 
-def load_kage_records(dump_path: Path = DEFAULT_KAGE_DUMP, wanted: set[str] | None = None) -> dict[str, list[dict]]:
-    """Load `char -> KAGE strokes` from a `glyphwiki-*.jsonl.gz` cache.
+def load_kage_records(
+    dump_path: Path = DEFAULT_KAGE_DUMP,
+    wanted: set[str] | None = None,
+) -> tuple[dict[str, list[dict]], dict[tuple[str, str], list[dict]]]:
+    """Load `(char -> KAGE strokes, (char, suffix) -> KAGE positional strokes)` from a dump cache.
 
-    When `wanted` is provided, only records whose Unicode character is in `wanted` (plus `丨` and `一`
-    for stem-width calibration) are retained in memory.
+    When `wanted` is provided, only records whose base Unicode character is in `wanted` (plus `丨`,
+    `一` for stem calibration, and any `KAGE_POSITION_ALIASES` targets) are retained in memory.
     """
-    keep = (wanted | {"丨", "一"}) if wanted is not None else None
+    keep: set[str] | None = None
+    if wanted is not None:
+        keep = set(wanted) | {"丨", "一"}
+        for (_, _, src), dst in KAGE_POSITION_ALIASES.items():
+            if src in keep:
+                keep.add(dst)
     records: dict[str, list[dict]] = {}
+    positional: dict[tuple[str, str], list[dict]] = {}
     opener = gzip.open if dump_path.suffix == ".gz" else open
     with opener(dump_path, "rt", encoding="utf-8") as fh:
         for line in fh:
             if not line.strip():
                 continue
             obj = json.loads(line)
-            ch = kage_name_to_char(obj.get("name", ""))
-            if ch is None:
-                continue
-            if keep is not None and ch not in keep:
-                continue
+            name = obj.get("name", "")
             strokes = obj.get("strokes")
-            if strokes:
-                records[ch] = strokes
-    return records
+            if not strokes:
+                continue
+            ch = kage_name_to_char(name)
+            if ch is not None:
+                if keep is None or ch in keep:
+                    records[ch] = strokes
+                continue
+            pos = kage_positional_key(name)
+            if pos is not None and (keep is None or pos[0] in keep):
+                positional[pos] = strokes
+    return records, positional
 
 
 class KageSerifFont(Font):
     """Benchmark-only `Font` backed directly by GlyphWiki KAGE Mincho stroke polygons."""
 
-    def __init__(self, records: Mapping[str, list[dict]], dump_path: Path | None = None):
+    def __init__(
+        self,
+        records: Mapping[str, list[dict]],
+        positional: Mapping[tuple[str, str], list[dict]] | None = None,
+        dump_path: Path | None = None,
+    ):
         self.style = KAGE_SERIF_STYLE
         self.path = dump_path or DEFAULT_KAGE_DUMP
         self.fallbacks = []
         self._families = {}
         self._records: dict[str, list[dict]] = dict(records)
+        self._positional: dict[tuple[str, str], list[dict]] = dict(positional or {})
         self.cmap = {ord(ch): f"u{ord(ch):04x}" for ch in self._records if len(ch) == 1}
         self.variants = {}
         self.scale = 1.0
@@ -134,6 +205,7 @@ class KageSerifFont(Font):
         self.static = True
         self.grow_y = 0.0
         self._parts: dict[str, Part | None] = {}
+        self._pos_parts: dict[tuple[str, str], Part | None] = {}
 
         # Calibrate stem widths directly from KAGE Mincho's 丨 (vertical) and 一 (horizontal)
         sx = self._measure_axis_stem("丨", 0, default=56.0)
@@ -142,7 +214,33 @@ class KageSerifFont(Font):
 
     @classmethod
     def from_dump(cls, dump_path: Path = DEFAULT_KAGE_DUMP, wanted: set[str] | None = None) -> KageSerifFont:
-        return cls(load_kage_records(dump_path, wanted=wanted), dump_path=dump_path)
+        records, positional = load_kage_records(dump_path, wanted=wanted)
+        return cls(records, positional=positional, dump_path=dump_path)
+
+    def positional_glyph(self, char: str, op: str, index: int) -> Part | None:
+        """Return GlyphWiki's KAGE positional/surround variant for `char` at `(op, index)`, or None."""
+        base = full_form(char) or char
+        alias = KAGE_POSITION_ALIASES.get((op, index, base))
+        if alias is not None and (part := self.glyph(alias)) is not None:
+            return part
+        for suffix in KAGE_POSITION_SUFFIXES.get((op, index), ()):
+            key = (base, suffix)
+            if key in self._pos_parts:
+                part = self._pos_parts[key]
+                if part is not None:
+                    return part
+                continue
+            strokes = self._positional.get(key)
+            if not strokes:
+                self._pos_parts[key] = None
+                continue
+            part = polygons_to_part(strokes)
+            if part is not None and part.contours:
+                self._later(part.contours, lambda contours=part.contours, ch=base: self._own_heavy(ch, contours))
+            self._pos_parts[key] = part
+            if part is not None:
+                return part
+        return None
 
     def _measure_axis_stem(self, char: str, axis: int, default: float) -> float:
         strokes = self._records.get(char)
