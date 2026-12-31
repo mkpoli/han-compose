@@ -48,13 +48,14 @@ def drawing(face, style):
         lower = [body_pen]
     bar = max(read("二"), key=lambda c: bounds([c])[1])
     left, _, right, top = bounds(lower)
-    inset = (right - left) * 0.16
-    height = {"woodblock": 63, "regular": 66, "fangsong": 74, "pen-writing": 68}[style]
-    return lower + fit([bar], (left + inset, top + 24, right - inset, top + 24 + height))
+    inset = (right - left) * {"woodblock": 0.23, "fangsong": 0.215, "regular": 0.21, "pen-writing": 0.23}[style]
+    gap = {"woodblock": 42, "fangsong": 44, "regular": 44, "pen-writing": 46}[style]
+    height = {"woodblock": 56, "fangsong": 58, "regular": 58, "pen-writing": 60}[style]
+    return lower + fit([bar], (left + inset, top + gap, right - inset, top + gap + height))
 
 
-def record(style):
-    font = C.Font.of(style)
+def record(style, cache=None):
+    font = C.Font.of(style, cache=cache)
     pen = RecordingPen()
     shape = outline(drawing(Face(font.font), style))
     pathops.simplify(shape, clockwise=True).draw(pen)
@@ -66,5 +67,7 @@ def record(style):
 
 
 if __name__ == "__main__":
-    data = {s: record(s) for s in ("woodblock", "fangsong", "regular", "pen-writing")}
+    default_cache = Path(__file__).resolve().parents[3] / "han-compose/cache"
+    cache = default_cache if default_cache.is_dir() else None
+    data = {s: record(s, cache=cache) for s in ("woodblock", "fangsong", "regular", "pen-writing")}
     OUT.write_text(json.dumps(data, indent=2) + "\n")
