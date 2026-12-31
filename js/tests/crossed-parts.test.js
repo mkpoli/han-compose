@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
 import { Composer, LookupError } from '../src/compose.js'
-import { placed } from '../src/geometry.js'
+import { partOf, placed } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
+// TW-Kai 四 and Nôm Na Tống 乀 from export bb67056.
+import forms from './fixtures/crossed-forms.json' with { type: 'json' }
 
 const box = (x0, y0, x1, y1) => { const at = [x0, y0, x1, y0, x1, y1, x0, y1]; return { ops: ['M', 'L', 'L', 'L'].map(op => [op, 1, false]), light: Float64Array.from(at), heavy: Float64Array.from(at), width: [80, 80] } }
 const GLYPHS = {
@@ -84,7 +86,7 @@ test('the counter of 更 fills its seat below the full crown', () => {
   expect(foot.origin).toBe('glyph ㇏')
   expect(day.target[3]).toBeLessThan(lid.target[1])
   expect(day.target[1]).toBeGreaterThan(foot.target[3])
-  expect(day.target[2] - day.target[0]).toBeCloseTo(700)
+  expect(day.target[2] - day.target[0]).toBeCloseTo(730)
   expect(sweep.target[3]).toBeGreaterThan(lid.target[1])
 })
 
@@ -94,4 +96,49 @@ test('the part in 乃 leaves room at the knee and hook in every face', () => {
     expect(inside.target[1]).toBeGreaterThan(100)
     expect(inside.target[3]).toBeLessThan(560)
   }
+})
+
+test('舟 bends both edges of the left wall, including its closing line', () => {
+  const [, frame] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
+  const [, left, right] = frame.part.contours
+  expect(left.ops.filter(([cmd]) => cmd === 'Q')).toHaveLength(2)
+  expect(Math.min(...left.light)).toBeLessThan(-80)
+  expect(right.light).toEqual(GLYPHS.冂[2].light)
+  expect(GLYPHS.冂[1].ops).toHaveLength(4)
+})
+
+test('the Woodblock stroke keeps its tip and loses only the left entry tick', () => {
+  const c = composer({ fontStyle: 'woodblock' }), glyph = c.glyph.bind(c), stroke = partOf(forms.乀)
+  c.glyph = ch => ch === '㇏' ? stroke : glyph(ch)
+  const node = ['⿻', '丆', ['⿱', '日', '乀']]
+  const fall = c.crossedParts(node, node.slice(1), c.face).at(-1).part
+  expect(fall.box[0]).toBeGreaterThan(stroke.box[0] + 200)
+  expect(fall.box[1]).toBe(stroke.box[1])
+  expect(fall.box[2]).toBe(stroke.box[2])
+  expect(stroke.contours[0].ops).toHaveLength(15)
+})
+
+test('the rising floor of Regular 四 stays below the inner seat', () => {
+  const c = composer({ fontStyle: 'regular' }), glyph = c.glyph.bind(c), frame = partOf(forms.四)
+  c.glyph = ch => ch === '四' ? frame : glyph(ch)
+  const [outer, inner] = c.crossedParts(['⿴', '四', '土'], ['四', '土'], frame.box)
+  const [l, b, r, t] = frame.box
+  const original = frame.contours[1].light
+  const high = b + 0.26 * (t - b)
+  let checked = 0
+  for (let j = 1; j < original.length; j += 2) {
+    if (original[j] >= high || original[j - 1] < (l + r) / 2) continue
+    expect(outer.part.contours[1].light[j]).toBe(original[j])
+    checked++
+  }
+  expect(checked).toBeGreaterThan(3)
+  expect(inner.target[1]).toBeGreaterThan(high)
+})
+
+test('the narrow 爾 column keeps four equal crosses and respects an explicit contact', () => {
+  const c = composer(), node = ['⿻', '⺌', ['⿵', '冂', '㸚']]
+  const parts = c.crossedParts(node, node.slice(1), [0, 0, 600, 900])
+  const sizes = parts.slice(3).map(({ target: [x, y, r, t] }) => [Math.round(r - x), Math.round(t - y)])
+  expect(sizes).toEqual(Array(4).fill(sizes[0]))
+  expect(crossed(Object.assign(node, { ga: 'c0' }))).toBeNull()
 })

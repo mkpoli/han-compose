@@ -1,11 +1,15 @@
 """Stroke placement in the editable descriptions of 更 and 乃."""
 
+import json
+import re
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from han_compose import compose as C
+from han_compose.web_export import decode_part
 
 
 def _fixture(style):
@@ -38,4 +42,68 @@ def test_counter_below_the_bar():
     lid, sweep, day, foot = c._crossed_layout("⿻", ["丆", ("⿱", "日", "乀")], (0, 0, 1000, 1000))
     assert foot.origin == "glyph ㇏"
     assert foot.target[3] < day.target[1] < day.target[3] < lid.target[1] < sweep.target[3]
-    assert day.target[2] - day.target[0] == 700
+    assert day.target[2] - day.target[0] == 730
+
+
+def _exported(char):
+    """TW-Kai 四 and Nôm Na Tống 乀 from export bb67056."""
+    record = json.loads((C.ROOT / "js/tests/fixtures/crossed-forms.json").read_text())[char]
+    commands = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo"}
+    return C.Part([C.Contour([(commands[op], int(n or 1), bool(star))
+                              for op, n, star in re.findall(r"([MLQ])(\d*)(\*?)", ops)], light, heavy)
+                   for ops, light, heavy in decode_part(record)])
+
+
+def test_hull_curves_the_closing_edge_without_changing_the_frame_source():
+    c = _fixture("sans")
+    wall = c.font.glyph("一").contours[0]
+    # A long wall on the left, with a separate wall to the right.
+    left = replace(wall, light=wall.light * [0.1, 10], heavy=wall.heavy * [0.1, 10])
+    right = replace(left, light=left.light + [800, 0], heavy=left.heavy + [800, 0])
+    result = C._hull_frame(C.Part([left, right]))
+    assert sum(op == "qCurveTo" for op, _, _ in result.contours[0].ops) == 2
+    assert result.box[0] < -100
+    assert len(left.ops) == 4
+    np.testing.assert_array_equal(result.contours[1].light, right.light)
+
+
+def test_woodblock_free_fall_keeps_tip_and_other_outlines():
+    stroke = _exported("乀")
+    fall = C._free_fall(stroke)
+    assert fall.box[0] > stroke.box[0] + 200
+    assert fall.box[1:3] == stroke.box[1:3]
+    assert len(stroke.contours[0].ops) == 15
+    assert C._free_fall(fall) is fall
+    assert not C._free_fall(C.Part([])).contours
+
+
+def test_regular_four_stays_clear_of_the_rising_floor():
+    c = _fixture("regular")
+    frame = _exported("四")
+    c.font.glyph = lambda _: frame
+    outer, held = c._short_legs("土", frame.box)
+    left, bottom, right, top = frame.box
+    old = frame.contours[1].light
+    high = bottom + 0.26 * (top - bottom)
+    floor = (old[:, 1] < high) & (old[:, 0] > (left + right) / 2)
+    assert floor.sum() > 3
+    np.testing.assert_array_equal(outer.part.contours[1].light[floor], old[floor])
+    assert held.target[1] > high
+
+
+def test_inner_strokes_follow_density():
+    c = _fixture("sans")
+    _, many = c._crossed_layout("⿵", ["乃", "多"], (0, 0, 1000, 1000))
+    _, simple = c._crossed_layout("⿵", ["乃", "又"], (0, 0, 1000, 1000))
+    assert many.lighter < simple.lighter < 1
+
+
+def test_explicit_contacts_bypass_the_crossing_template(monkeypatch):
+    font = SimpleNamespace(glyph=lambda _: None, has=lambda _: False, own=lambda _: False, stem=((40, 80), (40, 80)))
+    c = C.Composer(font, {}, hosted=True, weighted=False, reuse=False)
+    monkeypatch.setattr(c, "_crossed_parts", lambda *args: ["crossed"])
+    monkeypatch.setattr(c, "_overlay", lambda *args, **kwargs: ["overlay"])
+    plain, _ = C.described("⿻⺌⿵冂㸚")
+    explicit, _ = C.described("⿻[@c0]⺌⿵冂㸚")
+    assert c._node_parts(plain, c.face) == ["crossed"]
+    assert c._node_parts(explicit, c.face) == ["overlay"]
