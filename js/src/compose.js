@@ -12167,7 +12167,7 @@ export class Composer {
     const touchTol = 0.25 * stem, detachTol = 0.40 * stem
     let contours = glyph.contours.map(c => ({ ...c, light: c.light.slice(), heavy: c.heavy.slice() }))
     let changed = false
-    const rings = groupRings([placed(glyph, glyph.box, glyph.box, 1, '')])
+    const glyphRings = groupRings([placed(glyph, glyph.box, glyph.box, 1, '')])
     for (const { op, contact, box: sub } of items) {
       if (!(op in this.ENCLOSE)) return null
       if (contact.pairs?.length) return null
@@ -12175,7 +12175,7 @@ export class Composer {
       const [sx0, sy0, sx1, sy1] = sub, sw = sx1 - sx0, sh = sy1 - sy0
       if (!(sw > 0 && sh > 0)) return null
       const size = 96
-      const ink = fill(rings, size, sub)
+      const ink = fill(glyphRings, size, sub)
       const dx = sw / size, dy = sh / size
       const closed = this.ENCLOSE[op]
       const { sides } = contact
@@ -12240,10 +12240,110 @@ export class Composer {
           if (cy0 < iy0) iy0 = cy0; if (cy1 > iy1) iy1 = cy1
         }
       }
-      if (!innerIdx.length || innerIdx.length === contours.length) return null
-      // Reject hole-only matches (merged outlines like Regular 啇 where only the 口 counter sits inside).
       const openW = legRX - legLX, openH = wallTopInnerY - wallBotInnerY
-      if (ix1 - ix0 < 0.30 * openW || iy1 - iy0 < 0.35 * openH) return null
+      if (!innerIdx.length || innerIdx.length === contours.length || ix1 - ix0 < 0.30 * openW || iy1 - iy0 < 0.35 * openH) {
+        // Merged outline (e.g. Regular 啇 where 亠 + 丷 + 冂 + 古 form one contour):
+        // when detaching from the top ceiling, split the single neck crossing y = wallTopInnerY
+        // so 亠 + 丷 + 冂 stay bit-for-bit identical and only the inner component shifts down.
+        if (!closed.includes('T') || sides.top !== false) return null
+        const mergedIdx = contours.findIndex(c => {
+          const pts = c.light
+          let cx0 = Infinity, cy0 = Infinity, cx1 = -Infinity, cy1 = -Infinity
+          for (let k = 0; k < pts.length; k += 2) {
+            if (pts[k] < cx0) cx0 = pts[k]; if (pts[k] > cx1) cx1 = pts[k]
+            if (pts[k + 1] < cy0) cy0 = pts[k + 1]; if (pts[k + 1] > cy1) cy1 = pts[k + 1]
+          }
+          return cx0 < legLX && cx1 > legRX && cy1 > wallTopOuterY
+        })
+        if (mergedIdx < 0) return null
+        const flat = rings([contours[mergedIdx]], [contours[mergedIdx].light], 10)[0]
+        if (!flat || flat.length < 12) return null
+        const n = flat.length / 2
+        let splitPair = null, yCut = wallTopInnerY
+        for (let off = 0; off <= 1.25 * stem && !splitPair; off += 0.25 * stem) {
+          yCut = wallTopInnerY - off
+          const hits = []
+          for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n
+            const x0 = flat[2 * i], y0 = flat[2 * i + 1], x1 = flat[2 * j], y1 = flat[2 * j + 1]
+            if ((y0 - yCut) * (y1 - yCut) < 0) {
+              const t = (yCut - y0) / (y1 - y0)
+              const x = x0 + t * (x1 - x0)
+              if (x > legLX + 0.08 * openW && x < legRX - 0.08 * openW) {
+                hits.push({ seg: i, x, y: yCut, dir: y1 < y0 ? -1 : 1 })
+              }
+            }
+          }
+          for (let hIdx = 0; hIdx < hits.length; hIdx++) {
+            const enter = hits[hIdx], exit = hits[(hIdx + 1) % hits.length]
+            if (enter.dir !== -1 || exit.dir !== 1) continue
+            const subPts = [enter.x, enter.y]
+            let k = (enter.seg + 1) % n
+            let sxMin = enter.x, sxMax = enter.x, syMin = enter.y, syMax = enter.y, valid = true
+            while (true) {
+              const vx = flat[2 * k], vy = flat[2 * k + 1]
+              if (vx < legLX - 0.15 * stem || vx > legRX + 0.15 * stem || vy > yCut + 0.25 * stem || vy < wallBotOuterY - 0.15 * stem) {
+                valid = false; break
+              }
+              subPts.push(vx, vy)
+              if (vx < sxMin) sxMin = vx; if (vx > sxMax) sxMax = vx
+              if (vy < syMin) syMin = vy; if (vy > syMax) syMax = vy
+              if (k === exit.seg) break
+              k = (k + 1) % n
+            }
+            subPts.push(exit.x, exit.y)
+            if (valid && sxMax - sxMin >= 0.25 * openW && syMax - syMin >= 0.30 * openH) {
+              splitPair = { enter, exit, subPts, box: [sxMin, syMin, sxMax, syMax] }
+              break
+            }
+          }
+        }
+        if (!splitPair) return null
+        const { enter, exit, subPts, box: ib } = splitPair
+        const outerPts = [exit.x, exit.y]
+        let k = (exit.seg + 1) % n
+        while (true) {
+          outerPts.push(flat[2 * k], flat[2 * k + 1])
+          if (k === enter.seg) break
+          k = (k + 1) % n
+        }
+        outerPts.push(enter.x, enter.y)
+        const gapY = Math.max(0.09 * sh, 1.0 * stem)
+        const ny1 = wallTopInnerY - gapY, ny0 = ib[1]
+        if (!(ny1 - ny0 > 0.15 * openH)) return null
+        const sy = (ny1 - ny0) / Math.max(yCut - ib[1], 1)
+        const shiftedInner = new Float64Array(subPts.length)
+        for (let i = 0; i < subPts.length; i += 2) {
+          shiftedInner[i] = subPts[i]
+          shiftedInner[i + 1] = ny0 + (subPts[i + 1] - ib[1]) * sy
+        }
+        const outerArr = Float64Array.from(outerPts)
+        const baseC = contours[mergedIdx]
+        const makePoly = arr => ({
+          ...baseC,
+          ops: [['M', 1, false], ...Array.from({ length: arr.length / 2 - 1 }, () => ['L', 1, false])],
+          light: arr,
+          heavy: arr.slice(),
+        })
+        // Also shift any inner hole contours (e.g. 口 counter) lying inside ib.
+        for (let idx = 0; idx < contours.length; idx++) {
+          if (idx === mergedIdx) continue
+          const pts = contours[idx].light
+          let cx0 = Infinity, cy0 = Infinity, cx1 = -Infinity, cy1 = -Infinity
+          for (let i = 0; i < pts.length; i += 2) {
+            if (pts[i] < cx0) cx0 = pts[i]; if (pts[i] > cx1) cx1 = pts[i]
+            if (pts[i + 1] < cy0) cy0 = pts[i + 1]; if (pts[i + 1] > cy1) cy1 = pts[i + 1]
+          }
+          if (cx0 >= ib[0] - 0.1 * stem && cx1 <= ib[2] + 0.1 * stem && cy0 >= ib[1] - 0.1 * stem && cy1 <= yCut + 0.1 * stem) {
+            for (const arr of [contours[idx].light, contours[idx].heavy]) {
+              for (let i = 0; i < arr.length; i += 2) arr[i + 1] = ny0 + (arr[i + 1] - ib[1]) * sy
+            }
+          }
+        }
+        contours.splice(mergedIdx, 1, makePoly(outerArr), makePoly(shiftedInner))
+        changed = true
+        continue
+      }
 
       const ib = [ix0, iy0, ix1, iy1]
       let [nx0, ny0, nx1, ny1] = ib

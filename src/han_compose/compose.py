@@ -6009,7 +6009,7 @@ class Composer:
         if isinstance(node, tuple) and has_ga(node) and len(parts) > 1:
             bare = strip_ga(node)
             bare_encoded = self.by_sequence.get(key(bare)) or self.by_sequence.get(key(self._joined(bare)))
-            if bare_encoded is not None and bare_encoded not in self.exclude:
+            if bare_encoded is not None and bare_encoded not in self.exclude and not self._foreign(bare_encoded):
                 bare_glyph = self.font.glyph(bare_encoded)
                 if bare_glyph is not None:
                     want_box = fitted(bare_glyph.box, region)
@@ -6079,7 +6079,7 @@ class Composer:
         if encoded is None and isinstance(node, tuple) and key(node) not in self.spelled and has_ga(node):
             bare = strip_ga(node)
             bare_encoded = self.by_sequence.get(key(bare)) or self.by_sequence.get(key(self._joined(bare)))
-            if bare_encoded is not None and bare_encoded not in self.exclude and bare_encoded not in self._expanding:
+            if bare_encoded is not None and bare_encoded not in self.exclude and bare_encoded not in self._expanding and not self._foreign(bare_encoded):
                 bare_glyph = self.font.glyph(bare_encoded)
                 if bare_glyph is not None:
                     if self._native_satisfies_ga(bare_glyph, node):
@@ -6416,7 +6416,7 @@ class Composer:
             # No host holds 丶㇐ in 冂: a template would lend it 亠 from another part.
             return self._shares(op, children, region, at_root, contact=contact)
         own_frame = self._lower_right_frame(op, children[0], region) is not None or self._door_form(op, children[0]) is not None
-        found = None if contact is not None or unknown or own_frame else self._template(op, children, region, absolute=at_root)
+        found = None if unknown or own_frame else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root, contact=contact)
         host, same = found
@@ -10076,11 +10076,99 @@ class Composer:
                     inner_idx.append(idx)
                     ix0, iy0 = min(ix0, cx0), min(iy0, cy0)
                     ix1, iy1 = max(ix1, cx1), max(iy1, cy1)
-            if not inner_idx or len(inner_idx) == len(contours):
-                return None
             open_w, open_h = leg_rx - leg_lx, wall_top_inner_y - wall_bot_inner_y
-            if ix1 - ix0 < 0.30 * open_w or iy1 - iy0 < 0.35 * open_h:
-                return None
+            if not inner_idx or len(inner_idx) == len(contours) or ix1 - ix0 < 0.30 * open_w or iy1 - iy0 < 0.35 * open_h:
+                if "T" not in closed or sides.top is not False:
+                    return None
+                merged_idx = -1
+                for idx, c in enumerate(contours):
+                    cx0, cy0 = float(c.light[:, 0].min()), float(c.light[:, 1].min())
+                    cx1, cy1 = float(c.light[:, 0].max()), float(c.light[:, 1].max())
+                    if cx0 < leg_lx and cx1 > leg_rx and cy1 > wall_top_outer_y:
+                        merged_idx = idx
+                        break
+                if merged_idx < 0:
+                    return None
+                flat_rings = _rings([contours[merged_idx]], [contours[merged_idx].light])
+                if not flat_rings or len(flat_rings[0]) < 6:
+                    return None
+                flat = flat_rings[0]
+                n = len(flat)
+                split_pair = None
+                y_cut = wall_top_inner_y
+                for step_k in range(6):
+                    y_cut = wall_top_inner_y - 0.25 * step_k * stem
+                    hits: list[tuple[int, float, float, int]] = []
+                    for i in range(n):
+                        j = (i + 1) % n
+                        x0, y0 = float(flat[i, 0]), float(flat[i, 1])
+                        x1, y1 = float(flat[j, 0]), float(flat[j, 1])
+                        if (y0 - y_cut) * (y1 - y_cut) < 0:
+                            t = (y_cut - y0) / (y1 - y0)
+                            x = x0 + t * (x1 - x0)
+                            if leg_lx + 0.08 * open_w < x < leg_rx - 0.08 * open_w:
+                                hits.append((i, x, y_cut, -1 if y1 < y0 else 1))
+                    for h_idx in range(len(hits)):
+                        enter = hits[h_idx]
+                        exit_ = hits[(h_idx + 1) % len(hits)]
+                        if enter[3] != -1 or exit_[3] != 1:
+                            continue
+                        sub_pts = [(enter[1], enter[2])]
+                        k = (enter[0] + 1) % n
+                        sx_min = sx_max = enter[1]
+                        sy_min = sy_max = enter[2]
+                        valid = True
+                        while True:
+                            vx, vy = float(flat[k, 0]), float(flat[k, 1])
+                            if vx < leg_lx - 0.15 * stem or vx > leg_rx + 0.15 * stem or vy > y_cut + 0.25 * stem or vy < wall_bot_outer_y - 0.15 * stem:
+                                valid = False
+                                break
+                            sub_pts.append((vx, vy))
+                            sx_min, sx_max = min(sx_min, vx), max(sx_max, vx)
+                            sy_min, sy_max = min(sy_min, vy), max(sy_max, vy)
+                            if k == exit_[0]:
+                                break
+                            k = (k + 1) % n
+                        sub_pts.append((exit_[1], exit_[2]))
+                        if valid and sx_max - sx_min >= 0.25 * open_w and sy_max - sy_min >= 0.30 * open_h:
+                            split_pair = (enter, exit_, sub_pts, (sx_min, sy_min, sx_max, sy_max))
+                            break
+                    if split_pair is not None:
+                        break
+                if split_pair is None:
+                    return None
+                enter, exit_, sub_pts, ib = split_pair
+                outer_pts = [(exit_[1], exit_[2])]
+                k = (exit_[0] + 1) % n
+                while True:
+                    outer_pts.append((float(flat[k, 0]), float(flat[k, 1])))
+                    if k == enter[0]:
+                        break
+                    k = (k + 1) % n
+                outer_pts.append((enter[1], enter[2]))
+                gap_y = max(0.09 * sh, 1.0 * stem)
+                ny1, ny0 = wall_top_inner_y - gap_y, ib[1]
+                if not (ny1 - ny0 > 0.15 * open_h):
+                    return None
+                sy = (ny1 - ny0) / max(y_cut - ib[1], 1.0)
+                outer_arr = np.array(outer_pts, dtype=float)
+                inner_arr = np.array(sub_pts, dtype=float)
+                inner_arr[:, 1] = ny0 + (inner_arr[:, 1] - ib[1]) * sy
+                base_c = contours[merged_idx]
+                def _make_poly(arr: np.ndarray) -> Contour:
+                    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(arr) - 1)
+                    return Contour(ops, arr, arr.copy(), base_c.width)
+                for idx, c in enumerate(contours):
+                    if idx == merged_idx:
+                        continue
+                    cx0, cy0 = float(c.light[:, 0].min()), float(c.light[:, 1].min())
+                    cx1, cy1 = float(c.light[:, 0].max()), float(c.light[:, 1].max())
+                    if cx0 >= ib[0] - 0.1 * stem and cx1 <= ib[2] + 0.1 * stem and cy0 >= ib[1] - 0.1 * stem and cy1 <= y_cut + 0.1 * stem:
+                        for arr in (c.light, c.heavy):
+                            arr[:, 1] = ny0 + (arr[:, 1] - ib[1]) * sy
+                contours[merged_idx:merged_idx + 1] = [_make_poly(outer_arr), _make_poly(inner_arr)]
+                changed = True
+                continue
 
             ib = (ix0, iy0, ix1, iy1)
             nx0, ny0, nx1, ny1 = ib
