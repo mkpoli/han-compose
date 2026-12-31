@@ -1,5 +1,11 @@
 import { expect, it } from 'bun:test'
-import { Composer } from '../src/compose.js'
+import { Composer, designedSources } from '../src/compose.js'
+import { pointsBox } from '../src/geometry.js'
+
+const rectContour = (x0, y0, x1, y1) => {
+  const pts = new Float64Array([x0, y0, x1, y0, x1, y1, x0, y1])
+  return { light: pts, heavy: new Float64Array(pts), ops: ['M', 'L', 'L', 'L'] }
+}
 
 it('enclosedRoomShare and keptRoom inherit 辶 room for ⻌, ⻍, and ⻎ under ⿺ (hosted and glyph-drawn)', () => {
   const share = [0.26, 0.14, 0.99, 1.03]
@@ -15,5 +21,46 @@ it('enclosedRoomShare and keptRoom inherit 辶 room for ⻌, ⻍, and ⻎ under 
     expect(fake.keptRoom('⿺', ch, [{ origin: `glyph ${ch}`, target: [40, -70, 960, 810] }], box)).toEqual(expected)
     expect(fake.enclosedRoomShare('⿰', ch)).toBeUndefined()
     expect(fake.keptRoom('⿰', ch, hosted, box)).toBeNull()
+  }
+})
+
+it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and preloads 辶/廴', () => {
+  for (const ch of ['⻌', '⻍', '⻎']) {
+    const sources = designedSources(['⿺', ch, '庶'], 'regular')
+    expect(sources).toContain('辶')
+    expect(sources).toContain('廴')
+  }
+
+  const gChuo = {
+    contours: [rectContour(150, 580, 285, 700), rectContour(86, -18, 920, 507)],
+    box: [86, -18, 920, 700],
+  }
+  const gYin = {
+    contours: [rectContour(83, 16, 945, 699)],
+    box: [83, 16, 945, 699],
+  }
+  for (const [fontStyle, ownVariant] of /** @type {const} */ ([['fangsong', false], ['regular', true]])) {
+    const fake = Object.create(Composer.prototype)
+    fake.fontStyle = fontStyle
+    fake.excluded = () => false
+    fake.own = ch => (ch === '辶' || ch === '廴') ? true : ownVariant
+    fake.glyph = ch => ch === '辶' ? gChuo : ch === '廴' ? gYin : null
+    const p2ecc = fake.chuoVariantGlyph('⻌')
+    const p2ecd = fake.chuoVariantGlyph('⻍')
+    const p2ece = fake.chuoVariantGlyph('⻎')
+    expect(p2ecc).toBe(gChuo)
+    expect(p2ecd?.contours.length).toBe(3)
+    expect(p2ece?.contours.length).toBe(2)
+    expect(pointsBox(p2ecd.contours[0].light)[1]).toBeGreaterThan(pointsBox(p2ecd.contours[1].light)[3])
+  }
+
+  // Native faces like serif keep their own glyphs instead of synthesizing.
+  const serif = Object.create(Composer.prototype)
+  serif.fontStyle = 'serif'
+  serif.excluded = () => false
+  serif.own = () => true
+  serif.glyph = () => gChuo
+  for (const ch of ['⻌', '⻍', '⻎']) {
+    expect(serif.chuoVariantGlyph(ch)).toBeNull()
   }
 })

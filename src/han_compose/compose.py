@@ -5911,6 +5911,62 @@ class Composer:
         return (char in self.exclude or "冒" in self.exclude
                 or (self._style_name == "pen-writing" and "二" in self.exclude))
 
+    def _chuo_variant_glyph(self, char: str) -> Part | None:
+        """Build native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) from the face's own 辶
+        (and 廴 for ⻎) when the face lacks a native glyph (Fangsong) or carries a mismatched
+        non-Kai codepoint (Regular)."""
+        if char not in self._CHUO_VARIANTS or char in self.exclude:
+            return None
+        if self._style_name != "regular" and self.font.own(char):
+            return None
+        if "辶" in self.exclude or not self.font.own("辶"):
+            return None
+        g_chuo = self.font.glyph("辶")
+        if g_chuo is None or len(g_chuo.contours) < 2:
+            return None
+        if char == "⻌":
+            return g_chuo
+
+        def _shift(c: Contour, dx: float, dy: float, sx: float = 1.0, sy: float = 1.0, ox: float = 0.0, oy: float = 0.0) -> Contour:
+            def _xf(pts: np.ndarray) -> np.ndarray:
+                out = pts.copy()
+                out[:, 0] = ox + (out[:, 0] - ox) * sx + dx
+                out[:, 1] = oy + (out[:, 1] - oy) * sy + dy
+                return out
+            width = (c.width[0] * sx, c.width[1] * sy) if c.width is not None else None
+            scaled = (c.scaled[0] * sx, c.scaled[1] * sy)
+            return replace(c, light=_xf(c.light), heavy=_xf(c.heavy), width=width, scaled=scaled, upright=None)
+
+        dot = min(g_chuo.contours, key=lambda c: c.box[2] - c.box[0])
+        body_contours = [c for c in g_chuo.contours if c is not dot]
+        bx0 = min(c.box[0] for c in body_contours)
+        by0 = min(c.box[1] for c in body_contours)
+        bx1 = max(c.box[2] for c in body_contours)
+        dx0, dy0, dx1, dy1 = dot.box
+        dw, dh = dx1 - dx0, dy1 - dy0
+        if char == "⻍":
+            gap = max(dh * 0.25, 34.0)
+            body_scaled = [_shift(c, 0.0, 0.0, 1.0, 0.90, bx0, by0) for c in body_contours]
+            sby1 = max(c.box[3] for c in body_scaled)
+            dcx, dcy = (dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0
+            low_dot = _shift(dot, -dw * 0.20, (sby1 + gap * 0.9) - dy0, 0.94, 0.94, dcx, dcy)
+            hi_dot = _shift(dot, dw * 0.12, (low_dot.box[3] + gap * 0.85) - dy0, 0.94, 0.94, dcx, dcy)
+            return Part([hi_dot, low_dot, *body_scaled])
+        if char == "⻎":
+            if "廴" in self.exclude or not self.font.own("廴"):
+                return None
+            g_yin = self.font.glyph("廴")
+            if g_yin is None or not g_yin.contours:
+                return None
+            yx0, yy0, yx1, yy1 = g_yin.box
+            target_y1 = dy0 - max(dh * 0.22, 32.0)
+            sx = (bx1 - bx0) / max(yx1 - yx0, 1.0)
+            sy = min(1.0, (target_y1 - by0) / max(yy1 - yy0, 1.0))
+            yin_scaled = [_shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0) for c in g_yin.contours]
+            hi_dot = _shift(dot, 0.0, 35.0)
+            return Part([hi_dot, *yin_scaled])
+        return None
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
@@ -5924,6 +5980,8 @@ class Composer:
                     or (self._style_name != "fangsong" and self._excludes_leaf("幵"))
                     or (takes_foot and self._excludes_leaf("开"))):
                 return None
+        if char in self._CHUO_VARIANTS and (chuo := self._chuo_variant_glyph(char)) is not None:
+            return chuo
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
         if char == "円" and (yen := self._yen_glyph()) is not None:
