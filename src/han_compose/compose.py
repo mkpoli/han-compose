@@ -10087,12 +10087,10 @@ class Composer:
             gap_y, gap_x = max(0.09 * sh, 1.0 * stem), max(0.07 * sw, 0.9 * stem)
             if "T" in closed and sides.top is not None:
                 if sides.top:
-                    if ib[3] < wall_top_inner_y - touch_tol:
+                    if ib[3] < wall_top_inner_y - touch_tol or ib[3] > wall_top_outer_y:
                         ny1 = min(wall_top_outer_y - 0.15 * stem, wall_top_inner_y + 0.50 * stem)
                 elif wall_top_inner_y - ib[3] < detach_tol:
                     ny1 = wall_top_inner_y - gap_y
-                    if "B" not in closed and ny1 - ny0 < 0.78 * (ib[3] - ib[1]):
-                        ny0 = max(sy0 + 0.02 * sh, ny1 - 0.78 * (ib[3] - ib[1]))
             if "B" in closed and sides.bottom is not None:
                 if sides.bottom:
                     if ib[1] > wall_bot_inner_y + touch_tol:

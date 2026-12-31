@@ -12250,12 +12250,9 @@ export class Composer {
       const gapY = Math.max(0.09 * sh, 1.0 * stem), gapX = Math.max(0.07 * sw, 0.9 * stem)
       if (closed.includes('T') && sides.top !== null) {
         if (sides.top) {
-          if (ib[3] < wallTopInnerY - touchTol) ny1 = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.50 * stem)
+          if (ib[3] < wallTopInnerY - touchTol || ib[3] > wallTopOuterY) ny1 = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.50 * stem)
         } else if (wallTopInnerY - ib[3] < detachTol) {
           ny1 = wallTopInnerY - gapY
-          if (!closed.includes('B') && ny1 - ny0 < 0.78 * (ib[3] - ib[1])) {
-            ny0 = Math.max(sy0 + 0.02 * sh, ny1 - 0.78 * (ib[3] - ib[1]))
-          }
         }
       }
       if (closed.includes('B') && sides.bottom !== null) {
