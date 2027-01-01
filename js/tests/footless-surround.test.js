@@ -32,6 +32,26 @@ describe('a lower-left surround drawn from a glyph with no foot', () => {
   })
 })
 
+describe('the same surround inside a stack', () => {
+  const region = [0, 0, 1000, 700]
+  const nested = (/** @type {any[]} */ children, /** @type {any} */ under = null) => {
+    const c = new Composer(/** @type {any} */ ({ manifest: { constants, spelled: [], style: 'sans', stem: [[60, 60], [60, 60]] },
+      layout: { ops: ['⿺'] }, places: () => [], rec: () => null, hosts: () => [] }), { fontStyle: 'sans' })
+    Object.assign(c, {
+      splitFrame: () => null, enclosing: () => outerOf('両'), topFrameInner: () => null, sweptUnder: () => under,
+      learnedBoxes: () => [region, [500, 200, 950, 650]], leavesNoRoom: () => true, footlessRow: () => 'row', node: () => [],
+    })
+    return c.shares('⿺', children, region)
+  }
+  it('stands beside the component it has no room for', () => {
+    expect(nested(['両', '林'])).toBe('row')
+  })
+  it('keeps a part under which a foot is drawn out, and a described part', () => {
+    expect(nested(['両', '林'], { swept: outerOf('両'), held: [500, 200, 950, 650] })).not.toBe('row')
+    expect(nested(['両', ['⿰', '木', '木']])).not.toBe('row')
+  })
+})
+
 describe('the boxes of a surround before it is drawn', () => {
   const sketch = (/** @type {boolean} */ row) => {
     const c = new Composer(/** @type {any} */ ({ manifest: { constants, spelled: [], style: 'sans', stem: [[60, 60], [60, 60]] },
