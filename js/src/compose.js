@@ -358,6 +358,8 @@ const COVER_CLEAR = 0.09, COVER_TRIM = 0.15
 // of 𡩬 spans four fifths and is drawn back, the 八 of 㝙 tapers to a point and is not. Measured
 // across the ⿱宀 / ⿱冖 corpus the two kinds fall either side of a gap between 0.58 and 0.66.
 const COVER_BROAD = 0.65
+// The share of a bar's length along which the part below must run close to it to crowd it.
+const BAR_ALONG = 0.25
 // The tallest an operand may be, against the foot that closes on to it, to count as the bar that
 // foot's own shape is missing: the 一 of ⿳罒一𧘇 stands at 0.29 of its 𧘇, a body of its own does not.
 const COVER_BARRED = 0.5
@@ -2745,6 +2747,9 @@ export class Composer {
     /** The stacks headed by ㇒ that `node` is already drawing. @type {WeakSet<object>} */
     this.touched = new WeakSet()
     this.fallen = new WeakSet()
+    /** Parts drawn back from the bar above them under a cover (`openUnderCover`), never joined to it.
+     * @type {WeakSet<object>} */
+    this.belowBar = new WeakSet()
     // Swept glyphs with the part each holds over its foot, refitted once the drawing is weighted.
     this.sweeps = []
     /** How much smaller than it was laid out the character is drawn, beside marks that take a margin. */
@@ -8852,10 +8857,20 @@ export class Composer {
     // draw the prepared ⿱⺊冖 and give it the top band, with the bottom operand below.
     if (op === '⿳' && (children[0] === '⺊' || children[0] === '卜') && children[1] === '冖'
       && isComponentForm('⿱⺊冖', this.fontStyle)) return ['⿱', ['⿱', '⺊', '冖'], children[2]]
+    const keys = children.map(keyOf)
+    // A cover holds all that stands below it: the two parts share its opening as one stack, as in 宣,
+    // 冡 and 寮. Rows of their own would leave a bar as wide as the cover and the last part small and
+    // apart. A character with a glyph is taken apart the same way where a separated drawing asks.
+    // Where the cover and the part under it spell a larger cover (宀 and 八 are 穴), that one holds the last.
+    // A separated drawing keeps the two as they are written.
+    if (op === '⿳' && typeof children[0] === 'string' && this.isCover(children[0])) {
+      const head = [pair, children[0], children[1]], larger = this.bySequence(keyOf(head))
+      return COVERS.has(larger) && !this.excluded(larger) ? [pair, this.separate ? head : larger, children[2]]
+        : [pair, children[0], [pair, children[1], children[2]]]
+    }
     // An even run stays even, whatever cuts the export holds of a pair of it: three of the same
     // operand (品, 森, 焱), a pair of the same operand beside a third (⿲大糸糸), and a run that
     // reads the same from either end (呂, 粥), whose middle belongs to both sides at once.
-    const keys = children.map(keyOf)
     if (keys[0] === keys[1] || keys[1] === keys[2] || keys[0] === keys[2]) return null
     // A stack the export draws whole keeps its own body; only a stronger run replaces it. A
     // character excluded from the drawing draws nothing, so the stack is free to regroup.
@@ -16456,7 +16471,9 @@ export class Composer {
    *  goes. Three kinds of pair are left alone: one whose boxes already cross, where there is no
    *  band to open and drawing back would only shrink both; one whose lower operand tapers to a
    *  point — the 八 of 㝙 — which stands clear of the bar above it already; and the pair the join
-   *  is about to close. */
+   *  is about to close. A brush bar slants, so its box crosses the box below it while the ink runs
+   *  side by side (the 一 over the 豕 of 冡): there the white is measured in the ink, and the part
+   *  below gives up the height. */
   openUnderCover(op, children, groups) {
     if (this.partial) return
     for (const [, below] of coverPairs(op, children, SIDE_COVERS)) {
@@ -16479,6 +16496,11 @@ export class Composer {
         if (give <= 0) continue
         lift[k] += give; left[k] -= give
         drop[k + 1] += give; left[k + 1] -= give
+      }
+      for (let k = 0; k + 1 < bands.length; k++) {
+        if (k === joined || boxes[k][1] >= boxes[k + 1][3]) continue
+        drop[k + 1] = Math.min(left[k + 1], Math.max(0, want - barClearance(bands[k], bands[k + 1])))
+        if (drop[k + 1] > 0) for (const part of bands[k + 1]) this.belowBar.add(part)
       }
       bands.forEach((band, k) => {
         const box = boxes[k]
@@ -16533,6 +16555,7 @@ export class Composer {
       const k = joinedPair(bands, boxes)
       if (k < 0) continue
       const foot = bands[k + 1], footBox = boxes[k + 1]
+      if (foot.some(part => this.belowBar.has(part))) continue
       const to = [footBox[0], footBox[1], footBox[2], boxes[k][3]]
       for (const part of foot) part.target = targetFor(part, mapped(drawnBox(part), footBox, to))
     }
@@ -17351,6 +17374,29 @@ const FACING_PAIR_RANK_WEIGHT = 25
 const FACING_PAIR_MIN_GAIN = 4
 const FACING_PAIR_MIN_PUSH = 16
 const FACING_PAIR_GLYPH_COST = 0.35
+
+/** The white between a bar and the part below it, in font units, over the columns where that part runs
+ *  along the bar. Infinity where `upper` is no bar, or where the part reaches it along less than
+ *  `BAR_ALONG` of its length, as the peak of 八 does. */
+function barClearance(upper, lower, size = 256) {
+  const box = bounds(upper), unit = (EM_BOX[2] - EM_BOX[0]) / size
+  if (box[2] - box[0] < BAR_ASPECT * (box[3] - box[1])) return Infinity
+  const masks = [upper, lower].map(group => fill(groupRings(group), size, EM_BOX))
+  const gaps = []
+  let length = 0
+  for (let x = 0; x < size; x++) {
+    let foot = -1, head = -1
+    for (let y = 0; y < size; y++) {
+      if (masks[0][y * size + x]) foot = y
+      if (head < 0 && masks[1][y * size + x]) head = y
+    }
+    if (foot < 0) continue
+    length++
+    if (head >= 0) gaps.push((head - foot - 1) * unit)
+  }
+  gaps.sort((a, b) => a - b)
+  return gaps[Math.floor(BAR_ALONG * length)] ?? Infinity
+}
 
 /** Per-row rightmost (side=0) or leftmost (side=1) ink column of `group` on the em grid. */
 function facingEdge(group, side, size = 128) {

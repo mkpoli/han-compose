@@ -6208,6 +6208,13 @@ class Composer:
             return si_sib
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
+        if node[0] == "⿳" and len(node) == 4 and isinstance(node[1], str) and node[1] in covers() and key(node) not in self.spelled:
+            # A cover holds all that stands below it: the two parts share its opening as one stack,
+            # as in 宣, 冡 and 寮, where rows of their own leave the last part small and apart.
+            # Where the cover and the part under it spell a larger cover (宀 and 八 are 穴), that one
+            # holds the last part.
+            larger = self.by_sequence.get(key(("⿱", node[1], node[2])))
+            node = ("⿱", larger, node[3]) if larger in COVER_ROOTS and larger not in self.exclude else ("⿱", node[1], ("⿱", node[2], node[3]))
         op, children = node[0], list(node[1:])
         beside = id(node) in self._beside_rows
         # A pair aligned along the axis of the row it is an operand of stands beside that row's other
