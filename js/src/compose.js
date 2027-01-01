@@ -391,10 +391,41 @@ const CUT_STRETCH = 1.1
 /** A part may stretch this much to fill its cell, more than the composer allows a placed part. */
 const CELL_STRETCH = 4
 /** Leaves from which a column is dense; how much narrower than usual a single part stands beside one;
- *  and the most of the width such parts take together. */
-const CELL_DENSE = 5, CELL_BESIDE = 0.85, CELL_SIDES = 0.5
+ *  the most of the width such parts take together; and how fast a part's room falls with the ink
+ *  beside it. */
+const CELL_DENSE = 5, CELL_BESIDE = 0.85, CELL_SIDES = 0.38, CELL_CROWD = 0.35
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
 const IVD_KEYS = Object.keys(IVD_FORMS)
+/** The ink on the most crowded lines of the font's own dense characters (麤 龘 𰻝 鸞), across uprights and bars. */
+const CROWDED = { sans: [0.58, 0.58], serif: [0.56, 0.54], woodblock: [0.53, 0.47], fangsong: [0.56, 0.57], regular: [0.58, 0.58], 'pen-writing': [0.55, 0.57] }
+/** The weights a part's crowding is measured at; the least weight a part is thinned to; how far a
+ *  part's stroke may be from the common one; how far above the thinnest part's stroke the common one
+ *  stays; and the least share of its width the common stroke keeps, printed
+ *  faces first, then the brush and pen faces, whose own dense characters stay darker. */
+const THIN = [0, -0.25, -0.5], THINNEST = -0.5, BAND = [0.85, 1.08], THIN_LEAD = 1.30, ALL_THIN = 0.72, BRUSH_THIN = 0.82
+/** The median share of ink on the lines of a part that cross the most strokes along `axis`, or 0 where
+ *  no line crosses more than three.
+ *  @param {any} p @param {number} axis @returns {number} */
+function crowding(p, axis) {
+  const rings = groupRings([p]), [x0, y0, x1, y1] = p.target, lo = axis ? x0 : y0, size = axis ? x1 - x0 : y1 - y0, found = []
+  for (let k = 0; k < 40; k++) {
+    const at = lo + (k + 0.5) * size / 40, cuts = []
+    for (const ring of rings) for (let i = 0; i < ring.length; i += 2) {
+      const j = (i + 2) % ring.length, u = ring[i + 1 - axis], v = ring[j + 1 - axis]
+      if ((u <= at) !== (v <= at)) cuts.push([ring[i + axis] + (at - u) / (v - u) * (ring[j + axis] - ring[i + axis]), v > u ? 1 : -1])
+    }
+    cuts.sort((a, b) => a[0] - b[0])
+    let wind = 0, from = 0, ink = 0, runs = 0
+    for (const [x, turn] of cuts) {
+      if (wind === 0) from = x
+      wind += turn
+      if (wind === 0 && x - from > 1) { ink += x - from; runs++ }
+    }
+    if (runs > 3) found.push([runs, ink / (cuts[cuts.length - 1][0] - cuts[0][0])])
+  }
+  const peak = Math.max(0, ...found.map(f => f[0])), dense = found.filter(f => f[0] >= peak - 1).map(f => f[1]).sort((a, b) => a - b)
+  return dense.length ? dense[dense.length >> 1] : 0
+}
 /** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
  *  part's outer edge: a T's (丅) reaches both, 廾's stops at a leg and 山's at an outer stem. */
 const STEM_REACH = 0.12
@@ -4619,20 +4650,41 @@ export class Composer {
   /** The shares of a row's width where single parts stand beside a dense one (月 beside 戊 round ten
    *  parts): each takes a little less than the width the font usually gives it on that side, and no
    *  more than an equal share; the rest goes to the dense parts. Null for any other row. */
-  sideShares(kids) {
+  sideShares(kids, crowded = true) {
     const leaves = (/** @type {any} */ node) => Array.isArray(node) ? node.slice(1).reduce((n, kid) => n + leaves(kid), 0) : 1
     const dense = kids.map(kid => leaves(kid) >= CELL_DENSE), count = dense.filter(Boolean).length
     if (!count || !kids.every((kid, i) => dense[i] || leaves(kid) === 1)) return null
-    const equal = 1 / kids.length
+    const equal = 1 / kids.length, ink = (/** @type {any} */ kid) => this.ink(typeof kid === 'string' ? splitToneMarks(kid).rest : kid)
+    const crowd = crowded && Math.max(...kids.map((kid, i) => dense[i] ? ink(kid) : 0))
     const widths = kids.map((kid, i) => {
       if (dense[i]) return 0
       const side = i === kids.length - 1 ? 1 : 0, usual = this.rec(this.layoutKey('⿰', side, kid), false)?.u?.[this.slot('⿰', side)]?.[0]
-      return usual && usual[2] > usual[0] ? Math.min(equal, CELL_BESIDE * (usual[2] - usual[0]) / (this.face[2] - this.face[0])) : equal
+      // Beside many strokes a part takes less: 戈 has a few, 龍 nearly a third as many as the ten parts beside it.
+      const most = !crowd ? equal : Math.min(equal, 1 / (1 + (crowd / Math.max(ink(kid), 1)) ** CELL_CROWD))
+      return usual && usual[2] > usual[0] ? Math.min(most, CELL_BESIDE * (usual[2] - usual[0]) / (this.face[2] - this.face[0])) : most
     })
     const taken = widths.reduce((a, b) => a + b, 0)
     if (!(taken > 0)) return null
-    const scale = Math.min(1, CELL_SIDES / taken)
+    const scale = Math.min(1, (crowded ? CELL_SIDES : 0.5) / taken)
     return widths.map((w, i) => dense[i] ? (1 - taken * scale) / count : w * scale)
+  }
+
+  /** The shares of a stack's height where a single part stands over or under rows of several. */
+  stackShares(kids) {
+    const leaves = (/** @type {any} */ node) => Array.isArray(node) ? node.slice(1).reduce((n, kid) => n + leaves(kid), 0) : 1
+    const counts = kids.map(leaves)
+    if (!counts.some(n => n >= 3) || !counts.some((n, i) => n === 1 && (i === 0 || i === kids.length - 1))) return null
+    const weights = kids.map((kid, i) => {
+      if (counts[i] > 1 || (i > 0 && i < kids.length - 1)) return null
+      const side = i ? 1 : 0, usual = this.rec(this.layoutKey('⿱', side, kid), false)?.u?.[this.slot('⿱', side)]?.[0]
+      if (!(usual && usual[3] > usual[1])) return null
+      const floor = kids.length >= 4 ? 0.17 : 0.20
+      return Math.max(floor, Math.min(1 / (kids.length + 1), CELL_BESIDE * (usual[3] - usual[1]) / (this.face[3] - this.face[1])))
+    })
+    if (weights.every(w => w === null)) return null
+    const inks = kids.map(kid => Math.max(this.ink(typeof kid === 'string' ? splitToneMarks(kid).rest : kid), 1) ** 0.5)
+    const rest = 1 - weights.reduce((a, w) => a + (w ?? 0), 0), sum = inks.reduce((a, ink, i) => a + (weights[i] === null ? ink : 0), 0)
+    return weights.map((w, i) => w ?? rest * inks[i] / sum)
   }
 
   /** The parts of `tree` drawn in cells: one glyph (or empty slot) per leaf, in a cell its operator
@@ -4669,6 +4721,7 @@ export class Composer {
     // Fit the ink, not the glyph's placement box: a designed glyph's strokes can reach past it,
     // and inside a cell that overflow runs into the next cell.
     const hasEmpty = node => isEmpty(node) || isSpace(node) || (Array.isArray(node) && node.slice(1).some(hasEmpty))
+    const crowded = leafIndices && !this.measuringCells && !hasEmpty(numbered) && leaves(numbered) >= CELL_LEAVES
     const split = (kids, axis, box, equal, override = null, dense = false) => {
       // An axis takes its shares from the ink of its parts: a column of six dense parts needs more
       // width than one tall 身. A placeholder has no ink, so an axis holding one keeps leaf shares.
@@ -4878,10 +4931,13 @@ export class Composer {
         // The top of a stacked description is one part over many; the reference design gives it
         // less than a third of the height.
         const topShare = depth === 0 && this.AXIS[op] === 1 && kids.length === 2 && leaves(kids[0]) === 1 ? [CELL_TOP, 1 - CELL_TOP] : null
-        const sides = depth === 0 && this.AXIS[op] === 0 ? this.sideShares(kids) : null
-        const boxes = split(kids, this.AXIS[op], box, depth === 0, topShare ?? sides, true)
+        const sides = depth === 0 && this.AXIS[op] === 0 ? this.sideShares(kids, crowded) : null
+        const rows = crowded && this.AXIS[op] === 1 && !topShare ? this.stackShares(kids) : null
+        const cells = crowded && this.AXIS[op] === 0 && depth > 0 && kids.length > 2 && kids.every(kid => leaves(kid) === 1)
+          ? kids.map(kid => Math.max(this.ink(baseOf(kid)), 1) ** 0.4) : null
+        const boxes = split(kids, this.AXIS[op], box, depth === 0, topShare ?? sides ?? rows ?? cells, true)
         // The middle row of a three-row description is inset across, as in the reference.
-        if (op === '⿳' && kids.length === 3) {
+        if (op === '⿳' && kids.length === 3 && !(crowded && kids.every(kid => keyOf(kid) === keyOf(kids[0])))) {
           const b = boxes[1], w = b[2] - b[0]
           b[0] += w * CELL_MIDDLE_INSET
           b[2] -= w * CELL_MIDDLE_INSET
@@ -4963,11 +5019,28 @@ export class Composer {
     }
     // Internal cell groups use leafIndices: false. Their outer layout fits the final slot.
     if (leafIndices) fitNestedHostChains(out)
-    if (!this.partial && this.weighted) this.balance(out)
+    const grid = crowded && !this.partial && out.every(p => p.origin?.startsWith('cells ') && !p.flips && !p.hostPlacement)
+    if (!this.partial && this.weighted) this.balance(out, grid)
     else if (!this.partial && this.staticFace) this.staticBalance(out)
     if (leafIndices && !this.partial && this.weighted) {
       weightDotForms(this, out)
       fitDotPairs(this, tree, out, true)
+    }
+    if (grid) {
+      // Refit the grown outlines to the space between neighbours. Otherwise
+      // the ends of the strokes can cross the gutter even in a regular grid.
+      for (const p of out) {
+        const bounds = union(groupRings([p], 32).map(pointsBox))
+        if (area(bounds) > 0) p.target = mapped(p.target, bounds, p.target)
+      }
+      // Keep the outside of the ordinary drawing at the same em size.
+      const ordinary = new Composer(this.data, {
+        face: this.face, fontStyle: this.fontStyle, exclude: this.exclude, separate: this.separate, keepBars: this.keepBars, weighted: this.weighted,
+      })
+      ordinary.measuringCells = true
+      const baseline = ordinary.cellLayout(tree, region, { leafIndices })
+      const before = union(groupRings(baseline, 32).map(pointsBox)), after = union(groupRings(out, 32).map(pointsBox))
+      if (area(before) > 0 && area(after) > 0) for (const p of out) p.target = mapped(p.target, after, before)
     }
     this.fitMetricKeInterior(out, tree)
     fitClawInterior(out, tree, this.fontStyle, true)
@@ -16692,9 +16765,9 @@ export class Composer {
   }
 
   /** Each part's strokes brought to the width the face gives a part of its scale. */
-  balance(group) { balanceUpright(group, upright => this.balanceScaled(upright)) }
+  balance(group, grid = false) { balanceUpright(group, upright => this.balanceScaled(upright, grid)) }
 
-  balanceScaled(group) {
+  balanceScaled(group, grid = false) {
     const C = this.C, stem = this.stem0
     const curve = (density, axis) => C.STEM_CURVE[axis][0] + C.STEM_CURVE[axis][1] * density / 1000
     const density = group.reduce((s, p) => { const [sx, sy] = scaleOf(p); return s + (p.inkLength ?? p.part.inkLength ?? partInk(p.part)) * (sx + sy) / 2 }, 0)
@@ -16775,8 +16848,69 @@ export class Composer {
       p.weight = weight
     }
     if (C.PART_SPREAD) this.even(drawn, C.PART_SPREAD)
+    if (grid) this.open(drawn)
     for (const axis of [0, 1]) for (const [p, , grown] of drawn[axis]) {
       if (p.lighter) p.weight[axis] = Math.max(-0.6, ((1 + p.weight[axis] * grown) * p.lighter - 1) / grown)
+    }
+  }
+
+  /** Thin the parts of a crowded drawing as the font thins its own dense characters: no part's most
+   *  crowded lines hold more ink than theirs, and no part stands far from the common stroke.
+   *  @param {any[][]} drawn */
+  open(drawn) {
+    const most = CROWDED[this.fontStyle]
+    if (!most) return
+    const brush = brushFace(this.fontStyle), stemShare = brush ? 0.185 : 0.16
+    for (const axis of [0, 1]) {
+      const parts = drawn[axis].filter(([, base, grown]) => base > 0 && grown > 0), width = (/** @type {any} */ [p, base, grown]) => base * (1 + p.weight[axis] * grown)
+      const inks = parts.map((/** @type {any} */ [p]) => { const [sx, sy] = scaleOf(p); return (p.inkLength ?? partInk(p.part)) * (sx + sy) / 2 })
+      const total = inks.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0)
+      const mean = () => Math.exp(parts.reduce((/** @type {number} */ sum, /** @type {any} */ part, /** @type {number} */ i) => sum + inks[i] * Math.log(Math.max(width(part), 1)), 0) / total)
+      if (!(total > 0)) continue
+      const bring = (/** @type {any} */ p, /** @type {number} */ to) => { p.weight[axis] = Math.min(p.weight[axis], Math.max(THINNEST, to)) }
+      const before = parts.map((/** @type {any} */ [p]) => p.weight[axis])
+      // A simple part such as 木 has too few crossings to measure its counters.
+      // In a small cell the usual balancing can grow one stem over a quarter
+      // of the whole part. Limit that growth without thinning the light master.
+      const limits = parts.map(([p, base, grown]) => {
+        const span = p.target[axis + 2] - p.target[axis]
+        return Math.max(0, (span * stemShare / base - 1) / grown)
+      })
+      parts.forEach(([p], i) => bring(p, limits[i]))
+      for (const [p] of parts) {
+        const was = p.weight
+        const shares = THIN.map(w => { p.weight = [w, w]; return crowding(p, axis) })
+        p.weight = was
+        // Strokes that run together cannot be told apart, so the heaviest two weights that keep them
+        // apart are compared. A part whose strokes part only at the last weight, and stay
+        // fuller than the font's there, takes that one.
+        const i = shares.findIndex((share, k) => k + 1 < shares.length && shares[k + 1] > 0 && share > shares[k + 1])
+        const last = shares.length - 1
+        if (i >= 0) bring(p, THIN[i + 1] + (most[axis] - shares[i + 1]) / (shares[i] - shares[i + 1]) * (THIN[i] - THIN[i + 1]))
+        else if (shares[last] > most[axis] && !shares.slice(0, last).some(Boolean)) bring(p, THINNEST)
+      }
+      // The whole drawing comes down towards what its most crowded parts need, as in 𰻝 and 麤.
+      const thinned = parts.filter((/** @type {any} */ [p], /** @type {number} */ i) => p.weight[axis] < before[i]).map(width)
+      if (!thinned.length) continue
+      const all = mean()
+      const floor = brush ? BRUSH_THIN : BAND[0]
+      const common = Math.min(all, Math.max((brush ? BRUSH_THIN : ALL_THIN) * all, Math.min(...thinned) * THIN_LEAD))
+      parts.forEach((/** @type {any} */ [p, base, grown], /** @type {number} */ i) => {
+        const at = (/** @type {number} */ share) => (common * share / base - 1) / grown
+        const lower = Math.min(before[i], limits[i], at(floor))
+        const held = Math.max(Math.min(p.weight[axis], at(BAND[1])), lower)
+        if (held < 0) {
+          // An isolated or connected hairline may be much narrower than the common stroke.
+          // Extrapolating past the light master must leave it facing the same way.
+          let safe = Math.max(THINNEST, -0.4 / Math.max(grown, 0.1))
+          for (const c of p.part.contours) {
+            const a = pointsBox(c.light), b = pointsBox(c.heavy)
+            const span = a[axis + 2] - a[axis], growth = b[axis + 2] - b[axis] - span
+            if (growth > 0 && span > 0) safe = Math.max(safe, -0.4 * span / growth)
+          }
+          p.weight[axis] = Math.max(held, Math.min(before[i], safe))
+        } else p.weight[axis] = held
+      })
     }
   }
 
