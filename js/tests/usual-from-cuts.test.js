@@ -55,3 +55,20 @@ test('a host band that ends below its foot leaves the lower box to the network',
   const [, plainUnder] = composer(cuts).predict('⿱', ['𡗗', '石'])
   expect(under.map(Math.round)).toEqual(plainUnder.map(Math.round))
 })
+
+test('𠫤 uses a stacked 乂 or its own glyph over an intact 厷 in a narrow cell', () => {
+  const records = new Map([...'乂㐅厷'].map(ch => [ch, character(ch, box)]))
+  const c = new Composer({ manifest: { constants, spelled: [] }, layout,
+    rec: key => records.get(key) ?? null, hosts: () => [], places: () => [] }, { exclude: ['𠫤'] })
+  c.learnedBoxes = () => [[200, 380, 710, 800], [190, 0, 720, 460]]
+  for (const hosted of [null, '爻', '希', '㣻']) {
+    c.host = () => hosted ? { record: { h: hosted }, piece: c.glyph('乂') } : null
+    const [top, base] = c.learned('⿱', ['乂', '厷'], [190, 0, 720, 800])
+    expect(top.origin).toBe(hosted === '㣻' ? 'learned 㣻' : 'glyph 乂')
+    expect(base.origin).toBe('glyph 厷')
+    expect(top.target).toEqual([211.2, 480, 698.8, 800])
+    expect(base.target).toEqual([190, 0, 720, 496])
+    expect(top.branch).toEqual([0])
+    expect(base.branch).toEqual([1])
+  }
+})

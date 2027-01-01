@@ -2469,6 +2469,10 @@ class Host:
     left: str = ""
 
 
+class _FittedStack(list[Placed]):
+    """A fitted stack whose intact lower bend would be lost to whole-character reuse."""
+
+
 class _FittedEnclosure(list[Placed]):
     """Root hosted enclosure with a feasible bare-inner fit before balancing or guidance."""
 
@@ -5297,7 +5301,7 @@ class Composer:
             # teachers, bare glyphs or instances, and hurts where the learned layout placed every part.
             # A character composed of parts stands for itself better than a form it takes round
             # or beside another part (茂 wrapped round 占 in 蒧).
-            if not isinstance(placed, _FittedEnclosure):
+            if not isinstance(placed, (_FittedEnclosure, _FittedStack)):
                 held = self._instances(encoded, forms=False) if self.standalone is not None and self.hosted else []
                 alone = self._alone(encoded, fallback=self._unhosted(tree), found=held)
                 if alone is not None:
@@ -6629,6 +6633,25 @@ class Composer:
         boxes = self._learned_boxes(op, [key(c) for c in children], region)
         if boxes is None:
             return None
+        # A bottom cut from 䍔 leaves a step in the bend of 厶. Seat the stacked
+        # form of 乂 around the rising stroke of a whole 厷, within the learned frame.
+        if op == "⿱" and tuple(children) == ("乂", "厷") and "乂" not in self.exclude and "厷" not in self.exclude:
+            l, b = min(x[0] for x in boxes), min(x[1] for x in boxes)
+            r, t = max(x[2] for x in boxes), max(x[3] for x in boxes)
+            inset, h = (r - l) * 0.04, t - b
+            top = (l + inset, t - 0.40 * h, r - inset, t)
+            host = self._host(op, 0, "乂", ["厷"], top, placed=region is None)
+            # 㣻 supplies a sweeping 乂. The shorter crosses in 爻 and 希 have flatter tips.
+            if host and host[0].char != "㣻":
+                host = None
+            cross = host[0].pieces[host[1]] if host else self.font.glyph("乂")
+            base = self.font.glyph("厷")
+            if cross is not None and base is not None:
+                name = host[0].char if host else "乂"
+                return _FittedStack([
+                    Placed(cross, cross.box, top, native=self.ink(name), origin=f"learned {name}" if host else "glyph 乂"),
+                    Placed(base, base.box, (l, b, r, b + 0.62 * h), native=self.ink("厷"), origin="glyph 厷"),
+                ])
         groups = []
         outer_hosted = False
         outer_bay = None

@@ -10026,6 +10026,23 @@ export class Composer {
     const C = this.C, stem = this.stem0[0][0], frameOf = region ?? this.face
     let boxes = this.learnedBoxes(op, children, region)
     if (!boxes) return null
+    // A bottom cut from 䍔 leaves a step in the bend of 厶. Seat the stacked
+    // form of 乂 around the rising stroke of a whole 厷, within the learned frame.
+    if (op === '⿱' && children.length === 2 && children[0] === '乂' && children[1] === '厷' && !this.excluded('乂') && !this.excluded('厷')) {
+      const [l, b, r, t] = union(boxes), inset = (r - l) * 0.04, h = t - b
+      const top = [l + inset, t - 0.40 * h, r - inset, t]
+      // 㣻 supplies a sweeping 乂. The shorter crosses in 爻 and 希 have flatter tips.
+      const cut = this.host(op, 0, '乂', ['厷'], top, region === null)
+      const host = cut?.record.h === '㣻' ? cut : null
+      const cross = host?.piece ?? this.glyph('乂'), base = this.glyph('厷')
+      if (cross && base) {
+        const name = host?.record.h ?? '乂'
+        return this.flatten([
+          placed(cross, cross.box, top, this.ink(name), host ? `learned ${name}` : 'glyph 乂'),
+          placed(base, base.box, [l, b, r, b + 0.62 * h], this.ink('厷'), 'glyph 厷'),
+        ])
+      }
+    }
     // The network can give a rare nested stack a band its strokes do not fill: when the top of a
     // pair takes more than half the height while holding under 40% of the pair's ink, the plain ink
     // shares place the pair (⿱㇒𭕄 over 𠙻).
