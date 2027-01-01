@@ -5126,6 +5126,92 @@ class Composer:
         rebuilt = renoded(node, (self._normalize_requested_enclosures(child) for child in node[1:]))
         return self._requested_enclosure(rebuilt)
 
+    def _tong_variant(self, node: Node, region: Box) -> list[Placed] | None:
+        """Draw UCV 321 同 variants (`⿵冂⿱一丅` / `⿵冂〒` and `⿵冂⿱一コ`) with native Han strokes
+        centered inside `冂`'s measured inner opening, keeping generous side clearance from both legs."""
+        if not (isinstance(node, tuple) and not isinstance(node, Noted) and len(node) == 3
+                and node[0] == "⿵" and node[1] == "冂"):
+            return None
+        inner_key = key(node[2])
+        is_postal = inner_key == "⿱一丅"
+        is_ko = inner_key == "⿱一コ"
+        if not (is_postal or is_ko):
+            return None
+        needed = ("冂", "一", "丅") if is_postal else ("冂", "一", "丨")
+        if any(ch in self.exclude or not self.font.own(ch) for ch in needed):
+            return None
+        x0, y0, x1, y1 = region
+        w, h = x1 - x0, y1 - y0
+        if not (w > 1.0 and h > 1.0):
+            return None
+        frame = self._node("冂", region)
+        if not frame:
+            return None
+        n = 128
+        ink = fill([r for p in frame for r in _rings(p.part.contours, p.contours())], n, region)
+        mid = n // 2
+        lefts: list[int] = []
+        rights: list[int] = []
+        for r in range(int(n * 0.30), int(n * 0.85)):
+            if ink[r, mid]:
+                continue
+            l = mid - 1
+            while l >= 0 and not ink[r, l]:
+                l -= 1
+            rr = mid + 1
+            while rr < n and not ink[r, rr]:
+                rr += 1
+            if l >= 0 and rr < n and rr - l > 2:
+                lefts.append(l + 1)
+                rights.append(rr)
+        tops: list[int] = []
+        for c in range(int(n * 0.4), int(n * 0.6) + 1):
+            r = 0
+            while r < 45 and not ink[r, c]:
+                r += 1
+            while r < 45 and ink[r, c]:
+                r += 1
+            if 0 < r < 45:
+                tops.append(r)
+
+        def pct(vals: list[int], p: float) -> float:
+            s = sorted(vals)
+            return float(s[int((len(s) - 1) * p)])
+
+        inner_l = x0 + (pct(lefts, 0.8) / n) * w if len(lefts) >= 6 else x0 + 0.16 * w
+        inner_r = x0 + (pct(rights, 0.2) / n) * w if len(rights) >= 6 else x1 - 0.16 * w
+        inner_t = y1 - (float(np.median(tops)) / n) * h if len(tops) >= 4 else y1 - 0.14 * h
+        open_w, open_h = inner_r - inner_l, inner_t - y0
+        if not (open_w > 1.0 and open_h > 1.0):
+            return None
+        pad_x = 0.17 * open_w
+        in_l, in_r = inner_l + pad_x, inner_r - pad_x
+        in_w = in_r - in_l
+        in_top, in_bot = inner_t - 0.14 * open_h, y0 + 0.18 * open_h
+        in_h = in_top - in_bot
+        if not (in_w > 1.0 and in_h > 1.0):
+            return None
+        if is_postal:
+            top_bar = self._node("一", (in_l + 0.03 * in_w, in_top - 0.16 * in_h, in_r - 0.03 * in_w, in_top))
+            lower = self._node("丅", (in_l, in_bot, in_r, in_top - 0.31 * in_h))
+            if not top_bar or not lower:
+                return None
+            return [*frame, *top_bar, *lower]
+        top_bar = self._node("一", (in_l + 0.02 * in_w, in_top - 0.16 * in_h, in_r - 0.02 * in_w, in_top))
+        ko_l, ko_r = in_l + 0.05 * in_w, in_r - 0.05 * in_w
+        ko_w = ko_r - ko_l
+        ko_top, ko_bot = in_top - 0.32 * in_h, in_bot + 0.08 * in_h
+        ko_h = ko_top - ko_bot
+        if not (ko_w > 1.0 and ko_h > 1.0):
+            return None
+        bar_t, stem_t = 0.18 * ko_h, 0.18 * ko_w
+        ko_upper = self._node("一", (ko_l, ko_top - bar_t, ko_r, ko_top))
+        ko_lower = self._node("一", (ko_l, ko_bot, ko_r, ko_bot + bar_t))
+        ko_right = self._node("丨", (ko_r - stem_t, ko_bot + bar_t * 0.25, ko_r, ko_top - bar_t * 0.25))
+        if not (top_bar and ko_upper and ko_lower and ko_right):
+            return None
+        return [*frame, *top_bar, *ko_upper, *ko_lower, *ko_right]
+
     def _respelled(self, node: Node) -> Node:
         """Rendering layout for a part under a character that is itself drawn under a corner (原 in
         愿, 庚 in 賡): the character's inner part stacked above the new one, both under its corner
@@ -5200,6 +5286,9 @@ class Composer:
                 return ("⿳", ("⿴", "𦥑", inner), "一", "八")
             if (op, outer) == ("⿹", "𣪊"):
                 return ("⿰", ("⿱", ("⿳", "士", "冖", "一"), inner), "殳")
+            if op == "⿵" and not isinstance(node, Noted) and outer == "冂" and inner == "〒":
+                if "一" not in self.exclude and "丅" not in self.exclude and self.font.own("一") and self.font.own("丅"):
+                    return ("⿵", "冂", ("⿱", "一", "丅"))
             if op == "⿵" and not isinstance(node, Noted):
                 filled: tuple[Node, Node] | None = None
                 if isinstance(outer, tuple) and len(outer) == 3 and outer[0] == "⿵" and not isinstance(outer, Noted):
@@ -6363,6 +6452,8 @@ class Composer:
             return si_sib
         # Resolve each node's original identity before changing its rendering layout.
         node = self._respelled(node)
+        if (tong := self._tong_variant(node, region)) is not None:
+            return tong
         op, children = node[0], list(node[1:])
         beside = id(node) in self._beside_rows
         # A pair aligned along the axis of the row it is an operand of stands beside that row's other
