@@ -48,7 +48,8 @@ committed.
   read at its one weight. Its source repository's licence file, kept as
   `data/licences/MIT-NomNaTong.txt`, reads "Copyright (c) 2019 nomfoundation"; the export's
   `MIT.txt` carries both lines. No other font
-  fills in what it lacks.
+  fills in what it lacks in an export; both composers draw its missing katakana from the Woodblock
+  Katakana outlines listed under the bundled data below.
 
 `fangsong`:
 

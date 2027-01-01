@@ -1503,6 +1503,9 @@ class Font:
     static fonts that draw what it lacks: a glyph from one of those has one set of points, and its
     heavy outline is grown from it synthetically."""
 
+    #: Whether `lent_kana` answers. An export holds the outlines of the style's own fonts alone.
+    lends = True
+
     def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE):
         self.style_name = style
         self.style = STYLES[style]
@@ -1624,16 +1627,16 @@ class Font:
         return pair[0 if char == "冒\U000E0101" else 1] if pair else None
 
     def own(self, char: str) -> bool:
-        """Whether the variable font itself draws `char`: its strokes can be weighted."""
+        """Whether the variable font itself draws `char`, or an outline paired with it is lent: its strokes
+        can be weighted."""
         return (self._name(char) is not None
                 or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None)
+                or _jian_variant_part(self.style_name, char) is not None
+                or self.lent_kana(char) is not None)
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None):
+        if self.own(char):
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1647,6 +1650,17 @@ class Font:
                 or self._mao_variant(char) is not None
                 or _jian_variant_part(self.style_name, char) is not None
                 or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)))
+
+    def lent_kana(self, char: str) -> Part | None:
+        """The katakana lent to a woodblock font without kana, from the outlines the browser composer reads
+        (`js/src/woodblock-katakana.js`); built from its strokes, ユ would have no height of its own to keep.
+        `has` does not count them: they draw the letters a description writes, and give no other character
+        a piece and no sequence a name."""
+        if not self.lends or self.style.name != "woodblock" or self._name(char) is not None:
+            return None
+        from .marks import woodblock_katakana
+
+        return woodblock_katakana(char)
 
     @cached_property
     def sha256(self) -> str:
@@ -1672,6 +1686,8 @@ class Font:
             return self._parts[char]
         if (whole := full_form(char)) is not None:
             return self.glyph(whole)
+        if (lent := self.lent_kana(char)) is not None:
+            return lent
         part = None
         name = self._name(char)
         if name is None and (variant := self._mao_variant(char)) is not None:
@@ -2120,6 +2136,16 @@ def mapped(box: Box, frame: Box, region: Box) -> Box:
     return (region[0] + (box[0] - frame[0]) * sx, region[1] + (box[1] - frame[1]) * sy,
             region[0] + (box[2] - frame[0]) * sx, region[1] + (box[3] - frame[1]) * sy)
 
+
+#: Registered forms named as parts that only some faces draw, described as ids-input reads their registered glyphs.
+REGISTERED_PARTS = {
+    "穴\U000e0101": "⿱宀八",
+    "曷\U000e0103": "⿱日⿹勹⿺𠃊乂",
+    "㒸\U000e0100": "⿱八\U000e0100豕",
+    "八\U000e0100": "⿰丿乁",
+    "鼻\U000e0101": "⿱自畀",
+    "𦤝\U000e0101": "⿳自穴⿵冂冂",
+}
 
 # ------------------------------------------------------------------ composing
 #: The positions an operand takes, by operator: left, centre, right; top, middle, bottom.
@@ -2990,7 +3016,7 @@ class Composer:
         A style that keeps its own hosts indexes no character a fallback font draws. Both are
         found as they are asked for (`Hosts`)."""
         own = getattr(getattr(self.font, "style", None), "own_hosts", False)
-        hosts = Hosts(self, self.font.own if own else self.font.has)
+        hosts = Hosts(self, (lambda char: self.font.own(char) and self.font.has(char)) if own else self.font.has)
         return hosts, hosts.templates
 
     @cached_property
@@ -6252,6 +6278,13 @@ class Composer:
             if (tree is None and glyph is None and encoded == "𤣥"
                     and not ({"𤣥", "玄", "丶"} & self.exclude)):
                 tree = parse("㇯玄丶")
+            if (tree is None and glyph is None and encoded not in self.exclude
+                    and (described := REGISTERED_PARTS.get(encoded)) is not None):
+                if encoded == "八\U000e0100" and self._leaf_glyph("乁") is None:
+                    # Woodblock has no 乁, and its 八 has the flat head.
+                    glyph = None if "八" in self.exclude else self._leaf_glyph("八")
+                elif not self.exclude.intersection(_leaves(spelled := parse(described))):
+                    tree = spelled
             if (isinstance(node, tuple) and glyph is not None and tree is not None
                     and (not self._er_agrees(glyph, tree) or not self._xiao_agrees(glyph, tree)
                          or not self._shu_agrees(glyph, tree)
@@ -6264,7 +6297,8 @@ class Composer:
             # character (日 as ⿴囗一) is a part in its own right: the glyph stays.
             squeezed_strokes = (not at_root and isinstance(node, tuple) and not _names_stroke(node)
                                 and all(_is_stroke(_unwrap_variant(c)) for c in node[1:]))
-            if not squeezed_strokes and (encoded in self.atomic or self.stroked(tree if tree is not None else encoded)):
+            lent = isinstance(node, str) and hasattr(self.font, "lent_kana") and self.font.lent_kana(encoded) is not None
+            if not squeezed_strokes and (lent or encoded in self.atomic or self.stroked(tree if tree is not None else encoded)):
                 squeezed = False
             crossing = tree is not None and self.hosted and _crossing_strokes(tree) and self._foreign(encoded)
             if crossing and isinstance(node, str) and encoded not in self.exclude:
