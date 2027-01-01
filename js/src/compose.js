@@ -98,6 +98,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
+import { notoVariantSequence } from './noto-variants.js'
 import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
@@ -2953,6 +2954,10 @@ export class Composer {
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
     const isMaoIvs = mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
     const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (isMaoIvs ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
+    if (found?.G?.jigmo && notoVariantSequence(mapped, this.fontStyle)) {
+      const { G: _jigmo, ...meta } = found
+      return Object.keys(meta).length ? meta : null
+    }
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -3071,6 +3076,7 @@ export class Composer {
         own = null
     }
     if (!own?.G || own.G.f) return null
+    if (own.G.jigmo && notoVariantSequence(key, this.fontStyle)) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }
@@ -4400,6 +4406,24 @@ export class Composer {
     this.joints.length = 0
     this.sweeps.length = 0
     this.carried = 1
+  }
+
+  /** Draw a Noto Sans / Noto Serif IVS selector from native Noto components rather than a foreign Jigmo outline. */
+  notoVariantParts(node, region, atRoot) {
+    if (typeof node !== 'string') return null
+    const seq = notoVariantSequence(node, this.fontStyle)
+    if (!seq || this.excluded(node)) return null
+    const own = this.data.rec(node, true)
+    // Native non-Jigmo IVS glyphs in the export keep their own outline.
+    if (own?.G && !own.G.jigmo) return null
+    const base = variantBase(node)
+    const hideBase = Boolean(base && seq !== base && !this.exclude.has(base))
+    if (hideBase) this.exclude.add(base)
+    try {
+      return this.node(this.parse(seq), region, atRoot)
+    } finally {
+      if (hideBase) this.exclude.delete(base)
+    }
   }
 
   compose(sequence, marks = '') {
@@ -6903,6 +6927,8 @@ export class Composer {
     }
     const native = this.enclosureParts(node, region)
     if (native) return native
+    const notoVariant = this.notoVariantParts(node, region, atRoot)
+    if (notoVariant) return notoVariant
     const interlocked = this.leafParts(node, region)
     if (interlocked) return interlocked
     const designed = this.variantParts(node, region)

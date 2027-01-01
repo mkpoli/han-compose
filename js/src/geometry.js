@@ -230,6 +230,7 @@ export function partOf(record, quant = 4) {
     return { ops: cmds, light: l, heavy: h, width, ...from }
   })
   const part = wound(makePart(contours, record.b.slice()))
+  if (record.jigmo) part.jigmo = true
   if (record.fixed) part.fixed = true
   if (record.sg) part.strokes = record.sg
   Object.defineProperty(record, '_part', { value: part, enumerable: false })

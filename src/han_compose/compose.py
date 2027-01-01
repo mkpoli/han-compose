@@ -6130,6 +6130,27 @@ class Composer:
         own = getattr(self.font, "own", None)
         return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
 
+    def _noto_variant_parts(self, node: str, region: Box, at_root: bool) -> list[Placed] | None:
+        """Draw a Noto Sans / Noto Serif IVS selector from native Noto components instead of Jigmo."""
+        from .noto_variants import noto_variant_sequence
+
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        seq = noto_variant_sequence(node, style)
+        if not seq or node in self.exclude:
+            return None
+        if self.font.own(node):
+            return None
+        base = node[0] if len(node) == 2 and 0xE0100 <= ord(node[1]) <= 0xE01EF else ""
+        hide_base = bool(base and seq != base and base not in self.exclude)
+        prev_exclude = self.exclude
+        if hide_base:
+            self.exclude = self.exclude | {base}
+        try:
+            return self._node(parse(seq), region, at_root)
+        finally:
+            if hide_base:
+                self.exclude = prev_exclude
+
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
@@ -6209,6 +6230,8 @@ class Composer:
             return parts
         if isinstance(node, str) and is_jamo_run(node):
             return self._jamo_syllable(node, region)
+        if isinstance(node, str) and (noto_parts := self._noto_variant_parts(node, region, at_root)) is not None:
+            return noto_parts
         encoded = node if isinstance(node, str) else None if key(node) in self.spelled else self.by_sequence.get(key(node))
         if encoded is None and type(node) is tuple and key(node) not in self.spelled:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
