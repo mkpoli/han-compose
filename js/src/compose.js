@@ -3045,10 +3045,15 @@ export class Composer {
     }
     let own = this.data.rec(key, true)
     const hooked = key === '負\u{E0102}'
-    if (key === '卽\u{E0102}' && (!own?.G || own.G.bundled || own.f || own.G.f)) {
-      if (!Object.hasOwn(jiVariant, this.fontStyle)) return null
-      const donors = this.fontStyle === 'fangsong' ? '即白丨二' : '卽丨二'
-      own = [...donors].some(this.excluded) ? null : { G: jiVariant[this.fontStyle] }
+    if (key === '卽\u{E0102}') {
+      if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
+        if (!Object.hasOwn(jiVariant, this.fontStyle)) return null
+        const G = jiVariant[this.fontStyle]
+        if ([...G.donors].some(this.excluded)) return null
+        own = { G }
+      }
+      // Zhuque has no base 卽 record. Measure the variant itself for layout and weight.
+      own = { ...own, ink: partInk(partOf(own.G)) }
     }
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}
@@ -5508,8 +5513,7 @@ export class Composer {
       // cut names contours of the font's.
       let glyph = this.glyph(h.h)
       if (!glyph) {
-        const rec = this.data.rec(h.h)
-        const own = h.h === '卽\u{E0102}' && rec && (rec.f || rec.G?.f || rec.G?.bundled) ? null : rec?.G
+        const own = h.h === '卽\u{E0102}' ? null : this.data.rec(h.h)?.G
         if (own) glyph = partOf(own)
       }
       if (!glyph) return makePart([], h.b.slice())

@@ -35,8 +35,8 @@ A side-by-side pair over a part with one middle stem is seated either side of it
 
 from __future__ import annotations
 
-import base64
 import hashlib
+import base64
 import json
 import math
 import os
@@ -96,13 +96,7 @@ from .yen_forms import (
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
 _JI_VARIANT_KEY = "卽\U000E0102"
-_JI_VARIANT_PATH = Path(__file__).with_name("ji-variant.json")
-_JI_VARIANT: dict[str, dict] = json.loads(_JI_VARIANT_PATH.read_text(encoding="utf-8")) if _JI_VARIANT_PATH.exists() else {}
-
-
-def _ji_variant_donors(style: str) -> str:
-    return "即白丨二" if style == "fangsong" else "卽丨二"
-
+_JI_VARIANT = json.loads(Path(__file__).with_name("ji-variant.json").read_text(encoding="utf-8"))
 
 # Generated from the pinned BabelStone IDS catalog; see docs/pyramid-glyphs.md.
 _PYRAMID_GLYPHS = {
@@ -1626,7 +1620,8 @@ class Font:
                 if point == ord(char) and name is not None and name != base]
 
     def _has_ji_variant(self, char: str) -> bool:
-        return char == _JI_VARIANT_KEY and self.style_name in _JI_VARIANT
+        return (char == _JI_VARIANT_KEY and self.style_name in _JI_VARIANT
+                and self.sha256 == self.style.font.sha256)
 
     def _mao_variant(self, char: str) -> dict | None:
         if char not in ("冒\U000E0101", "冒\U000E0103"):
@@ -5915,7 +5910,7 @@ class Composer:
 
     def _variant_donor_excluded(self, char: str) -> bool:
         if char == _JI_VARIANT_KEY and self.font._name(char) is None:
-            return char in self.exclude or any(donor in self.exclude for donor in _ji_variant_donors(self._style_name))
+            return char in self.exclude or any(donor in self.exclude for donor in _JI_VARIANT[self._style_name]["donors"])
         if char not in ("冒\U000E0101", "冒\U000E0103"):
             return False
         if self.font._name(char) is not None:

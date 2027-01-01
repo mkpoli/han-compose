@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { pointsBox } from '../src/geometry.js'
+import { pointsBox, svgPath } from '../src/geometry.js'
 import { constants, character } from './fixtures/small-export.js'
 
 const ji = '卽\u{E0102}'
-const fish = character('魚', [[50, 20, 230, 710]])
+const insect = character('虫', [[50, 20, 230, 710]])
 function make(fontStyle, exclude = [], own = null) {
-  const rec = key => key === '魚' ? fish : key === ji ? own : null
+  const rec = key => key === '虫' ? insect : key === ji ? own : null
   return new Composer({ manifest: { constants, spelled: [] }, layout: null, rec, hosts: () => [], places: () => [] },
     { fontStyle, exclude })
 }
@@ -30,21 +30,28 @@ for (const face of ALL_FACES) {
       if (points[i] > 385 && y < 310) ends.add(y < 165 ? 'low' : 'high')
     }
     expect(ends.size).toBe(2)
-    expect(composer.compose('⿰魚' + ji)).toHaveLength(2)
-    expect(composer.cellLayout(composer.parse('⿰魚' + ji)).map(p => p.leaf)).toEqual([0, 1])
-    for (const donor of [ji, ...face === 'fangsong' ? '即白丨二' : '卽丨二'])
+    const group = composer.compose('⿰虫' + ji)
+    expect(group).toHaveLength(2)
+    expect(composer.ink(ji)).toBeGreaterThan(0)
+    expect(svgPath(group)).not.toMatch(/NaN|Infinity/)
+    expect(composer.cellLayout(composer.parse('⿰虫' + ji)).map(p => p.leaf)).toEqual([0, 1])
+    const donors = face === 'fangsong' ? '皇即丨二' : ['sans', 'serif'].includes(face) ? '卽鄕丨' : '卽丨二'
+    for (const donor of [ji, ...donors])
       expect(make(face, [donor]).glyph(ji)).toBeFalsy()
   })
 }
 
 test('a supplied native outline wins; bundled or foreign fallbacks never win; adjacent selectors stay untouched', () => {
   for (const face of ALL_FACES) {
-    expect(make(face, [], fish).glyphRecord(ji)).toBe(fish.G)
-    const bundled = { G: { ...fish.G, bundled: true, v: 0 } }
+    expect(make(face, [], insect).glyphRecord(ji)).toBe(insect.G)
+    expect(make(face, [], { ...insect, f: [1, 0] }).glyphRecord(ji)).toBe(insect.G)
+    for (const flag of [{ v: 0 }, { k: 1 }])
+      expect(make(face, [], { G: { ...insect.G, ...flag } }).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
+    const bundled = { G: { ...insect.G, bundled: true, v: 0 } }
     expect(make(face, [], bundled).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
-    const foreignRec = { ...fish, f: 1 }
+    const foreignRec = { ...insect, f: 1 }
     expect(make(face, [], foreignRec).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
-    const foreignGlyph = { G: { ...fish.G, f: 1, v: 0 } }
+    const foreignGlyph = { G: { ...insect.G, f: 1, v: 0 } }
     expect(make(face, [], foreignGlyph).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
     // When a donor is excluded, never fall back to a foreign or bundled record (including via pieceOf).
     expect(make(face, ['丨'], foreignRec).glyphRecord(ji)).toBeFalsy()
@@ -54,7 +61,7 @@ test('a supplied native outline wins; bundled or foreign fallbacks never win; ad
     expect(make(face, ['丨'], bundled).pieceOf({ h: ji, k: [0], b: [50, 20, 230, 710] }).contours).toHaveLength(0)
   }
   // Unknown fontStyle also never falls back to a bundled or foreign outline.
-  expect(make('unknown-style', [], { G: { ...fish.G, bundled: true, v: 0 } }).glyphRecord(ji)).toBeFalsy()
-  expect(make('unknown-style', [], { ...fish, f: 1 }).glyphRecord(ji)).toBeFalsy()
+  expect(make('unknown-style', [], { G: { ...insect.G, bundled: true, v: 0 } }).glyphRecord(ji)).toBeFalsy()
+  expect(make('unknown-style', [], { ...insect, f: 1 }).glyphRecord(ji)).toBeFalsy()
   for (const key of ['卽', '卽\u{E0100}', '卽\u{E0101}']) expect(make('regular').glyph(key)).toBeFalsy()
 })
