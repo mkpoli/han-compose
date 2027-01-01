@@ -583,6 +583,13 @@ def _selector(char: str) -> bool:
     return 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF
 
 
+def _variant_base(key: object) -> str | None:
+    """The base character of a variation sequence (`屮󠄀` -> `屮`), or None."""
+    if isinstance(key, str) and len(key) == 2 and _selector(key[1]):
+        return key[0]
+    return None
+
+
 @cache
 def _compatibility_by_base() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
@@ -7307,9 +7314,15 @@ class Composer:
         if self.hosted:
             # A teacher sharing one operand speaks for the other only when that is about as large
             # (求 overlays 一 on 氺; 様 overlays 兰, five times its ink).
-            teachers = [t for t in self._overlays(0, keys[0]) + self._overlays(1, keys[1])
-                        if all(w == k or 1 / OVERLAY_INK <= self.ink(k) / max(self.ink(w), 1) <= OVERLAY_INK
-                               for k, w in zip(keys, t[2]))]
+            seen_hosts: set[str] = set()
+            teachers = []
+            for t in self._overlays(0, keys[0]) + self._overlays(1, keys[1]):
+                if t[0] in seen_hosts:
+                    continue
+                if all(w == k or w == _variant_base(k) or 1 / OVERLAY_INK <= self.ink(k) / max(self.ink(w), 1) <= OVERLAY_INK
+                       for k, w in zip(keys, t[2])):
+                    seen_hosts.add(t[0])
+                    teachers.append(t)
             if not teachers and len(children) == 2:
                 # No overlay to follow. A first operand whose glyph is open above or below holds
                 # the other in that opening (山 around 𢆶 in 幽, as ⿶); otherwise they are stacked,
@@ -8159,20 +8172,28 @@ class Composer:
             keys = [k for k in hosts if k[0] == slot(OVERLAY, 0)]
             found = self._memo(self._any_overlays, None, lambda: [r for k in keys for r in self._overlays(0, k[1])][:OVERLAY_ANY])
             return [r for r in found if r[0] not in self.exclude]
-        found = []
-        for char, tree, path, i in hosts.get((slot(OVERLAY, index), operand), [])[:OVERLAY_HOSTS]:
-            if char in self.exclude:
-                continue
-            node = tree
-            for step in path:
-                node = node[1 + step]
-            if not isinstance(node, tuple) or node[0] != OVERLAY or len(node) != 3:
-                continue
-            host = self._host_node(char, tree, path)
-            if host is not None:
-                found.append((char, host, [key(n) for n in node[1:]]))
-            if len(found) >= OVERLAY_HOSTS:
-                break
+        def collect(entries: list) -> list[tuple[str, Host, list[str]]]:
+            out = []
+            for char, tree, path, i in entries[:OVERLAY_HOSTS]:
+                if char in self.exclude:
+                    continue
+                node = tree
+                for step in path:
+                    node = node[1 + step]
+                if not isinstance(node, tuple) or node[0] != OVERLAY or len(node) != 3:
+                    continue
+                host = self._host_node(char, tree, path)
+                if host is not None:
+                    out.append((char, host, [key(n) for n in node[1:]]))
+                if len(out) >= OVERLAY_HOSTS:
+                    break
+            return out
+
+        found = collect(hosts.get((slot(OVERLAY, index), operand), []))
+        if not found and isinstance(operand, str):
+            base = _variant_base(operand)
+            if base is not None:
+                found = collect(hosts.get((slot(OVERLAY, index), base), []))
         return found
 
     _SIBLING_GROUPS = (
