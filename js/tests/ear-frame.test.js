@@ -94,3 +94,20 @@ it('seats 一 and 王 cleanly in the lower-left pocket of ⿹耳X', async () => 
     expect(Math.max(...earLeftOfStem.map(p => p[1]))).toBeLessThan(heldTop)
   }
 })
+
+it('draws 一 in ⿹耳一 as rising 提 (㇀) when ㇀ is available', async () => {
+  const er = character('耳', [
+    [65, 705, 938, 780],
+    [255, 490, 735, 560],
+    [255, 270, 735, 340],
+    [50, 24, 950, 99],
+    [220, 64, 300, 730],
+    [700, -80, 780, 730],
+  ])
+  const yi = character('一', [[50, 380, 950, 460]])
+  const ti = character('㇀', [[120, 240, 820, 500]])
+  const map = { ...files, ...shards('g', Object.entries({ ...records, 耳: er, 一: yi, '㇀': ti })) }
+  const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+  const drawn = await compose(source, '⿹耳一', { fontStyle: 'fangsong' })
+  expect(drawn.origins).toContain('glyph ㇀')
+})

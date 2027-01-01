@@ -11566,11 +11566,19 @@ export class Composer {
   earFrame(children, region) {
     if (typeof children[0] !== 'string' || children[0] !== '耳' || this.excluded('耳') || this.partial) return null
     const outer = this.node(children[0], region)
-    const probe = this.node(children[1], region)
-    const flat = probe.length === 1 && (
+    // Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀).
+    let innerNode = children[1]
+    if ((innerNode === '一' || innerNode === '㇐') && !this.excluded('㇀')) {
+      try {
+        if (this.node('㇀', region).length) innerNode = '㇀'
+      } catch {}
+    }
+    const probe = this.node(innerNode, region)
+    const rising = innerNode === '㇀'
+    const flat = rising || (probe.length === 1 && (
       Math.max(probe[0].source[2] - probe[0].source[0], 1)
       / Math.max(probe[0].source[3] - probe[0].source[1], 1) >= 1.5
-    )
+    ))
     const pocket = earPocket(groupRings(outer), flat ? POCKET_FLOOR_FLAT : POCKET_FLOOR)
     if (!pocket) return null
     if (pocket.lifted) {
@@ -11589,12 +11597,12 @@ export class Composer {
       }
     }
     const room = pocket.room
-    const inner = this.node(children[1], room)
+    const inner = this.node(innerNode, room)
     if (!inner.length) return outer
     if (flat && inner.length === 1) {
       const p = inner[0]
       const sw = Math.max(p.source[2] - p.source[0], 1), sh = Math.max(p.source[3] - p.source[1], 1)
-      // Preserve a flat stroke's natural bar height relative to 耳's placed vertical scale
+      // Preserve a flat/rising stroke's natural bar height relative to 耳's placed vertical scale
       // and tuck it snugly beneath ㇀ rather than stranding it near the bottom of a tall pocket.
       const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
       const availH = room[3] - room[1]
