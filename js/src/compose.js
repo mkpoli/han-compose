@@ -3976,12 +3976,45 @@ export class Composer {
       const gYin = this.glyph('廴')
       if (!gYin || !gYin.contours.length) return null
       const [yx0, yy0, yx1, yy1] = gYin.box
-      const targetY1 = dy0 - Math.max(dh * 0.22, 32)
-      const sx = (bx1 - bx0) / Math.max(yx1 - yx0, 1)
-      const sy = Math.min(1, (targetY1 - by0) / Math.max(yy1 - yy0, 1))
-      const yinScaled = gYin.contours.map(c => shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0))
-      const hiDot = shift(dot, 0, 35)
-      return derived(gChuo, [hiDot, ...yinScaled])
+      const yw = Math.max(yx1 - yx0, 1), yh = Math.max(yy1 - yy0, 1)
+      const bw = bx1 - bx0
+      const dotLift = Math.max(dh * 0.30, 38)
+      const targetY1 = (dy0 + dotLift) - Math.max(dh * 0.25, 32)
+      const targetH = Math.max(targetY1 - by0, 1)
+      const sx = bw / yw
+      const sy = Math.min(1, targetH / yh)
+      const drop = Math.min(0.095 * targetH, 58)
+      /** @param {number} t */
+      const smoothstep = t => {
+        const c = Math.max(0, Math.min(1, t))
+        return c * c * (3 - 2 * c)
+      }
+      /** @param {any} c */
+      const warpYin = c => {
+        /** @param {Float64Array} pts */
+        const xf = pts => {
+          const out = new Float64Array(pts.length)
+          for (let k = 0; k < pts.length; k += 2) {
+            const u = Math.max(0, Math.min(1, (pts[k] - yx0) / yw))
+            const v = Math.max(0, Math.min(1, (pts[k + 1] - yy0) / yh))
+            const uWarped = u - 0.16 * Math.sin(Math.PI * u) * (1 - u)
+            const wx = smoothstep((u - 0.16) / 0.24) * (1 - smoothstep((u - 0.68) / 0.28))
+            const wy = 1 - smoothstep((v - 0.18) / 0.24)
+            out[k] = bx0 + uWarped * bw
+            out[k + 1] = by0 + (pts[k + 1] - yy0) * sy - drop * wx * wy
+          }
+          return out
+        }
+        const width = c.width ? [c.width[0] * sx, c.width[1] * sy] : c.width
+        const scaled = c.scaled ? [c.scaled[0] * sx, c.scaled[1] * sy] : [sx, sy]
+        return { ...c, light: xf(c.light), heavy: xf(c.heavy), width, scaled }
+      }
+      let yinShaped = gYin.contours.map(warpYin)
+      const minY = Math.min(...yinShaped.map(c => pointsBox(c.light)[1]))
+      if (minY < by0) yinShaped = yinShaped.map(c => shift(c, 0, by0 - minY))
+      const dcx = (dx0 + dx1) / 2, dcy = (dy0 + dy1) / 2
+      const hiDot = shift(dot, -dw * 0.16, dotLift, 0.96, 0.96, dcx, dcy)
+      return derived(gChuo, [hiDot, ...yinShaped])
     }
     return null
   }

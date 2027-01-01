@@ -5959,12 +5959,44 @@ class Composer:
             if g_yin is None or not g_yin.contours:
                 return None
             yx0, yy0, yx1, yy1 = g_yin.box
-            target_y1 = dy0 - max(dh * 0.22, 32.0)
-            sx = (bx1 - bx0) / max(yx1 - yx0, 1.0)
-            sy = min(1.0, (target_y1 - by0) / max(yy1 - yy0, 1.0))
-            yin_scaled = [_shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0) for c in g_yin.contours]
-            hi_dot = _shift(dot, 0.0, 35.0)
-            return Part([hi_dot, *yin_scaled])
+            yw = max(yx1 - yx0, 1.0)
+            yh = max(yy1 - yy0, 1.0)
+            bw = bx1 - bx0
+            dot_lift = max(dh * 0.30, 38.0)
+            target_y1 = (dy0 + dot_lift) - max(dh * 0.25, 32.0)
+            target_h = max(target_y1 - by0, 1.0)
+            sx = bw / yw
+            sy = min(1.0, target_h / yh)
+            drop = min(0.095 * target_h, 58.0)
+
+            def _smoothstep(t: np.ndarray) -> np.ndarray:
+                c = np.clip(t, 0.0, 1.0)
+                return c * c * (3.0 - 2.0 * c)
+
+            def _warp_yin(c: Contour) -> Contour:
+                def _xf(pts: np.ndarray) -> np.ndarray:
+                    out = pts.copy()
+                    u = np.clip((out[:, 0] - yx0) / yw, 0.0, 1.0)
+                    v = np.clip((out[:, 1] - yy0) / yh, 0.0, 1.0)
+                    # Narrow the wide left double-bend of 廴 to match 辶's slim stem,
+                    # and smoothly lower 廴's steeper diagonal 捺 without pinching stroke thickness.
+                    u_warped = u - 0.16 * np.sin(np.pi * u) * (1.0 - u)
+                    wx = _smoothstep((u - 0.16) / 0.24) * (1.0 - _smoothstep((u - 0.68) / 0.28))
+                    wy = 1.0 - _smoothstep((v - 0.18) / 0.24)
+                    out[:, 0] = bx0 + u_warped * bw
+                    out[:, 1] = by0 + (out[:, 1] - yy0) * sy - drop * wx * wy
+                    return out
+                width = (c.width[0] * sx, c.width[1] * sy) if c.width is not None else None
+                scaled = (c.scaled[0] * sx, c.scaled[1] * sy)
+                return replace(c, light=_xf(c.light), heavy=_xf(c.heavy), width=width, scaled=scaled, upright=None)
+
+            yin_shaped = [_warp_yin(c) for c in g_yin.contours]
+            min_y = min(c.box[1] for c in yin_shaped)
+            if min_y < by0:
+                yin_shaped = [_shift(c, 0.0, by0 - min_y) for c in yin_shaped]
+            dcx, dcy = (dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0
+            hi_dot = _shift(dot, -dw * 0.16, dot_lift, 0.96, 0.96, dcx, dcy)
+            return Part([hi_dot, *yin_shaped])
         return None
 
     def _leaf_glyph(self, char: str) -> Part | None:
