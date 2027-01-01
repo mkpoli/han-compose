@@ -718,3 +718,16 @@ it('frames an encoded character drawn in parts from its own drawing, and leaves 
   // The boxes shown ahead of the drawing are those of its parts.
   expect(composer(false).sketched('⿺𡕚自').at(-1).box).toEqual(frame.room)
 })
+
+it('stackedHookPart defaults to even vertical seats when multiple tops omit seats', async () => {
+  const { stackedHookPart } = await import('../src/stacked-hook.js')
+  const topA = partOf(character('', [[0, 0, 400, 400]]).G)
+  const topB = partOf(character('', [[0, 0, 400, 400]]).G)
+  const base = partOf(character('', [[0, 0, 80, 1000], [0, 0, 1000, 80]]).G)
+  const part = stackedHookPart([topA, topB], base)
+  expect(part).not.toBeNull()
+  expect(part.contours).toHaveLength(4)
+  const boxA = pointsBox(part.contours[0].light)
+  const boxB = pointsBox(part.contours[1].light)
+  expect(boxA[1]).toBeGreaterThan(boxB[1])
+})

@@ -993,3 +993,63 @@ def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
     assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
     assert y1 == 780
     assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900
+
+
+def test_tuck_sweep_upper_ignores_right_side_inner_part_and_left_stroke():
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, style=SimpleNamespace(name="pen-writing")), {})
+    # A left leg (x=44..240) and a right-side inner triangle (x=350..840) must not warp the left leg.
+    left_leg = compose.Part([rectangle((44, 0, 240, 440))])
+    tri_pts = np.array([(350.0, 0.0), (840.0, 0.0), (600.0, 440.0)])
+    ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)]
+    inner_tri = compose.Part([compose.Contour(ops, tri_pts, tri_pts)])
+    parts = [
+        compose.Placed(left_leg, left_leg.box, left_leg.box, origin="learned 𦙍"),
+        compose.Placed(inner_tri, inner_tri.box, inner_tri.box, origin="host 㺨"),
+    ]
+    assert c._tuck_sweep_upper(parts, (44, 0, 930, 460), inner_left=480, limit=408) is None
+
+
+def test_thin_bar_in_binary_vertical_shares_stays_thin():
+    top_part = compose.Part([rectangle((100, 300, 700, 800))])
+    bar_part = compose.Part([rectangle((80, 350, 900, 460))])
+    glyphs = {"𠂉": top_part, "一": bar_part}
+    font = SimpleNamespace(
+        glyph=lambda ch: glyphs.get(ch),
+        own=lambda ch: ch in glyphs,
+        has=lambda ch: ch in glyphs,
+        stem=((50.0, 40.0), (60.0, 50.0)),
+        style=SimpleNamespace(name="fangsong"),
+    )
+    c = compose.Composer(font, {}, hosted=False, weighted=False)
+    parts = c._shares("⿱", ["𠂉", "一"], (42.0, 138.0, 304.0, 765.0))
+    assert len(parts) == 2
+    bar_h = parts[1].target[3] - parts[1].target[1]
+    top_h = parts[0].target[3] - parts[0].target[1]
+    assert bar_h < top_h * 0.35
+    # Even in a tiny vertical region, the binary thin-bar gap stays bounded without inverting boxes.
+    tiny = c._shares("⿱", ["𠂉", "一"], (0.0, 0.0, 262.0, 40.0))
+    for part in tiny:
+        assert part.target[3] > part.target[1]
+
+
+def test_described_sweep_clamps_stacked_foot_split_and_keeps_enclosed_mu_inside_band():
+    glyph = compose.Part([rectangle((0, 0, 100, 100))])
+    f = SimpleNamespace(
+        glyph=lambda ch: glyph,
+        own=lambda ch: True,
+        has=lambda ch: True,
+        stem=((50.0, 40.0), (60.0, 50.0)),
+        style=SimpleNamespace(name="fangsong"),
+    )
+    c = compose.Composer(f, {}, hosted=False, weighted=False)
+    c._learned_boxes = lambda *a: [(0, 100, 400, 200), (0, 0, 1000, 80)]
+    c._enclosing_foot = lambda *a: None
+    c._tuck_sweep_upper = lambda *a: None
+    c._room = lambda *a: None
+    c._node = lambda n, b: [compose.Placed(glyph, glyph.box, b, origin=str(n))]
+    parts, _ = c._described_sweep("⿺", ("⿳", "⺈", "田", ("⿺", "儿", "厶")), (0, 0, 1000, 200), "斗", (500, 90, 1000, 200), (0, 0, 1000, 200))
+    foot, mu, upper = parts
+    assert foot.target[3] <= 200 * 0.44 + 1e-6
+    assert mu.target[1] >= foot.target[1] + (foot.target[3] - foot.target[1]) * 0.25
+    assert mu.target[3] <= foot.target[3] + 1e-6
+    assert upper.target[3] >= 200 * 0.98 - 1e-6
