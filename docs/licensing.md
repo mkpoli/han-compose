@@ -122,6 +122,11 @@ committed.
   Unicode Unihan `Unihan_IRGSources.txt` (Unicode License v3).
 - `data/vocab/han-component-forms.tsv`: Unicode's EquivalentUnifiedIdeograph.txt (Unicode License
   v3); cjkvi-variants `radical-variants.txt`, used as public domain like the rest of that database.
+- `data/vocab/selector-forms.tsv`, `js/src/selector-forms.json`: built by
+  `scripts/build_selector_forms.py` from the descriptions of variation sequences in `ids-input`.
+  `variant-descriptions.tsv.gz` reads them from GlyphWiki's glyphs (GlyphWiki data licence,
+  `data/licences/GlyphWiki.txt`) with BabelStone's (public domain) and Yi Bai's (MIT) descriptions;
+  `open-data/ivd/sequences.tsv.gz` is CC0 1.0. Each row names the table it comes from.
 - `data/vocab/han-ids-drawn.tsv`: this project's own sequences (MIT, with the code), written by hand
   where a source sequence draws the character wrongly, because an operand is not the shape drawn
   or a single shape is listed stroke by stroke. Each row keeps the sequence it replaces and the

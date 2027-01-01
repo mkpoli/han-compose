@@ -27,6 +27,7 @@ import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
+import selectorForms from './selector-forms.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
@@ -2307,6 +2308,22 @@ const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true
 const EXTENSION_J = /** @type {Record<string, string>} */ (extensionJ.sequences)
 /** Fallback decompositions for rare Ext-B components absent from brush exports. */
 const FALLBACK_IDS = { '𢀛': '⿱工口' }
+/** Characters with a variation selector whose form is written with other components than the plain
+ *  character's (若 U+E0103 has ⺿ for 艹), for a face with no glyph for the form
+ *  (`scripts/build_selector_forms.py`). */
+const SELECTOR_FORMS = /** @type {Record<string, string>} */ (selectorForms.sequences)
+/** Those a fallback font's glyph draws where there is one, since their sequence would make two registered
+ *  forms of one character alike (𧪮 U+E0100 and U+E0101). */
+const BORROWED_FORMS = new Set(selectorForms.borrowed)
+/** Those a style draws in another shape than the registered one, by style: it draws them as if they
+ *  had no sequence. */
+const FORMS_WITHOUT = /** @type {Record<string, string[]>} */ (selectorForms.without)
+/** The bundled sequence of a character the exports' source table does not reach, or null.
+ *  @param {string} ch */
+const bundledSequence = ch => {
+  for (const table of [EXTENSION_J, FALLBACK_IDS]) if (Object.hasOwn(table, ch)) return table[ch]
+  return null
+}
 // As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
 // are read for them, as each loads its record.
 const FRAMES_ENOUGH = 3, FRAMES_READ = 8
@@ -2684,7 +2701,8 @@ export class Composer {
     this._xiaoScale = undefined
     /** @type {Map<string, string | null>} The head each character drawn as a leaf names (`headOf`). */
     this._heads = new Map()
-    this.spelled = new Set(m.spelled)
+    this.listedSpelled = new Set(m.spelled)
+    this.spelled = this.listedSpelled
     // Operator TAB enclosing part → the room its own characters give what they enclose (`rooms`).
     this.rooms = m.rooms ?? {}
     this.AXIS = c.AXIS
@@ -3310,8 +3328,9 @@ export class Composer {
     // a character a sequence describes. The style's own fallback fonts keep theirs.
     if (glyph?.bundled && record.s && BRUSH_STYLES.has(this.fontStyle)) return null
     // An Extension J ideograph only a fallback font draws (Jigmo's Mincho, in every face) is
-    // likewise drawn from its bundled sequence, its parts cut from the face's own characters.
-    if (glyph && glyph.v === 0 && !record.s && (Object.hasOwn(EXTENSION_J, ch) || Object.hasOwn(FOOTLESS, ch))) return null
+    // likewise drawn from its bundled sequence, its parts cut from the face's own characters. So is
+    // a form with a variation selector, but for `BORROWED_FORMS`.
+    if (glyph && glyph.v === 0 && !record.s && (this.formOf(ch) ? !BORROWED_FORMS.has(ch) : [EXTENSION_J, FOOTLESS].some(table => Object.hasOwn(table, ch)))) return null
     if (glyph && record.sg && !glyph.sg) glyph.sg = record.sg
     // The offline Unicode shard carries the connected radical at U+2EBE.
     return glyph ?? (ch === '艹' && !this.excluded('⺾') ? this.glyphRecord('⺾') : null)
@@ -3976,9 +3995,26 @@ export class Composer {
   bySequence(key) {
     try { return this.resolution(this.parse(key)).encoded } catch { return null }
   }
-  /** A character's sequence: the export's, else the bundled one of an Extension J ideograph, which
-   *  the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null) }
+  /** A character's sequence: the export's, else the bundled one of an Extension J ideograph or of a
+   *  form with a variation selector, which the exports' source table does not reach. */
+  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (this.borrows(ch) ? null : this.formOf(ch) ?? bundledSequence(ch)) }
+
+  /** The sequence of a character with a variation selector in this style, or null. */
+  formOf(node) {
+    return typeof node === 'string' && Object.hasOwn(SELECTOR_FORMS, node) && !FORMS_WITHOUT[this.fontStyle]?.includes(node) ? SELECTOR_FORMS[node] : null
+  }
+
+  /** Whether a fallback font's glyph draws a form of `BORROWED_FORMS`. */
+  borrows(node) { return typeof node === 'string' && BORROWED_FORMS.has(node) && !!this.glyphRecord(node) }
+
+  /** The plain character a form of `SELECTOR_FORMS` is laid out as; any other node as it is. */
+  plainOf(node) {
+    return this.formOf(node) && !this.borrows(node) ? [...node][0] : node
+  }
+
+  /** Whether `node` is a form drawn from its sequence: it is measured, as it is laid out, as the
+   *  plain character. */
+  standsAsPlain(node) { return !!this.formOf(node) && !this.glyphRecord(node) }
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
@@ -4028,6 +4064,7 @@ export class Composer {
       return node.slice(1).reduce((s, n) => s + this.ink(n, seen), 0)
     }
     if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
+    if (this.standsAsPlain(node)) return this.ink([...node][0], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
     if (key === '𮝾' && !this.excluded(key)) {
@@ -4123,6 +4160,7 @@ export class Composer {
       const along = splitHorizontal ? axis === 0 : Object.hasOwn(this.AXIS, node[0]) ? this.AXIS[node[0]] === axis : true
       return along ? counts.reduce((a, b) => a + b, 0) : Math.max(...counts)
     }
+    if (this.standsAsPlain(node)) return this.crossings([...node][0], axis, seen)
     if (!this.excluded(node)) {
       const key = `${this.renderKey(node)}|${axis}`
       if (!this.crossingCache.has(key)) {
@@ -4335,11 +4373,50 @@ export class Composer {
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
   writtenOut(node, seen = new Set()) {
     if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
-    const seq = typeof node === 'string' && !seen.has(node)
-      ? (Object.hasOwn(EXTENSION_J, node) ? EXTENSION_J[node] : Object.hasOwn(FALLBACK_IDS, node) ? FALLBACK_IDS[node] : null) : null
+    const seq = typeof node === 'string' && !seen.has(node) ? this.formOf(node) ?? bundledSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
-    return this.writtenOut(this.parse(seq), new Set([...seen, node]))
+    const tree = this.parse(seq)
+    // A form with a variation selector stays one part, laid out as the plain character (`plainOf`),
+    // but for one that is a frame round a part (匿 U+E0103), which takes the frame's own room.
+    if (this.formOf(node) && (this.separate || this.excluded(node) || !this.C.COVERING.includes(tree[0]) || this.reachesSans(tree))) return node
+    return this.writtenOut(tree, new Set([...seen, node]))
+  }
+
+  /** Whether a brush face draws `part` with the Sans outline the package carries, having none of its own. */
+  sansPart(part) {
+    const [, text] = /(?:^| )glyph (\S+)$/.exec(part.origin ?? '') ?? []
+    return !!text && this.sansGlyph(text)
+  }
+
+  /** Whether a part of `node`, or of the sequences its parts are drawn from, has only a Sans outline.
+   *  A single stroke in such a sequence does not count: the part is mostly cut whole from another
+   *  character (𡈼 from 采). */
+  reachesSans(node, seen = new Set()) {
+    if (Array.isArray(node)) return node.slice(1).some(part => this.reachesSans(part, seen))
+    if (typeof node !== 'string' || seen.has(node) || seen.size && isStroke(node)) return false
+    if (this.rec(node)?.G) return this.sansGlyph(node)
+    const seq = this.sequenceOf(node)
+    return !!seq && this.reachesSans(this.parse(seq), new Set([...seen, node]))
+  }
+
+  /** Whether a brush face has no outline of its own for `text`. */
+  sansGlyph(text) {
+    if (this.fontStyle === 'sans' || this.fontStyle === 'serif') return false
+    const glyph = this.rec(text)?.G
+    return !glyph || glyph.v === 0 && !glyph.w
+  }
+
+  /** `spelled` for a drawing of `node`: the export's list, and the sequence of each form with a
+   *  variation selector that also names the plain character (龍 U+E0102 as ⿰𦚏𳑳). Such a form is
+   *  composed, never drawn as that character. */
+  spelledFor(node, out = this.listedSpelled) {
+    if (Array.isArray(node)) return node.slice(1).reduce((held, child) => this.spelledFor(child, held), out)
+    const form = this.formOf(node)
+    if (!form || this.glyphRecord(node)) return out
+    const tree = this.parse(form), key = keyOf(tree)
+    const names = [key, keyOf(this.joined(tree))].some(text => this.bySequence(text) === [...node][0])
+    return this.spelledFor(tree, names ? new Set([...out, key]) : out)
   }
 
   /** What one drawing gathers as it goes, emptied before it starts. */
@@ -4359,6 +4436,7 @@ export class Composer {
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
+    this.spelled = this.spelledFor(this.parse(sequence))
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
@@ -6981,6 +7059,9 @@ export class Composer {
       this.expanding.add(encoded)
       try {
         const parts = this.node(this.normalizeFormRuns(tree), region, atRoot)
+        if (this.formOf(encoded) && parts.some(part => this.sansPart(part))) {
+          throw new LookupError(`No glyph or sequence draws ${encoded}.`)
+        }
         // An enclosing part no character of the face holds is its bare glyph around a small
         // inside (⿺乙母): the whole glyph stays. So it does where the sequence holds a part nothing
         // draws, or the character itself.
@@ -9385,6 +9466,7 @@ export class Composer {
 
   ranked(op, index, node, siblings, box, isPlaced = false) {
     const C = this.C, place = this.slot(op, index)
+    siblings = siblings.map(n => this.plainOf(n))
     const want = siblings.reduce((s, n) => s + this.ink(n), 0)
     const aspect = (box[2] - box[0]) / Math.max(box[3] - box[1], 1)
     const siblingKeys = siblings.map(child => this.renderKey(child))
@@ -9999,7 +10081,7 @@ export class Composer {
    *  when nested; null when one has no extent. */
   learnedBoxes(op, children, region) {
     const C = this.C
-    let boxes = this.predict(op, children.map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
+    let boxes = this.predict(op, children.map(c => this.plainOf(c)).map(c => typeof c === 'string' ? (KANGXI_YU.has(c) ? '羽' : isYouChain(c) ? '又' : resolveGaoForm(c) ? '告' : c) : c))
     if (region) { const frame = union(boxes); boxes = boxes.map(b => mapped(b, frame, region)) }
     if (op in this.ENCLOSE && !region) {
       const unseenOuter = C.COVERING.includes(op) && !this.laidOut(op, 0, children[0])

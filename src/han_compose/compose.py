@@ -1162,6 +1162,36 @@ def atomic_characters() -> set[str]:
 
 
 @cache
+def selector_forms(style: str | None = None) -> dict[str, str]:
+    """Each character with a variation selector whose form is written with other components than the
+    plain character's (若 U+E0103 has ⺿ for 艹), with the sequence that draws it, from
+    `data/vocab/selector-forms.tsv` (`scripts/build_selector_forms.py`). A form `style` would draw in
+    another shape than the registered one is left out."""
+    return {form: sequence for form, _points, sequence, _source, _glyph, without in read_rows("selector-forms.tsv")
+            if style not in without.split(",")}
+
+
+@cache
+def borrowed_forms() -> frozenset[str]:
+    """The `selector_forms` a fallback font's glyph draws where there is one, since their sequence
+    would make two registered forms of one character alike (𧪮 U+E0100 and U+E0101)."""
+    return frozenset(form for form, _points, _sequence, _source, glyph, _without in read_rows("selector-forms.tsv") if glyph == "borrowed")
+
+
+def _forms_of(font: Font) -> dict[str, str]:
+    """`selector_forms` in the style of `font`."""
+    return selector_forms(getattr(getattr(font, "style", None), "name", None))
+
+
+def _plain_of(composer: Composer, node: Node) -> Node:
+    """The plain character a form of `selector_forms` is laid out as; any other node as it is, as is
+    a form of `borrowed_forms` a glyph draws."""
+    if not isinstance(node, str) or node not in selector_forms() or node not in _forms_of(composer.font):
+        return node
+    return node if node in borrowed_forms() and composer.font.glyph(node) is not None else node[0]
+
+
+@cache
 def constructs() -> dict[str, dict]:
     """Sequences whose last operands are one known construct, by sequence: the host character, the
     piece to keep (top or bottom of its glyph) and how many of the sequence's parts to keep."""
@@ -1542,6 +1572,12 @@ class Font:
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
         return self._name(char) is not None
+
+    def sans(self, char: str) -> bool:
+        """Whether a brush style draws `char` with its Sans fallback (GenZui Sans, for pen writing)."""
+        if self.style.name in ("sans", "serif") or len(char) != 1 or self.own(char):
+            return False
+        return next(("Sans" in f.path.name for f in self.fallbacks if ord(char) in f.cmap), False)
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
@@ -2975,6 +3011,9 @@ class Composer:
             out.setdefault(written, []).append((place, written))
         return out
 
+    # The keys in `spelled` that the forms of the current drawing put there.
+    _form_spelled = frozenset()
+
     @cached_property
     def spelled(self) -> set[str]:
         return spelled_nodes()
@@ -3043,6 +3082,12 @@ class Composer:
             return None
         return [Placed(piece, piece.box, region, 0.0, self.ink("𰻞", piece), "host 𰻞", fixed=True)]
 
+    def _stands_as_plain(self, node: str) -> bool:
+        """Whether `node` is a form of `selector_forms` drawn from its sequence: it is measured, as it
+        is laid out, as the plain character."""
+        return node in _forms_of(self.font) and (
+            self.font.glyph(node) is None or node not in borrowed_forms() and self._foreign(node))
+
     def _ink(self, node: Node, seen: frozenset[str]) -> float:
         if (part := self._rate_metric(node)) is not None:
             return sum(c.length for c in part.contours)
@@ -3055,6 +3100,8 @@ class Composer:
             if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
+        if self._stands_as_plain(node):
+            return self.ink(node[0], seen=seen)
         if node not in self.exclude:
             # A stroke the face draws from a donor holds the donor's ink. Which donor serves depends
             # on what is excluded, so that ink is not kept.
@@ -3066,9 +3113,10 @@ class Composer:
                     self._inks[node] = self.ink(node, glyph)
             if node in self._inks:
                 return self._inks[node]
-        if node in self.sequences and node not in seen:
+        written = self.sequences.get(node)
+        if written is not None and node not in seen:
             try:
-                return self.ink(parse(self.sequences[node]), seen=seen | {node})
+                return self.ink(parse(written), seen=seen | {node})
             except ValueError:
                 pass
         # Unknown or cyclic analyses use permitted 永; without it, one em of nominal outline.
@@ -3092,6 +3140,8 @@ class Composer:
             split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
             along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
             return sum(counts) if along else max(counts)
+        if self._stands_as_plain(node):
+            return self.crossings(node[0], axis, seen)
         if node not in self.exclude:
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
@@ -4594,6 +4644,7 @@ class Composer:
         if not self.hosted:
             return []
         hosts, _ = self._index
+        siblings = [_plain_of(self, s) for s in siblings]
         want = sum(self.ink(s) for s in siblings)
         # The components a host's neighbours share with this part's (士 and 冖 of ⿳士冖一 for ⿱士冖).
         want_leaves = [leaf for s in siblings for leaf in _leaves(s)]
@@ -5191,6 +5242,50 @@ class Composer:
             return ("⿺", first, ("⿰", second, inner))
         return node
 
+    def _with_forms(self, tree: Node) -> Node:
+        """`tree` as `_forms_written_out` gives it, with the sequences the last drawing's forms spelled
+        taken back. What a description holds is measured by the character it names unless it is
+        spelled, so the measures go when those sequences change."""
+        before, self._form_spelled = self._form_spelled, frozenset()
+        if before:
+            self.spelled = self.spelled - before
+        tree = self._forms_written_out(tree)
+        if self._form_spelled != before:
+            self._ink_values.clear()
+            self._aspects.clear()
+        return tree
+
+    def _forms_written_out(self, node: Node) -> Node:
+        """`node` with each form of `selector_forms` the font lacks kept as one part, laid out as the
+        plain character (`_plain_of`), but for one that is a frame round a part (匿 U+E0103), which is
+        written out and takes the frame's own room. A sequence that also names the plain character (龍
+        U+E0102 as ⿰𦚏𳑳) is composed for the length of the drawing, never drawn as that character."""
+        if isinstance(node, tuple):
+            return renoded(node, (self._forms_written_out(child) for child in node[1:]))
+        sequence = _forms_of(self.font).get(node)
+        if sequence is None or node in self.exclude or (
+                self.font.glyph(node) is not None and (node in borrowed_forms() or not self._foreign(node))):
+            return node
+        tree = parse(sequence)
+        if node[0] in (self.by_sequence.get(key(tree)), self.by_sequence.get(key(self._joined(tree)))):
+            added = {key(tree)} - self.spelled
+            self.spelled, self._form_spelled = self.spelled | added, self._form_spelled | added
+        written = self._forms_written_out(tree)
+        return written if tree[0] in COVERING and not self._reaches_sans(tree) else node
+
+    def _reaches_sans(self, node: Node, seen: frozenset[str] = frozenset()) -> bool:
+        """Whether a part of `node`, or of the sequences its parts are drawn from, has only a Sans outline.
+        A single stroke in such a sequence does not count: the part is mostly cut whole from another
+        character (𡈼 from 采)."""
+        if isinstance(node, tuple):
+            return any(self._reaches_sans(child, seen) for child in node[1:])
+        if node in seen or seen and _is_stroke(node):
+            return False
+        if self._sans_part(f"glyph {node}"):
+            return True
+        sequence = None if self.font.glyph(node) is not None else _forms_of(self.font).get(node, self.sequences.get(node))
+        return sequence is not None and self._reaches_sans(parse(sequence), seen | {node})
+
     def _draws(self, node: Node) -> bool:
         """Whether every leaf of `node` has a glyph or a sequence to be drawn from."""
         if isinstance(node, tuple):
@@ -5275,6 +5370,7 @@ class Composer:
             return marked(self, key(tree), marks)
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
+        tree = self._with_forms(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))
@@ -5975,6 +6071,11 @@ class Composer:
         own = getattr(self.font, "own", None)
         return style is not None and own is not None and not getattr(style, "kindred", True) and not own(char)
 
+    def _sans_part(self, origin: str) -> bool:
+        """Whether a part of this origin is a Sans outline in a brush style: a form with a variation
+        selector is not built with one."""
+        return hasattr(self.font, "sans") and origin.startswith("glyph ") and self.font.sans(origin.removeprefix("glyph "))
+
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
@@ -6088,9 +6189,12 @@ class Composer:
         if encoded is not None and encoded not in self._expanding and (isinstance(node, str) or encoded not in self.exclude):
             glyph = self._leaf_glyph(encoded) if isinstance(node, str) else self.font.glyph(encoded)
             tree = node if isinstance(node, tuple) else None
-            if tree is None and encoded in self.sequences and encoded not in self.exclude:
+            written = self.sequences.get(encoded)
+            if written is None and not (glyph is not None and encoded in borrowed_forms()):
+                written = _forms_of(self.font).get(encoded)
+            if tree is None and written is not None and encoded not in self.exclude:
                 try:
-                    tree = parse(self.sequences[encoded])
+                    tree = parse(written)
                 except ValueError as error:
                     if glyph is None:
                         raise LookupError(f"{encoded} has no glyph, and its sequence is malformed: {error}") from error
@@ -6163,7 +6267,10 @@ class Composer:
             # A character whose sequence leads back to itself is not expanded again.
             self._expanding.add(encoded)
             try:
-                return self._node(tree, region, at_root)
+                parts = self._node(tree, region, at_root)
+                if encoded in _forms_of(self.font) and any(self._sans_part(p.origin) for p in parts):
+                    raise LookupError(f"No glyph or sequence draws {encoded}.")
+                return parts
             except LookupError:
                 if glyph is None:
                     raise
@@ -6525,7 +6632,7 @@ class Composer:
                      and self._lower_right_frame("⿽", k[1], self.face) is not None)
             else "羽" if k in self._KANGXI_YU
             else self._barred_proxy(k) or self._form_proxy(k) or next(iter(self._form_bases(op, i, k)), k)
-            for i, k in enumerate(keys)
+            for i, k in enumerate(_plain_of(self, k) for k in keys)
         ]
         boxes = self.layout.predict(self, op, predict_keys, tested)
         if region is not None:
