@@ -103,6 +103,8 @@ def table_key(composer: C.Composer, place: str, kid: str, table: Table) -> str:
     (訁, 釒) or its character (媽), and is read as that."""
     if table.usual(place, kid)[2] > 0:
         return kid
+    # No character is written with ㄧ: it is laid out as the bars it looks like.
+    kid = "二" if kid == "ㄧ" else kid
     named = kid if len(kid) == 1 else composer.by_sequence.get(kid, kid)
     return next((alt for alt in (named, *composer.alternatives(named, place)) if table.usual(place, alt)[2] > 0), kid)
 

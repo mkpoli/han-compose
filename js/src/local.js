@@ -42,6 +42,8 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     if (rateRenderChoice(key) || u26201Choice(key) || resolveYaoForm(key) || resolveSilkBottomForm(key) || resolveShiTopForm(key)) { filled = true; return true }
     if (preferNativeHosts && typeof node === 'string' && key.startsWith('#(') && chainHost(drawingChain(key), fontStyle)) return false
     if (preferNativeHosts && !atRoot && tianLength(key)) return false
+    // Read the primary export first when it is available.
+    if (preferNativeHosts && typeof node === 'string' && hasBundledGlyph('bopomofo', node)) return false
     if (isAtomicForm(key, fontStyle) || isNumberedReference(key, fontStyle) || (separate ? isGroupedForm : isComponentForm)(key, fontStyle)) { filled = true; return true }
     // What ㇯ leaves of a character is read from the character's description and cuts, which only
     // the export holds: its outlines alone do not draw it.
@@ -52,7 +54,7 @@ export function onlyBundled(sequence, separate = false, unicode = false, fontSty
     }
     filled = true
     const written = /** @type {string} */ (bare)
-    return isSpace(written) || (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || (hasBundledGlyph('bopomofo', node) && (fontStyle !== 'fangsong' || !'ㆸㆹㆺㆼㆽㆾㆿ'.includes(node))) || hasBundledGlyph('small-seal', node) || hasBundledSmallSealTemplate(node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
+    return isSpace(written) || (unicode && (hasUnicodeGlyph(written) || hasUnicodeGlyph(node) || isPua(node) || node === '艹' && hasUnicodeGlyph('⺾'))) || ((unicode || fontStyle === 'sans') && (hasPaletteGlyph(written) || hasPaletteGlyph(node))) || hasBundledGlyph('tangut', node) || hasBundledGlyph('jurchen', node) || hasBundledGlyph('bopomofo', node) || hasBundledGlyph('small-seal', node) || hasBundledSmallSealTemplate(node) || hasNewKorean(node) || hasBundledGlyph('shuishu', node)
   }
   return local(tree) && filled
 }

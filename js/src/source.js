@@ -117,8 +117,7 @@ export function sourceFor(sequence, { base, fontStyle = 'sans', rendition = 'mat
   const prepared = emojiSlots(raw, { keep: hasUnicodeGlyph })
   const work = prepared.emoji.length || hasEmojiChain(raw) ? prepared.sequence : raw
   traits = traits ?? traitsOf(work)
-  const nativeBopomofo = fontStyle === 'fangsong' && traits.bopomofo && (base || exported)
-  const local = !remote && (bundled || traits.empty || (!nativeBopomofo && onlyBundled(work, separate, false, fontStyle, Boolean(base || exported))))
+  const local = !remote && (bundled || traits.empty || onlyBundled(work, separate, false, fontStyle, Boolean(base || exported)))
   /** The source of one script or palette, over `fallback`, reading its file by path or URL. A kind
    *  that reads one file asks for it by no name and gets `path`; the Unicode fallback asks for the
    *  shard it needs, so the name a kind passes is the file that is read. A host that lists none of

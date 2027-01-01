@@ -569,6 +569,20 @@ def fallback_files(cache: Path | None = None, style: str = DEFAULT_STYLE) -> lis
     return [_fetched(source, cache) for source in STYLES[style].fallbacks]
 
 
+def is_bopomofo(char: str) -> bool:
+    """Whether `char` is one Bopomofo letter."""
+    return len(char) == 1 and (0x3105 <= ord(char) <= 0x312F or 0x31A0 <= ord(char) <= 0x31BF)
+
+
+def _bopomofo_stack(node: Node) -> bool:
+    """Whether `node` is a syllable spelled in Bopomofo letters one under another. 一 beside a letter is
+    the ㄧ it looks like."""
+    if not (isinstance(node, tuple) and node[0] in ("⿱", "⿳")):
+        return False
+    letters = [isinstance(child, str) and is_bopomofo(child) for child in node[1:]]
+    return any(letters) and all(letter or child == "一" for letter, child in zip(letters, node[1:]))
+
+
 def styled(name: str, style: str) -> str:
     """A cached model's file name for a style: the name itself for the default, `<stem>-<style><suffix>`
     for another, so that models fitted on one design never load for another."""
@@ -1601,6 +1615,12 @@ class Font:
         intercept, slope = self.style.stem_curve[axis]
         return intercept + slope * density / 1000
 
+    def _fallback(self, char: str) -> Fallback | None:
+        """The font that draws one character the main font lacks."""
+        if is_bopomofo(char):
+            return None
+        return next((f for f in self.fallbacks if ord(char) in f.cmap), None) if len(char) == 1 else None
+
     def _name(self, char: str) -> str | None:
         """The glyph a character draws with, with a variation selector only as the font maps that sequence."""
         if len(char) == 1:
@@ -1623,30 +1643,26 @@ class Font:
         pair = _mao_variants().get(self.style.name)
         return pair[0 if char == "冒\U000E0101" else 1] if pair else None
 
+    def _construct_letter(self, char: str) -> bool:
+        return is_bopomofo(char) and self.sha256 == self.style.font.sha256
+
     def own(self, char: str) -> bool:
-        """Whether the variable font itself draws `char`: its strokes can be weighted."""
-        return (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None)
-
-    def kindred(self, char: str) -> bool:
-        """Whether the main font or a kindred fallback draws `char`."""
-        if (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None):
-            return True
-        if len(char) == 1:
-            for fallback in self.fallbacks:
-                if ord(char) in fallback.cmap:
-                    return fallback.kindred
-        return False
-
-    def has(self, char: str) -> bool:
-        char = full_form(char) or char
+        """Whether this face draws the glyph from its own outlines."""
         return (self._name(char) is not None
                 or self._mao_variant(char) is not None
                 or _jian_variant_part(self.style_name, char) is not None
-                or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)))
+                or self._construct_letter(char))
+
+    def kindred(self, char: str) -> bool:
+        """Whether the main font or a kindred fallback draws `char`."""
+        if self.own(char):
+            return True
+        fallback = self._fallback(char)
+        return fallback is not None and fallback.kindred
+
+    def has(self, char: str) -> bool:
+        char = full_form(char) or char
+        return self.own(char) or self._fallback(char) is not None
 
     @cached_property
     def sha256(self) -> str:
@@ -1657,13 +1673,10 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None:
+        if self._name(char) is not None or self._construct_letter(char):
             return self.sha256
-        if len(char) == 1:
-            for fallback in self.fallbacks:
-                if ord(char) in fallback.cmap:
-                    return fallback.sha256 or None
-        return None
+        fallback = self._fallback(char)
+        return None if fallback is None else fallback.sha256 or None
 
     def glyph(self, char: str) -> Part | None:
         """The glyph's outline at weight 400. Its heavy outline, and its stroke width where that is
@@ -1679,16 +1692,16 @@ class Font:
         elif name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
             self._parts[char] = native_jian
             return native_jian
-        elif name is None and len(char) == 1:
-            for fallback in self.fallbacks:
-                if ord(char) in fallback.cmap:
-                    scale = fallback.scale
-                    pen = DecomposingRecordingPen(fallback.glyphs)
-                    fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
-                    contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
-                    self._later(contours, lambda contours=contours, fallback=fallback: self._grown_heavy(contours, fallback))
-                    part = Part(contours) if contours else None
-                    break
+        elif name is None and self._construct_letter(char):
+            from .bopomofo import construct
+            part = construct(self, char)
+        elif name is None and (fallback := self._fallback(char)) is not None:
+            scale = fallback.scale
+            pen = DecomposingRecordingPen(fallback.glyphs)
+            fallback.glyphs[fallback.cmap[ord(char)]].draw(pen)
+            contours = [Contour(ops, p * scale + self.shift, LATER, LATER, kindred=fallback.kindred, foreign=not fallback.kindred) for ops, p in _contours(pen, quadratic=True)]
+            self._later(contours, lambda: self._grown_heavy(contours, fallback))
+            part = Part(contours) if contours else None
         if name is not None:
             light = DecomposingRecordingPen(self.light)
             self.light[name].draw(light)
@@ -1730,6 +1743,15 @@ class Font:
         grow = tuple(width[axis] * (self.stem[axis][1] / self.stem[axis][0] - 1) / 2 for axis in (0, 1))
         return [_grown(c.light, grow) for c in contours], width
 
+    def _letter_heavy(self, contours: list[Contour]) -> tuple[list[np.ndarray], tuple[float, float]]:
+        """Grow a constructed letter along its strokes, preserving the donor's tips."""
+        stroke = _mean_stroke(contours)
+        grow = [stroke * (heavy / light - 1) / 2 for light, heavy in self.stem]
+        sign = -1 if _ink_on_left(contours) else 1
+        rings = _rings(contours, [c.light for c in contours], steps=4)
+        heavy = grow_spine_aware(contours, rings, (sign * grow[0], sign * grow[1]), (stroke, stroke))
+        return [_eased(c.light, points) for c, points in zip(contours, heavy, strict=True)], (stroke, stroke)
+
     def _own_heavy(self, name: str, contours: list[Contour]) -> tuple[list[np.ndarray], tuple[float, float] | None]:
         """The heavy outline of a glyph of the style's own font, with its stroke width where the
         font is static."""
@@ -1749,6 +1771,207 @@ class Font:
             heavy = [np.column_stack([points[:, 0], _grown(c.light, (0.0, self.grow_y))[:, 1]])
                      for c, points in zip(contours, heavy, strict=True)]
         return heavy, width
+
+
+#: How near a letter's stroke comes to the stroke of the Han parts beside it (`_match_letters`),
+#: and the power of the face's own contrast (its 一 over its 丨) it follows: a letter has one stroke
+#: width, and beside Han parts with thin horizontals it is drawn lighter than their uprights.
+LETTER_STROKE, LETTER_CONTRAST = 0.94, 0.065
+#: The share of its box a letter fills before its stroke is lightened to keep its white open.
+LETTER_FULL = 0.5
+
+
+def _drawn_stroke(part: Placed) -> tuple[float, float, float]:
+    """The stroke width a part is drawn with, from its area and the length of its outline, half
+    that length, the weight of the part in a mean, and the area. A stroke of width w over a net of lines with e
+    more ends than loops covers w × (half its outline − e × w)."""
+    areas, half = [], 0.0
+    for ring in _rings(part.part.contours, part.contours()):
+        after = np.roll(ring, -1, axis=0)
+        areas.append(float((ring[:, 0] * after[:, 1] - after[:, 0] * ring[:, 1]).sum()) / 2)
+        half += float(np.hypot(*(after - ring).T).sum()) / 2
+    outer = np.sign(max(areas, key=abs))
+    # Tiny loops can reverse winding when packed for the browser. They are not stroke ends.
+    ends = int(sum(np.sign(a) * outer for a in areas if abs(a) >= 1))
+    area = abs(sum(areas))
+    if not ends:
+        return area / half, half, area
+    return (half - math.sqrt(max(0.0, half * half - 4 * ends * area))) / (2 * ends), half, area
+
+
+def _eased(light: np.ndarray, heavy: np.ndarray, rounds: int = 200) -> np.ndarray:
+    """`heavy` with the moves of neighbouring points brought together until no edge of the outline can
+    turn back at any weight a part is drawn at, from -0.6 to `WEIGHT_GROWTH`: along itself an edge
+    loses at most 0.3 of its length and gains at most all of it, and across itself it moves by at
+    most half. A brush outline has edges far shorter than its stroke, whose ends would cross."""
+    out = (heavy - light).astype(float)
+    n = len(light)
+    for _ in range(rounds):
+        worst = 0.0
+        for a in range(n):
+            b = (a + 1) % n
+            edge = light[b] - light[a]
+            length = float(np.hypot(*edge))
+            move = out[b] - out[a]
+            if length < 1e-6:
+                kept = np.zeros(2)
+            else:
+                way = edge / length
+                side = np.array([-way[1], way[0]])
+                kept = (way * np.clip(move @ way, -0.3 * length, length)
+                        + side * np.clip(move @ side, -0.5 * length, 0.5 * length))
+            change = (move - kept) / 2
+            worst = max(worst, float(np.abs(change).max()))
+            out[a] += change
+            out[b] -= change
+        if worst < 0.05:
+            break
+    return light + out
+
+
+def _letter_edge(group: list[Placed], sign: int) -> np.ndarray:
+    """Outermost x on each em row. Extend tips at 45° to clear diagonal neighbours."""
+    edge = np.full(1001, -np.inf)
+    for p in group:
+        for ring in _rings(p.part.contours, p.contours(), steps=12):
+            x = sign * ring[:, 0]
+            # Project a tip between rows onto both. Rounding it to one row can
+            # move the seam a whole unit when the browser unpacks the outline.
+            y = np.clip(ring[:, 1] + EM - ASCENT, 0, 1000)
+            lo, hi = np.floor(y).astype(int), np.ceil(y).astype(int)
+            np.maximum.at(edge, lo, x - (y - lo))
+            np.maximum.at(edge, hi, x - (hi - y))
+            for i in np.flatnonzero(lo != np.roll(lo, 1)):
+                a, b = (i - 1, i) if y[i - 1] < y[i] else (i, i - 1)
+                rows = np.arange(lo[a] + 1, hi[b])
+                edge[rows] = np.maximum(edge[rows], x[a] + (x[b] - x[a]) * (rows - y[a]) / (y[b] - y[a]))
+    rows = np.arange(len(edge))
+    up = np.maximum.accumulate(edge + rows) - rows
+    down = np.maximum.accumulate((edge - rows)[::-1])[::-1] + rows
+    return np.maximum(up, down)
+
+
+def _letter_pair(tree: Node) -> tuple[bool, str, list[str]] | None:
+    """One Han glyph beside a single letter or a vertical syllable."""
+    if type(tree) is not tuple or tree[0] != "⿰":
+        return None
+    for first in (False, True):
+        han, node = (tree[2], tree[1]) if first else (tree[1], tree[2])
+        if not isinstance(han, str) or len(han) != 1:
+            continue
+        if isinstance(node, str) and is_bopomofo(node):
+            letters = [node]
+        elif _bopomofo_stack(node):
+            letters = ["ㄧ" if child == "一" else child for child in node[1:]]
+        else:
+            continue
+        # Python 3.14 predates the Extension J characters supported by the browser.
+        if (han == "〇" or 0x323B0 <= ord(han) <= 0x33479
+                or unicodedata.name(han, "").startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH"))):
+            return first, han, letters
+    return None
+
+
+def _fit_letters(first: bool, han: str, parts: list[Placed], stem: tuple | None) -> None:
+    """Fit the two ink heights, then close the seam without crowding the nearest strokes."""
+    if any(p.fixed or p.cut or not p.part.contours for p in parts):
+        return
+    others, letters = (parts[-1:], parts[:-1]) if first else (parts[:1], parts[1:])
+    groups = (letters, others) if first else (others, letters)
+
+    def bounds(group: list[Placed]) -> Box:
+        rings = [r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)]
+        points = np.concatenate(rings)
+        return (*points.min(axis=0), *points.max(axis=0))
+
+    boxes = list(map(bounds, groups))
+    height = max(t - b for _, b, _, t in boxes)
+    # A full-height 口 overwhelms a syllable. Use the stack as its reference.
+    mouth = han == "口" and len(letters) > 1
+    if mouth:
+        _, bottom, _, top = boxes[0 if first else 1]
+        height = top - bottom
+    for group, (_, bottom, _, top) in zip(groups, boxes):
+        h = top - bottom
+        if h < height * 0.38:
+            continue
+        ratio = 0.83 if group is others and han == "口" else 0.94
+        stretch = min(1.55, ratio * height / h)
+        if stretch > 1 or (mouth and group is others):
+            mid = (bottom + top) / 2
+            for p in group:
+                l, b, r, t = p.target
+                p.target = (l, mid + (b - mid) * stretch, r, mid + (t - mid) * stretch)
+    if stem is not None:
+        _match_letters(parts, stem)
+    (x0, _, end, _), (start, _, x1, _) = map(bounds, groups)
+    span = x1 - x0
+    if min(end - x0, x1 - start) < span * 0.12:
+        return
+    # A taper can leave the boxes almost touching while the strokes stand apart.
+    # Allow slight interlocking, bounded by the closest occupied row.
+    nearest = -float(np.max(_letter_edge(groups[0], 1) + _letter_edge(groups[1], -1)))
+    allowance = 0.004 if han in "日田口目" else 0.045
+    gap = min(nearest, start - end + span * allowance)
+    wanted = span * 0.025
+    if gap >= span:
+        return
+    scale = min(1.24, max(0.94, (span - wanted) / (span - gap)))
+    for group, edge in zip(groups, (x0, x1)):
+        for p in group:
+            l, b, r, t = p.target
+            p.target = (edge + (l - edge) * scale, b, edge + (r - edge) * scale, t)
+
+
+def _match_letters(placed: list[Placed], stem: tuple) -> None:
+    """Bopomofo letters brought to the stroke of the Han parts beside them. A letter is a few
+    long strokes, often slanted: the law a Han part's stems follow leaves it light or heavy, so
+    its weight is worked out from the stroke it is drawn with."""
+    inked = [p for p in placed if p.part.contours and not p.cut]
+    is_letter = lambda p: p.origin.startswith("glyph ") and is_bopomofo(p.origin[6:])
+    letters = [p for p in inked if is_letter(p) and not p.fixed]
+    if not letters:
+        return
+    han = [p for p in inked if not is_letter(p)]
+    strokes = [_drawn_stroke(p) for p in han or letters]
+    common = sum(w * n for w, n, _ in strokes) / sum(n for _, n, _ in strokes)
+    if han:
+        common *= LETTER_STROKE * min(1.0, stem[1][0] / stem[0][0]) ** LETTER_CONTRAST
+    for p in letters:
+        w, h = p.target[2] - p.target[0], p.target[3] - p.target[1]
+        room = w * h if min(w, h) > 3 * common else math.inf
+        # The box a letter of this stroke would fill: its lines keep their length as they widen.
+        width, _, area = _drawn_stroke(p)
+        goal = common * min(1.0, math.sqrt(LETTER_FULL * room * width / (area * common)))
+        def at(w: float, part=p) -> float:
+            part.weight = (w, w)
+            return _drawn_stroke(part)[0]
+        low, high = 0.0, 1.0
+        light, heavy = at(low), at(high)
+        least, most = (-0.6, WEIGHT_GROWTH) if heavy > light else (-WEIGHT_GROWTH, 0.6)
+        for _ in range(3):
+            if abs(heavy - light) <= 0.01:
+                break
+            following = min(most, max(least, low + (goal - light) * (high - low) / (heavy - light)))
+            if following == high:
+                break
+            low, light, high, heavy = high, heavy, following, at(following)
+        p.weight = (high, high)
+        if p.origin == "glyph ㄧ" and heavy > goal:
+            # One bar drawn long is thinned past what its weight allows by the height of its box.
+            middle, half = (p.target[1] + p.target[3]) / 2, h / 2 * goal / heavy
+            p.target = (p.target[0], middle - half, p.target[2], middle + half)
+
+
+def _mean_stroke(contours: list[Contour]) -> float:
+    """The mean stroke width of a glyph: twice its area over the length of its outline. A letter of few
+    strokes, slanted and flared, has no stem to measure across."""
+    area = length = 0.0
+    for ring in _rings(contours, [c.light for c in contours], steps=8):
+        after = np.roll(ring, -1, axis=0)
+        area += float((ring[:, 0] * after[:, 1] - after[:, 0] * ring[:, 1]).sum()) / 2
+        length += float(np.hypot(*(after - ring).T).sum())
+    return 2 * abs(area) / length
 
 
 def _across(rings: list[np.ndarray], axis: int) -> float:
@@ -5379,8 +5602,9 @@ class Composer:
                 and self._style_name in ("sans", "serif")):
             from .dot_pairs import prepare_pairs
             tree, dot_pairs = prepare_pairs(tree, self)
-        placed = self._node(tree, self.face, at_root=True)
-        if self.rerank:
+        pair = _letter_pair(tree)
+        placed = self._letter_parts(*pair) if pair else self._node(tree, self.face, at_root=True)
+        if self.rerank and not pair:
             options = self._reranked(tree, placed)
             if options:
                 placed = max(options, key=lambda o: o[0])[1]
@@ -5443,6 +5667,14 @@ class Composer:
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
+        if pair:
+            _fit_letters(pair[0], pair[1], placed, self.font.stem if self.weighted else None)
+            # Match the browser's four-unit clearance when weighting exceeds the em.
+            ink = _ink_box(placed)
+            if ink[1] < ASCENT - EM or ink[3] > ASCENT:
+                room = (ink[0], max(ink[1], ASCENT - EM + 4), ink[2], min(ink[3], ASCENT - 4))
+                for p in placed:
+                    p.target = mapped(p.target, ink, room)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:
@@ -5599,6 +5831,44 @@ class Composer:
                 out.extend(drawn)
         return out
 
+    def _letter_parts(self, first: bool, han: str, letters: list[str]) -> list[Placed]:
+        """Use primary glyphs throughout. A host chosen for Han neighbours can be foreign."""
+        def primary(char: str, box: Box) -> Placed:
+            if char in self.exclude or not self.font.own(char) or (part := self.font.glyph(char)) is None:
+                raise LookupError(f"No primary outline for {char}.")
+            return self._place(part, box, self.ink(char, part), f"glyph {char}")
+
+        l, b, r, t = self.face
+        share = 0.40 if han in "亻氵扌忄" else 0.54 if len(letters) > 1 else 0.51
+        x = l + (r - l) * (1 - share if first else share)
+        han_box, column = ((x, b, r, t), (l, b, x, t)) if first else ((l, b, x, t), (x, b, r, t))
+        body = primary(han, han_box)
+        slot = (t - b) / len(letters)
+        pad = 0.06 * slot if len(letters) > 1 else 0
+        stack = [primary(ch, (column[0], t - (i + 1) * slot + pad, column[2], t - i * slot - pad))
+                 for i, ch in enumerate(letters)]
+        if len(letters) > 1:
+            # Keep short folds close to the other letters in width. Leave the
+            # outside margin to the stack rather than adding it to the seam.
+            width = column[2] - column[0]
+            for p in stack:
+                l, b, r, t = p.target
+                w = min(0.88 * width, max(r - l, min(0.73 * width, (r - l) * 1.4)))
+                centre = (column[0] + column[2]) / 2 + (1 if first else -1) * (width - w) * 0.2
+                p.target = (centre - w / 2, b, centre + w / 2, t)
+        return [*stack, body] if first else [body, *stack]
+
+    def _bopomofo_block(self, letters: tuple[Node, ...], region: Box) -> list[Placed]:
+        """The letters of one Bopomofo syllable stacked in the block, centred and an even gap apart
+        (`bopomofoBlock` in `js/`)."""
+        x0, y0, x1, y1 = region
+        slot, middle, wide = (y1 - y0) / len(letters), (x0 + x1) / 2, (x1 - x0) * 0.60
+        tall, out = slot * 0.88, []
+        for i, letter in enumerate(letters):
+            top = y1 - (slot - tall) / 2 - i * slot
+            out.extend(self._node("ㄧ" if letter == "一" else letter, (middle - wide / 2, top - tall, middle + wide / 2, top)))
+        return out
+
     def _balance(self, placed: list[Placed]) -> None:
         """Each part's strokes brought to the width the font gives a part of its scale
         (`Style.part_stems`): one squeezed along an axis is thickened along it, short of its
@@ -5667,6 +5937,7 @@ class Composer:
                     weight = list(p.weight)
                     weight[axis] = max(-0.6, ((1 + weight[axis] * grown) * p.lighter - 1) / grown)
                     p.weight = (weight[0], weight[1])
+        _match_letters(placed, self.font.stem)
 
     def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
@@ -6209,6 +6480,8 @@ class Composer:
             return parts
         if isinstance(node, str) and is_jamo_run(node):
             return self._jamo_syllable(node, region)
+        if _bopomofo_stack(node):
+            return self._bopomofo_block(node[1:], region)
         encoded = node if isinstance(node, str) else None if key(node) in self.spelled else self.by_sequence.get(key(node))
         if encoded is None and type(node) is tuple and key(node) not in self.spelled:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
