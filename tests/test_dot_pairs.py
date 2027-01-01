@@ -27,7 +27,7 @@ def test_dot_orientation_and_independent_sides(style):
     assert composer.compose("⿰氵半\U000e0101")[1].origin != "host 泮"
 
 
-def test_nested_row_keeps_its_leaf_offsets_and_exclusions():
+def test_nested_row_keeps_its_leaf_offsets_and_exclusions(monkeypatch):
     from han_compose.dot_pairs import prepare_pairs
 
     path = cache_root() / "fonts" / C.STYLES["sans"].font.file
@@ -44,6 +44,9 @@ def test_nested_row_keeps_its_leaf_offsets_and_exclusions():
     composer.exclude.add("肖\U000e0103")
     assert prepare_pairs(tree, composer) == (tree, [])
     composer.exclude.clear()
+    monkeypatch.setitem(composer.font.variants, (ord("肖"), 0xE0103), composer.font._name("肖"))
+    original, prepared = prepare_pairs(tree, composer)
+    assert original == tree and len(prepared) == 1
     mirrored = C.parse("⿰氵⿾肖\U000e0101")
     assert prepare_pairs(mirrored, composer) == (mirrored, [])
 

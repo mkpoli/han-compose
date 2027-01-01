@@ -100,7 +100,10 @@ def prepare_pairs(tree, composer):
                     prepared = _native_pair(composer, pair[index], 5 if form[0] == "半" else 7, bool(index))
                     if prepared is not None:
                         pairs.append((leaf, prepared))
-                        node = ("⿰", left, canonical)
+                        # Only alias selectors missing from Noto. A custom font can
+                        # draw E0102/E0103 itself, even when the row resolves as one part.
+                        if form != canonical and not composer.font.own(form):
+                            node = ("⿰", left, canonical)
         children = tuple(visit(child) for child in node[1:])
         return None if None in children else (node[0], *children)
 
