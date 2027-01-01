@@ -7212,6 +7212,8 @@ export class Composer {
       return this.shares(op, children, region, atRoot, crown, contact)
     const stroke = op === '⿸' && this.strokeEnclosure(children, region)
     if (stroke) return stroke
+    const hookless = op === '⿺' && this.hooklessBi(children, region)
+    if (hookless) return hookless
     const legs = !this.separate && op === '⿸' && this.legEnclosure(children, region)
     if (legs) return legs
     const yan = !this.separate && op === '⿸' && this.yanEnclosure(children, region)
@@ -8442,6 +8444,32 @@ export class Composer {
    * stroke goes to the upper left and the operand, drawn smaller, to the lower right.
    * @param {(string | any[])[]} children @param {number[]} region
    */
+  /** Hookless 匕 (`⿺𠃊丿` / `⿺𠃊㇒`, as atop `慎 E0101` `⿰忄⿳⿺𠃊丿⿺𠃊目八`): `𠃊` is kept at
+   *  匕's compact horizontal proportion and paired with the face's native shallow `FALLING_TOP`
+   *  (`㇒T`) stroke rather than a crushed vertical `丿`. */
+  hooklessBi(children, region) {
+    const [outer, inner] = children
+    if (outer !== '𠃊' || (inner !== '丿' && inner !== '㇒')) return null
+    if (this.excluded('𠃊') || this.excluded(inner)) return null
+    const outerGlyph = this.cutStroke('𠃊') ?? this.drawnGlyph('𠃊', true)
+    const cutFall = !this.excluded('㇒') ? this.cutStroke(FALLING_TOP) : null
+    const slashGlyph = cutFall ?? (!this.excluded('㇒') ? this.drawnGlyph('㇒', true) : null)
+    const innerKey = slashGlyph ? '㇒' : inner
+    const innerGlyph = slashGlyph ?? this.drawnGlyph(inner, true)
+    if (!outerGlyph || !innerGlyph) return null
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    // Keep 匕's graceful proportion when placed in a wide flat slot (e.g. top of 眞):
+    // cap width at 1.85× height and center horizontally.
+    const bw = Math.min(w, 1.85 * h)
+    const bx0 = x0 + (w - bw) * 0.5, bx1 = bx0 + bw
+    const outerBox = [bx0, y0, bx1, y1]
+    const innerBox = [bx0 + 0.06 * bw, y0 + 0.44 * h, bx0 + 0.88 * bw, y0 + 0.80 * h]
+    return [
+      placed(outerGlyph, outerGlyph.box, outerBox, this.ink('𠃊'), 'glyph 𠃊'),
+      placed(innerGlyph, innerGlyph.box, innerBox, this.ink(innerKey), cutFall ? `stroke ${FALLING_TOP}` : `glyph ${innerKey}`),
+    ]
+  }
+
   strokeEnclosure(children, region) {
     const [outer, inner] = children
     if (this.partial || typeof outer !== 'string' || !this.stroked(outer) || this.host('⿸', 0, outer, [inner], region)) return null
