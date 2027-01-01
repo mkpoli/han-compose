@@ -1026,3 +1026,30 @@ def test_thin_bar_in_binary_vertical_shares_stays_thin():
     bar_h = parts[1].target[3] - parts[1].target[1]
     top_h = parts[0].target[3] - parts[0].target[1]
     assert bar_h < top_h * 0.35
+    # Even in a tiny vertical region, the binary thin-bar gap stays bounded without inverting boxes.
+    tiny = c._shares("⿱", ["𠂉", "一"], (0.0, 0.0, 262.0, 40.0))
+    for part in tiny:
+        assert part.target[3] > part.target[1]
+
+
+def test_described_sweep_clamps_stacked_foot_split_and_keeps_enclosed_mu_inside_band():
+    glyph = compose.Part([rectangle((0, 0, 100, 100))])
+    f = SimpleNamespace(
+        glyph=lambda ch: glyph,
+        own=lambda ch: True,
+        has=lambda ch: True,
+        stem=((50.0, 40.0), (60.0, 50.0)),
+        style=SimpleNamespace(name="fangsong"),
+    )
+    c = compose.Composer(f, {}, hosted=False, weighted=False)
+    c._learned_boxes = lambda *a: [(0, 100, 400, 200), (0, 0, 1000, 80)]
+    c._enclosing_foot = lambda *a: None
+    c._tuck_sweep_upper = lambda *a: None
+    c._room = lambda *a: None
+    c._node = lambda n, b: [compose.Placed(glyph, glyph.box, b, origin=str(n))]
+    parts, _ = c._described_sweep("⿺", ("⿳", "⺈", "田", ("⿺", "儿", "厶")), (0, 0, 1000, 200), "斗", (500, 90, 1000, 200), (0, 0, 1000, 200))
+    foot, mu, upper = parts
+    assert foot.target[3] <= 200 * 0.44 + 1e-6
+    assert mu.target[1] >= foot.target[1] + (foot.target[3] - foot.target[1]) * 0.25
+    assert mu.target[3] <= foot.target[3] + 1e-6
+    assert upper.target[3] >= 200 * 0.98 - 1e-6

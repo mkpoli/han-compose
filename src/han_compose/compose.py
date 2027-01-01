@@ -3692,9 +3692,18 @@ class Composer:
         right = min(top[2], inner_box[0] - FACING[0])
         if right - box[0] < (box[2] - box[0]) / 4:
             return None
-        # Keep the foot clear of the upper part's underside when the learned stack overlaps them.
-        low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
-        low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
+        # Keep the foot clear of the upper part's underside and balance the vertical split for 3-part stacks
+        # (e.g. ⿳𠂉一乙, ⿳⺈田⿺儿厶, ⿳十日九) so the foot neither flattens nor crushes the two upper parts.
+        box_h = box[3] - box[1]
+        stacked_top = isinstance(outer[1], tuple) and outer[1][0] in ("⿱", "⿳")
+        if stacked_top and box_h > 0:
+            low_h = min(max(raw_low[3] - box[1], 0.34 * box_h), 0.44 * box_h)
+            low_top = min(box[1] + low_h, max(top[1] - FACING[1] * 0.5, box[1] + 0.34 * box_h))
+            low = (box[0], box[1], box[2], low_top)
+            top = (top[0], max(top[1], low[3] + FACING[1] * 0.7), top[2], max(top[3], box[3] - 0.02 * box_h))
+        else:
+            low_top = min(raw_low[3], top[1] - FACING[1] * 0.5)
+            low = (raw_low[0], raw_low[1], raw_low[2], low_top) if low_top > raw_low[1] else raw_low
         foot_node = outer[2]
         if drawn_foot is not None:
             raw_below = [replace(drawn_foot, target=(box[0], low[1], box[2], low[3]))]
@@ -3712,10 +3721,12 @@ class Composer:
             # Find the right-facing leg's vertical stem x from the last contour of the foot.
             leg_right = max(p.target[0] for p in base_final)
             stem_w = self.font.stem[0][0]
+            stem_h = self.font.stem[1][0]
             sub_x0 = max(leg_right + stem_w * 1.4, right + FACING[0] * 0.4)
             sub_w = min((low[2] - low[0]) * 0.28, max(1.0, low[2] - sub_x0 - FACING[0] * 0.6))
-            sub_h = (low[3] - low[1]) * 0.44
-            sub_y0 = low[1] + (low[3] - low[1]) * 0.16
+            low_span = low[3] - low[1]
+            sub_y0 = min(max(low[1] + low_span * 0.26, low[1] + stem_h * 1.9), low[1] + low_span * 0.55)
+            sub_h = min(low_span * 0.48, max(1.0, low[3] - sub_y0))
             sub_box = (sub_x0, sub_y0, max(sub_x0 + 1.0, sub_x0 + sub_w), sub_y0 + sub_h)
             sub_parts = self._node(foot_node[2], sub_box)
             _fit_inside(base_final, sub_parts, low, stem_w, room=sub_box)
@@ -9849,6 +9860,8 @@ class Composer:
                 for k in range(n):
                     if caps[k] is None:
                         weights[k] += surplus * (weights[k] / other_sum)
+                if n == 2:
+                    gap = max(gap, min(0.35, FACING[1] / max(region[axis + 2] - region[axis], 1.0)))
         fit = (1 - gap * (len(children) - 1)) / sum(weights)
         lo, span = region[axis], region[axis + 2] - region[axis]
         across_boxes = None
