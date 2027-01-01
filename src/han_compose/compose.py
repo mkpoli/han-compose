@@ -584,6 +584,13 @@ def _selector(char: str) -> bool:
     return 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF
 
 
+def _variant_base(key: object) -> str | None:
+    """The base character of a variation sequence (`衣󠄁` -> `衣`), or None."""
+    if isinstance(key, str) and len(key) == 2 and _selector(key[1]):
+        return key[0]
+    return None
+
+
 @cache
 def _compatibility_by_base() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
@@ -5207,22 +5214,25 @@ class Composer:
                 return ('⿱', ('⿲', '弓', inner, '弓'), '鬲')
             if op == "⿹" and key(outer) == "⿰⿳士冖一殳":
                 return ('⿰', ('⿱', ('⿳', '士', '冖', '一'), inner), '殳')
+            outer_base = unicodedata.normalize("NFC", _variant_base(outer) or outer) if isinstance(outer, str) else None
+            if op == "⿴" and (outer_base == "林" or key(outer) == "⿰木木"):
+                return ("⿲", "木", inner, "木")
             sides = {"行": ("彳", "亍"), "弜": ("弓", "弓"), "玨": ("𤣩", "王"),
                      "辡": ("辛", "辛"), "雔": ("隹", "隹")}
-            if op == "⿴" and isinstance(outer, str) and outer in sides:
-                left, right = sides[outer]
+            if op == "⿴" and outer_base in sides:
+                left, right = sides[outer_base]
                 return ("⿲", left, inner, right)
-            if (op, outer) == ("⿴", "衣"):
+            if (op, outer_base) == ("⿴", "衣"):
                 return ("⿳", "亠", inner, "𧘇")
-            if (op, outer) == ("⿸", "𭤨"):
+            if (op, outer_base) == ("⿸", "𭤨"):
                 return ("⿰", "方", ("⿱", "𠂉", inner))
-            if op == "⿴" and (outer == "𨺅" or key(outer) == "⿰𨸏⿾𨸏"):
+            if op == "⿴" and (outer_base == "𨺅" or key(outer) == "⿰𨸏⿾𨸏"):
                 return ("⿲", "𨸏", inner, ("⿾", "𨸏"))
-            if (op, outer) == ("⿹", "頃"):
+            if (op, outer_base) == ("⿹", "頃"):
                 return ("⿰", ("⿱", "匕", inner), "頁")
             if op == "⿴" and key(outer) in ("⿰⿱口口⿱口口", "⿱⿰口口⿰口口"):
                 return ("⿳", ("⿰", "口", "口"), inner, ("⿰", "口", "口"))
-            if (op, outer) == ("⿴", "㗊"):
+            if (op, outer_base) == ("⿴", "㗊"):
                 return ("⿳", "吅", inner, "吅")
             if (op, outer) == ("⿸", "倝"):
                 return ("⿰", "𠦝", ("⿱", "𠆢", inner))
