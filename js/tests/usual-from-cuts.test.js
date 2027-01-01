@@ -55,3 +55,57 @@ test('a host band that ends below its foot leaves the lower box to the network',
   const [, plainUnder] = composer(cuts).predict('⿱', ['𡗗', '石'])
   expect(under.map(Math.round)).toEqual(plainUnder.map(Math.round))
 })
+
+test('such a top gives way as far as the network moves it from the parts its hosts hold', () => {
+  // The more outlines the lower part has, the higher this network sets the seam between the two.
+  const bent = data.slice(), lowerCount = 1 + 81 + 9
+  bent[lowerCount * 8 + 1] = 0.3
+  bent[lowerCount * 8 + 7] = 0.3
+  const seam = { ...layout, seeds: [[{ w: { rows, cols: 8, data: bent }, b: new Float32Array(8) }]] }
+  const records = /** @type {Record<string, any>} */ ({ 勹: { ...character('勹', box), o: 1, f: zero },
+    大: { ...character('大', box), o: 2, f: zero }, 背: { ...character('背', box), o: 5, f: zero },
+    一: { ...character('一', box), o: 1, f: zero } })
+  const held = [{ ...cut('𡗛', [90, 364, 855, 848]), ok: ['大'], fr: [49, -75, 962, 848], g: -70 }]
+  const c = new Composer({ manifest: { constants, spelled: [] }, layout: seam, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  const over = c.predict('⿱', ['勹', '大']), dense = c.predict('⿱', ['勹', '背']), simple = c.predict('⿱', ['勹', '一'])
+  expect(over[0].map(Math.round)).toEqual([90, 364, 855, 848])
+  const raised = 300 * (Math.log1p(5) - Math.log1p(2)) / 3
+  expect(dense[0][1]).toBeCloseTo(364 + raised, 3)
+  // The head of the part below rises with the foot of the top.
+  expect(dense[1][3] - over[1][3]).toBeCloseTo(raised, 3)
+  // A moderate sparse-bottom downward shift is allowed when top growth and lower height stay bounded;
+  // an extreme downward shift (e.g. a thin bar below) is rejected so the top never crushes the bottom.
+  expect(simple[0][1]).toBeLessThan(364)
+  expect(364 - simple[0][1]).toBeLessThanOrEqual((848 - 364) * 0.35)
+  expect(simple[1][3] - simple[1][1]).toBeGreaterThanOrEqual(180)
+  // Extreme downward shift (exceeding 35% top growth) is rejected and keeps cut box [364..848].
+  const crushData = data.slice()
+  crushData[lowerCount * 8 + 1] = 2.0
+  crushData[lowerCount * 8 + 7] = 2.0
+  const crushLayout = { ...layout, seeds: [[{ w: { rows, cols: 8, data: crushData }, b: new Float32Array(8) }]] }
+  const cCrush = new Composer({ manifest: { constants, spelled: [] }, layout: crushLayout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  expect(cCrush.predict('⿱', ['勹', '一'])[0][1]).toBe(364)
+  // Extreme upward head overshoot (pushing lower head far above lifted top foot) is rejected.
+  const overshootData = data.slice()
+  overshootData[lowerCount * 8 + 1] = 0.3
+  overshootData[lowerCount * 8 + 7] = 2.0
+  const overshootLayout = { ...layout, seeds: [[{ w: { rows, cols: 8, data: overshootData }, b: new Float32Array(8) }]] }
+  const cOver = new Composer({ manifest: { constants, spelled: [] }, layout: overshootLayout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  expect(cOver.predict('⿱', ['勹', '背'])[0][1]).toBe(364)
+  // A cut top that would be squeezed below its minimum retained height keeps its cut box.
+  held[0].b[1] = 770
+  const thin = c.predict('⿱', ['勹', '背'])
+  expect(thin[0].map(Math.round)).toEqual([90, 770, 855, 848])
+  // Opposing shifts (foot up, head down) do not widen the seam.
+  held[0].b[1] = 364
+  const opposedData = data.slice()
+  opposedData[lowerCount * 8 + 1] = 0.3
+  opposedData[lowerCount * 8 + 7] = -0.3
+  const opposedLayout = { ...layout, seeds: [[{ w: { rows, cols: 8, data: opposedData }, b: new Float32Array(8) }]] }
+  const cOpposed = new Composer({ manifest: { constants, spelled: [] }, layout: opposedLayout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  expect(cOpposed.predict('⿱', ['勹', '背'])[0][1]).toBe(364)
+})
