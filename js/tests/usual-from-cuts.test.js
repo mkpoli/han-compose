@@ -63,17 +63,31 @@ test('such a top gives way as far as the network moves it from the parts its hos
   bent[lowerCount * 8 + 7] = 0.3
   const seam = { ...layout, seeds: [[{ w: { rows, cols: 8, data: bent }, b: new Float32Array(8) }]] }
   const records = /** @type {Record<string, any>} */ ({ 勹: { ...character('勹', box), o: 1, f: zero },
-    大: { ...character('大', box), o: 1, f: zero }, 背: { ...character('背', box), o: 5, f: zero } })
+    大: { ...character('大', box), o: 2, f: zero }, 背: { ...character('背', box), o: 5, f: zero },
+    一: { ...character('一', box), o: 1, f: zero } })
   const held = [{ ...cut('𡗛', [90, 364, 855, 848]), ok: ['大'], fr: [49, -75, 962, 848], g: -70 }]
   const c = new Composer({ manifest: { constants, spelled: [] }, layout: seam, rec: (/** @type {string} */ key) => records[key] ?? null,
     hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
-  const over = c.predict('⿱', ['勹', '大']), dense = c.predict('⿱', ['勹', '背'])
+  const over = c.predict('⿱', ['勹', '大']), dense = c.predict('⿱', ['勹', '背']), simple = c.predict('⿱', ['勹', '一'])
   expect(over[0].map(Math.round)).toEqual([90, 364, 855, 848])
-  const raised = 300 * (Math.log1p(5) - Math.log1p(1)) / 3
+  const raised = 300 * (Math.log1p(5) - Math.log1p(2)) / 3
   expect(dense[0][1]).toBeCloseTo(364 + raised, 3)
   // The head of the part below rises with the foot of the top.
   expect(dense[1][3] - over[1][3]).toBeCloseTo(raised, 3)
-  held[0].b[1] = 780
+  // A simpler lower part never drags the rare top downward past its cut foot.
+  expect(simple[0][1]).toBe(364)
+  expect(simple[1][3]).toBeLessThanOrEqual(over[1][3])
+  // A cut top that would be squeezed below its minimum retained height keeps its cut box.
+  held[0].b[1] = 770
   const thin = c.predict('⿱', ['勹', '背'])
-  expect(thin[0][1]).toBeLessThan(thin[0][3])
+  expect(thin[0].map(Math.round)).toEqual([90, 770, 855, 848])
+  // Opposing shifts (foot up, head down) do not widen the seam.
+  held[0].b[1] = 364
+  const opposedData = data.slice()
+  opposedData[lowerCount * 8 + 1] = 0.3
+  opposedData[lowerCount * 8 + 7] = -0.3
+  const opposedLayout = { ...layout, seeds: [[{ w: { rows, cols: 8, data: opposedData }, b: new Float32Array(8) }]] }
+  const cOpposed = new Composer({ manifest: { constants, spelled: [] }, layout: opposedLayout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  expect(cOpposed.predict('⿱', ['勹', '背'])[0][1]).toBe(364)
 })
