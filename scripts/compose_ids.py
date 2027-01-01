@@ -40,6 +40,7 @@ from han_compose import (
     compose_standalone,
     decompose_cuts,
     kanjivg_cuts,
+    text,
     web_export,
 )
 from han_compose.vocab import ROOT, cache_root
@@ -187,6 +188,40 @@ def draw_stream(style: str = STYLE) -> None:
         sys.stdout.write(json.dumps({"sequence": seq, "svg": svg}, ensure_ascii=False) + "\n")
         sys.stdout.flush()
     composer.exclude = set()
+
+
+@app.command("draw-text")
+def draw_text(
+    source: str = typer.Argument(..., metavar="TEXT|FILE|-", help="the text, a UTF-8 file of it, or - for stdin"),
+    out: Path = typer.Option(..., "--out", help="the .svg or .png to write"),
+    style: str = STYLE,
+    title: str = typer.Option("", "--title", help="a larger line over the text, or a column before it"),
+    vertical: bool = typer.Option(False, "--vertical", help="columns from right to left"),
+    size: float = typer.Option(64, "--size", help="pixels to a character"),
+    wrap: float = typer.Option(0, "--wrap", help="break lines longer than this many characters"),
+    leading: float = typer.Option(0, "--leading", help="characters from line to line; 1.5 unless given, more with glosses"),
+    spacing: float = typer.Option(0, "--spacing", help="characters added between two characters"),
+) -> None:
+    """Set a text that mixes ordinary characters and sequences as one picture (`han_compose.text`).
+    `{base|gloss}` sets a small gloss. What cannot be drawn is framed and listed on stderr, and ends
+    the command with 1."""
+    if out.suffix.lower() not in (".svg", ".png"):
+        raise typer.BadParameter("--out must end in .svg or .png.")
+    _collect_less()
+    body = source
+    if source == "-":
+        body = sys.stdin.read()
+    elif "\n" not in source and len(source.encode()) < 256 and Path(source).is_file():
+        body = Path(source).read_text(encoding="utf-8")
+    drawing = text.set_text(_composer(style), body, title=title, vertical=vertical, size=size, wrap=wrap, leading=leading, spacing=spacing)
+    if out.suffix.lower() == ".png":
+        out.write_bytes(drawing.png())
+    else:
+        out.write_text(drawing.svg(), encoding="utf-8")
+    print(f"{out}\t{drawing.width}x{drawing.height}")
+    if drawing.missing:
+        print("not drawn: " + " ".join(drawing.missing), file=sys.stderr)
+        raise typer.Exit(1)
 
 
 #: Where `variants` writes, and whether its sheet draws a form another form already draws.

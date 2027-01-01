@@ -4,9 +4,11 @@
 // marks that may trail one. It reads the same notation the composer is given: zi.tools stroke chains,
 // Emoji and jamo runs as one part, an operator's modifier, a slot (⬚, or ＋ as older drafts write it).
 import properties from '../data/unicode/properties.json' with { type: 'json' }
+import { gaModifierAt, isGAModifier, parseContactModifier } from './ga-contact.js'
+export { gaModifierAt, isGAModifier, parseContactModifier }
 
 /** A component: its text, with any variation selector. @typedef {string} Component */
-/** @typedef {{ op: string, parts: Part[], note?: string, marks?: string }} Node */
+/** @typedef {{ op: string, parts: Part[], note?: string, ga?: string, marks?: string }} Node */
 /** @typedef {Component | Node | null} Part A part; null is a slot still to fill. */
 
 /** The operators, by how many operands they take. */
@@ -337,8 +339,10 @@ function readDescription(sequence, customs) {
     }
     const note = MODIFIABLE.has(char) ? modifierAt(chars, at) : ''
     if (note) at += [...note].length + 2
+    const ga = gaModifierAt(chars, at)
+    if (ga) at += [...ga].length + 3
     const parts = Array.from({ length: n }, read)
-    return note ? { op: char, parts, note } : { op: char, parts }
+    return { op: char, parts, ...(note ? { note } : {}), ...(ga ? { ga } : {}) }
   }
   let tree = read()
   // Loose marks trail the whole description; where a mark fills an operand, it is that operand.
@@ -355,7 +359,9 @@ function readDescription(sequence, customs) {
  * An operator with its modifier written after it.
  * @param {Node} node
  */
-const operatorText = node => node.op + (node.note && isModifier(node.op, node.note) ? `[${node.note}]` : '')
+const operatorText = node => node.op
+  + (node.note && isModifier(node.op, node.note) ? `[${node.note}]` : '')
+  + (node.ga && isGAModifier(node.ga) ? `[@${node.ga}]` : '')
 
 /** A tree written back as a description, an empty slot as ⬚. @param {Part} tree @returns {string} */
 export const writeDescription = tree => isEmpty(tree) ? EMPTY : isNode(tree) ? operatorText(tree) + tree.parts.map(writeDescription).join('') + (tree.marks ?? '') : tree ?? EMPTY
@@ -399,6 +405,8 @@ function endOf(chars, at, customs) {
   let end = at + 1
   const note = MODIFIABLE.has(char) ? modifierAt(chars, end) : ''
   if (note) end += [...note].length + 2
+  const ga = gaModifierAt(chars, end)
+  if (ga) end += [...ga].length + 3
   for (let k = 0; k < n && end >= 0; k++) end = endOf(chars, end, customs)
   return end
 }
@@ -436,7 +444,7 @@ export function withMarks(tree, marks) {
  *  @param {Part} part @returns {{ base: Part, marks: string }} */
 export function splitMarks(part) {
   if (!isNode(part)) return { base: part ?? null, marks: '' }
-  const node = { op: part.op, parts: part.parts, ...(part.note ? { note: part.note } : {}) }
+  const node = { op: part.op, parts: part.parts, ...(part.note ? { note: part.note } : {}), ...(part.ga ? { ga: part.ga } : {}) }
   return { base: node, marks: part.marks ?? '' }
 }
 
@@ -482,7 +490,7 @@ export function normalizeMarks(tree) {
     }
     const parts = part.parts.map(strip)
     if (part.marks) found.push(part.marks)
-    return { op: part.op, parts, ...(part.note ? { note: part.note } : {}) }
+    return { op: part.op, parts, ...(part.note ? { note: part.note } : {}), ...(part.ga ? { ga: part.ga } : {}) }
   }
   const base = strip(tree)
   return found.length ? withMarks(base, found.join('')) : tree
