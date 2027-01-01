@@ -126,6 +126,7 @@ import { airedBox, insetBox, HALBERD_FRAMES, holdsInHalberd, isBox, isDense, isF
 import { outlineDigest } from './sha256.js'
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
+import { crossingFrame, crossingSeat, seatBox, seatedContours } from './crossing-seats.js'
 import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
 import numberedFiveContext from '../data/numbered-five-context.json' with { type: 'json' }
 import fangsongZero from './fangsong-zero.json' with { type: 'json' }
@@ -13799,6 +13800,8 @@ export class Composer {
     if (flanked) return flanked
     const fireBa = nonTrivialNote ? null : this.fireBaOverlay(children, region)
     if (fireBa) return fireBa
+    const seats = nonTrivialNote ? null : this.crossingSeats(children, region)
+    if (seats) return seats
     const C = this.C, keys = children.map(keyOf), usable = this.overlayTeachers(children)
     if (!usable.length && children.length === 2) {
       const outer = this.node(children[0], region)
@@ -13838,6 +13841,29 @@ export class Composer {
       }
       return this.node(child, box)
     })
+  }
+
+  /** The parts of a crossing, each in the place it has in `crossing-seats.json`: the table gives every
+   *  part the heights and widths its strokes take in the finished character (the bar of 木 above the two
+   *  目 of 𥈸, its legs below them), and the part is stretched between them with its stroke thickness
+   *  kept. Null where the table holds no such crossing. */
+  crossingSeats(children, region) {
+    if (children.length !== 2) return null
+    const seat = crossingSeat(keyOf(children[0]), keyOf(children[1]))
+    if (!seat) return null
+    const frame = crossingFrame(seat, region)
+    try {
+      return seat.p.flatMap(part => {
+        const [ch] = part, glyph = this.excluded(ch) ? null : this.glyph(ch)
+        if (!glyph) return this.node(ch, seatBox(frame, part))
+        const contours = seatedContours(glyph, frame, part), box = union(contours.map(c => pointsBox(c.light)))
+        return [placed(derived(glyph, contours, box), box, box, this.ink(ch), `seat ${ch}`)]
+      })
+    } catch (error) {
+      // A part this face cannot draw leaves the crossing to the other layouts.
+      if (error instanceof LookupError) return null
+      throw error
+    }
   }
 
   /** Native X-00103 ({104} / U+ECF9 = ⿰夕⿺乀𰀪) for faces whose export lacks it: combines

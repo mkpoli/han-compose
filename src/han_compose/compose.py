@@ -7311,6 +7311,12 @@ class Composer:
         seated = self._stem_seated(children, region) if plain else None
         if seated is not None:
             return self._node(seated, region)
+        if plain:
+            from . import crossing_seats
+
+            crossed = crossing_seats.place(self, children, region, self._node)
+            if crossed is not None:
+                return crossed
         keys = [key(c) for c in children]
         teachers = []
         if self.hosted:
