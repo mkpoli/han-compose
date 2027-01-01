@@ -36,6 +36,7 @@ A side-by-side pair over a part with one middle stem is seated either side of it
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import math
 import os
@@ -1399,6 +1400,38 @@ class Fallback:
         return (self.font if os.getpid() == self.opener else TTFont(self.path)).getGlyphSet()
 
 
+_MAO_VARIANTS: dict | None = None
+_OPS_TOKEN = re.compile(r"M|L|Q(\d+)(\*?)")
+
+
+def _mao_variants() -> dict:
+    global _MAO_VARIANTS
+    if _MAO_VARIANTS is None:
+        packaged = Path(__file__).with_name("mao-variants.json")
+        path = packaged if packaged.exists() else ROOT / "js/src/mao-variants.json"
+        _MAO_VARIANTS = json.loads(path.read_text()) if path.exists() else {}
+    return _MAO_VARIANTS
+
+
+def _decode_mao_variant(record: dict) -> Part:
+    contours = []
+    width = tuple(record["w"]) if "w" in record else None
+    for ops_str, light_b64, delta_b64 in record["p"]:
+        ops: list[tuple[str, int, bool]] = []
+        for m in _OPS_TOKEN.finditer(ops_str):
+            tok = m.group(0)
+            if tok == "M":
+                ops.append(("moveTo", 1, False))
+            elif tok == "L":
+                ops.append(("lineTo", 1, False))
+            else:
+                ops.append(("qCurveTo", int(m.group(1)), bool(m.group(2))))
+        lo = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2)
+        d = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2)
+        contours.append(Contour(ops, lo / 4.0, (lo + d) / 4.0, width=width))
+    return Part(contours)
+
+
 class Font:
     """A style's variable font with a `wght` axis, read at weight 400 and at the style's `heavy`, and
     static fonts that draw what it lacks: a glyph from one of those has one set of points, and its
@@ -1517,13 +1550,19 @@ class Font:
         return [char + chr(selector) for (point, selector), name in sorted(self.variants.items())
                 if point == ord(char) and name is not None and name != base]
 
+    def _mao_variant(self, char: str) -> dict | None:
+        if char not in ("冒\U000E0101", "冒\U000E0103"):
+            return None
+        pair = _mao_variants().get(self.style.name)
+        return pair[0 if char == "冒\U000E0101" else 1] if pair else None
+
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
-        return self._name(char) is not None
+        return self._name(char) is not None or self._mao_variant(char) is not None
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if self._name(char) is not None:
+        if self._name(char) is not None or self._mao_variant(char) is not None:
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1533,7 +1572,8 @@ class Font:
 
     def has(self, char: str) -> bool:
         char = full_form(char) or char
-        return self._name(char) is not None or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
+        return (self._name(char) is not None or self._mao_variant(char) is not None
+                or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)))
 
     @cached_property
     def sha256(self) -> str:
@@ -1561,7 +1601,9 @@ class Font:
             return self.glyph(whole)
         part = None
         name = self._name(char)
-        if name is None and len(char) == 1:
+        if name is None and (variant := self._mao_variant(char)) is not None:
+            part = _decode_mao_variant(variant)
+        elif name is None and len(char) == 1:
             for fallback in self.fallbacks:
                 if ord(char) in fallback.cmap:
                     scale = fallback.scale
@@ -3146,7 +3188,7 @@ class Composer:
         encoded = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
         if isinstance(node, tuple) and (encoded is None or encoded in self.exclude):
             return self._sketch(node)
-        return None if encoded in self.exclude else self.font.glyph(encoded)
+        return None if encoded in self.exclude or self._mao_donor_excluded(encoded) else self.font.glyph(encoded)
 
     def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
         """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
@@ -5601,10 +5643,20 @@ class Composer:
         own = self._yen_glyph()
         return own is not None and self._stretch(own.box, box) <= YEN_STRETCH
 
+    def _mao_donor_excluded(self, char: str) -> bool:
+        if char not in ("冒\U000E0101", "冒\U000E0103"):
+            return False
+        if self.font._name(char) is not None:
+            return False
+        return (char in self.exclude or "冒" in self.exclude
+                or (self._style_name == "pen-writing" and "二" in self.exclude))
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
+        if self._mao_donor_excluded(char):
+            return None
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
         if char == "円" and (yen := self._yen_glyph()) is not None:

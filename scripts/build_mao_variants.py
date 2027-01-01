@@ -1,4 +1,4 @@
-"""Fit the two open tops of 冒 to the brush faces (project environment with skia-pathops 0.9.2).
+"""Fit the two open tops of 冒 to all six faces (project environment with skia-pathops 0.9.2).
 
 GlyphWiki contributors, dump 2026-11-15, https://glyphwiki.org/wiki/u5192-ue0101
 and https://glyphwiki.org/wiki/u5192-g. See also Unicode Consortium, IVD 2026-08-03,
@@ -10,6 +10,7 @@ whether the inner strokes reach the left side.
 import json
 from pathlib import Path
 
+import numpy as np
 import pathops
 from fontTools.pens.recordingPen import RecordingPen
 
@@ -17,6 +18,7 @@ from build_ucv_dot_forms import Face, bounds, box, composer, fit, outline
 from han_compose import compose as C, web_export
 
 OUT = Path(__file__).resolve().parents[1] / "js/src/mao-variants.json"
+PY_OUT = Path(__file__).resolve().parents[1] / "src/han_compose/mao-variants.json"
 
 
 def upper(face, style, joined):
@@ -59,7 +61,47 @@ def upper(face, style, joined):
     return body
 
 
+def _detach_bar(points: np.ndarray, target_left: float) -> np.ndarray:
+    """Horizontally inset the left end of an upper inner bar to `target_left` while keeping its
+    right end (and any serif) fixed in place."""
+    out = points.copy()
+    x0 = float(out[:, 0].min())
+    x1 = float(out[:, 0].max())
+    if x1 <= x0 or target_left <= x0:
+        return out
+    scale = (x1 - target_left) / (x1 - x0)
+    out[:, 0] = x1 - (x1 - out[:, 0]) * scale
+    return out
+
+
+def pair_noto(style):
+    """Build E0101 (native Noto IVS) and E0103 (bars detached from left wall) from Noto's own
+    light and heavy masters — zero foreign font fallback."""
+    font = C.Font.of(style)
+    native = font.glyph("冒\U000E0101")
+    assert native is not None, f"expected native 冒 E0101 in {style}"
+    # Trigger lazy heavy weighing on all contours before serializing.
+    for c in native.contours:
+        _ = c.heavy
+    yield {"v": 1, **web_export.part_record(native)}
+
+    # Identify the two upper inner bars (y_min > 450, narrow horizontal bars inside the top 冂).
+    bar_indices, target_left = {"sans": ({3, 4}, 245.0), "serif": ({7, 8}, 250.0)}[style]
+    detached = []
+    for i, c in enumerate(native.contours):
+        if i in bar_indices:
+            light = _detach_bar(c.light, target_left)
+            heavy = _detach_bar(c.heavy, target_left)
+            detached.append(C.Contour(c.ops, light, heavy, c.width))
+        else:
+            detached.append(C.Contour(c.ops, c.light.copy(), c.heavy.copy(), c.width))
+    yield {"v": 1, **web_export.part_record(C.Part(detached))}
+
+
 def pair(style):
+    if style in ("sans", "serif"):
+        yield from pair_noto(style)
+        return
     font = C.Font.of(style)
     face = Face(font.font)
     for joined in (True, False):
@@ -74,5 +116,7 @@ def pair(style):
 
 
 if __name__ == "__main__":
-    data = {s: list(pair(s)) for s in ("woodblock", "fangsong", "regular", "pen-writing")}
-    OUT.write_text(json.dumps(data, indent=2) + "\n")
+    data = {s: list(pair(s)) for s in ("sans", "serif", "woodblock", "fangsong", "regular", "pen-writing")}
+    payload = json.dumps(data, indent=2) + "\n"
+    OUT.write_text(payload)
+    PY_OUT.write_text(payload)
