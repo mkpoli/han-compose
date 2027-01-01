@@ -232,5 +232,9 @@ it('opens the upper bar of 䖝 with the drawing of 𭕿, including inside a row 
     expect(row.parts[0].origin).toBe(reference.parts[0].origin)
     const numbered = await compose(src, '㇯[1]䖝一', options)
     expect(numbered.d).not.toBe(reference.d)
+    if (!['sans', 'serif'].includes(fontStyle)) {
+      const noKan = await compose(src, '㇯䖝一', { ...options, exclude: ['凵'] })
+      expect(noKan.d).not.toBe(reference.d)
+    }
   }
 })

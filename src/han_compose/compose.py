@@ -675,7 +675,7 @@ CHAIN_CORRECTIONS = {
 
 
 @cache
-def _open_chong(style: str) -> tuple[str, Part] | None:
+def _open_chong(style: str) -> tuple[tuple[str, ...], Part] | None:
     """The open 䖝 cut from each face that lacks 𭕿, shared with the JS composer."""
     from .decompose_cuts import _decode_ops
 
@@ -687,7 +687,8 @@ def _open_chong(style: str) -> tuple[str, Part] | None:
     for ops, coords in form["contours"]:
         points = np.asarray(coords, dtype=float).reshape(-1, 2)
         contours.append(Contour(_decode_ops(ops), points, points))
-    return form["donor"], Part(contours)
+    donors = tuple(form.get("donors") or (form["donor"], "凵"))
+    return donors, Part(contours)
 
 
 @cache
@@ -6310,9 +6311,9 @@ class Composer:
         # 𭕿 lacks the first segment of 𠃍. Removing a whole 一 takes the base of 䖝.
         if text == "㇯䖝一" and "𭕿" not in self.exclude and not self._excludes_leaf(node):
             cut = _open_chong(style) if style else None
-            if cut and cut[0] not in self.exclude:
+            if cut and not any(d in self.exclude for d in cut[0]):
                 part = cut[1]
-                return [Placed(part, part.box, region, origin=f"{cut[0]} → 𭕿", fixed=True)]
+                return [Placed(part, part.box, region, origin=f"{cut[0][0]} → 𭕿", fixed=True)]
             if (glyph := self.font.glyph("𭕿")) is not None:
                 return [self._place(glyph, region, self.ink("𭕿"), "glyph 𭕿")]
         recorded = recorded_chain_char(text)
