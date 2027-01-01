@@ -458,6 +458,7 @@ FILLED_TOP_FRAMES: dict[str, tuple[str, str]] = {
 }
 #: Chevron roofs that stand above a stack rather than framing a filled top enclosure.
 ROOF_OUTERS = frozenset({"入", "人", "𠆢", "八"})
+ROOF_BAR_INNERS = frozenset({"一", "㇐", "二"})
 #: Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 COVER_ROOTS = frozenset({"冖", "宀", "穴", "雨"})
 
@@ -6210,7 +6211,13 @@ class Composer:
                 # A variant mark draws its operand as it is (`VARIANT`): the pair under it is marked.
                 while isinstance(child, tuple) and len(child) == 2 and child[0] == VARIANT:
                     child = child[1]
-                if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
+                child_axis = (
+                    1 if (isinstance(child, tuple) and len(child) == 3 and child[0] == "⿵"
+                          and isinstance(child[1], str) and child[1] in ROOF_OUTERS
+                          and isinstance(child[2], str) and child[2] in ROOF_BAR_INNERS)
+                    else (AXIS.get(child[0]) if isinstance(child, tuple) else None)
+                )
+                if isinstance(child, tuple) and len(child) == 3 and child_axis == AXIS[op]:
                     self._beside_rows[id(child)] = child
         flanking_pair = (op == "⿲" and len(children) == 3
                          and isinstance(children[0], str) and isinstance(children[2], str)
@@ -6346,6 +6353,16 @@ class Composer:
             filled = self._filled_frame(children, region)
             if filled is not None:
                 return filled
+            if isinstance(children[0], str) and children[0] in ROOF_OUTERS:
+                if not at_root and not (isinstance(children[1], str) and children[1] in ROOF_BAR_INNERS):
+                    arched = self._roof_arch(op, children, region, contact=contact)
+                    if arched is not None:
+                        return arched
+                if self.hosted and self.layout is not None and len(children) == 2:
+                    learned = self._learned("⿱", children, None if at_root else region, contact=contact)
+                    if learned is not None:
+                        return learned
+                return self._shares("⿱", children, region, at_root, contact=contact)
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -9749,6 +9766,90 @@ class Composer:
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
         return [p for group in groups for p in group]
+
+    def _roof_arch(self, op: str, children: list[Node], region: Box, contact: ContactSpec | None = None) -> list[Placed] | None:
+        """Draw a nested chevron-roof enclosure (`⿵人十` inside `⿳䶹⿵人十𠱠` or `⿰亻⿵人十`) by
+        arching the roof wide across `region` and seating the inner part cleanly inside the open
+        triangle under the roof's apex and between its legs."""
+        x0, y0, x1, y1 = region
+        w, h = x1 - x0, y1 - y0
+        if not (w > 0 and h > 0):
+            return None
+        stem = self.font.stem[0][0]
+        roof_floor = 0.24 if h > w else 0.14
+        roof_box: Box = (x0 + 0.02 * w, y0 + roof_floor * h, x1 - 0.02 * w, y1)
+        host_roof = self._host("⿱", 0, children[0], [children[1]], roof_box) if self.hosted else None
+        if host_roof is not None:
+            drawn, h_idx = host_roof
+            piece = drawn.pieces[h_idx]
+            outer = [Placed(piece, piece.box, fitted(piece.box, roof_box), native=self.ink(drawn.char), origin=f"host {drawn.char}")]
+        else:
+            outer = self._node(children[0], roof_box)
+        if not outer:
+            return None
+        ob = _ink_box(outer)
+        if ob[2] > ob[0] and ob[3] > ob[1] and (ob[2] - ob[0]) < 0.82 * (roof_box[2] - roof_box[0]):
+            target_roof = (roof_box[0], ob[1], roof_box[2], ob[3])
+            for p in outer:
+                p.target = mapped(p.target, ob, target_roof)
+        size = 96
+        rings_list = [r for p in outer for r in _rings(p.part.contours, p.contours())]
+        ink = fill(rings_list, size, region)
+        dx, dy = w / size, h / size
+        cx = (x0 + x1) / 2.0
+        c_mid, c_span = size // 2, max(2, int(size * 0.05))
+        r_apex_end = -1
+        for r in range(int(size * 0.65)):
+            if bool(ink[r, max(0, c_mid - c_span):min(size, c_mid + c_span + 1)].any()):
+                r_apex_end = r
+            elif r_apex_end >= 0:
+                break
+        apex_under_y = y1 - (r_apex_end + 1) * dy if r_apex_end >= 0 else y0 + 0.72 * h
+        r_probe = min(size - 1, max(0, int(size * 0.66)))
+        c_left, c_right = 0, size - 1
+        for c in range(c_mid, -1, -1):
+            if ink[r_probe, c]:
+                c_left = c
+                break
+        for c in range(c_mid, size):
+            if ink[r_probe, c]:
+                c_right = c
+                break
+        arch_l, arch_r = x0 + (c_left + 1) * dx, x0 + c_right * dx
+        gap = max(0.035 * min(w, h), 0.30 * stem)
+        inner_top = max(y0 + 0.32 * h, min(y0 + 0.72 * h, apex_under_y - gap))
+        leg_half = min(cx - arch_l, arch_r - cx) - gap
+        half_w = min(0.28 * w, max(0.18 * w, leg_half if leg_half > 0 else 0.24 * w))
+        inner_box: Box = (cx - half_w, y0, cx + half_w, inner_top)
+        inner = self._node(children[1], inner_box)
+        if not inner:
+            return None
+        ib0 = _ink_box(inner)
+        if ib0[2] > ib0[0] and ib0[3] > ib0[1]:
+            # Dilate outer mask by 1px to ensure crisp separation between inner strokes and sloping legs.
+            dilated = ink.copy()
+            dilated[1:, :] |= ink[:-1, :]
+            dilated[:-1, :] |= ink[1:, :]
+            dilated[:, 1:] |= ink[:, :-1]
+            dilated[:, :-1] |= ink[:, 1:]
+            def _collides(parts: list[Placed]) -> bool:
+                i_rings = [r for p in parts for r in _rings(p.part.contours, p.contours())]
+                return bool((fill(i_rings, size, region) & dilated).any())
+            if _collides(inner):
+                cur_top = ib0[3]
+                for _ in range(12):
+                    if cur_top - y0 <= 0.20 * h:
+                        break
+                    cur_top -= 0.04 * h
+                    cur_box = _ink_box(inner)
+                    next_box = (ib0[0], ib0[1], ib0[2], cur_top)
+                    for p in inner:
+                        p.target = mapped(p.target, cur_box, next_box)
+                    if not _collides(inner):
+                        break
+        if contact is not None:
+            self._apply_contact(op, [outer, inner], region, contact)
+        return [*outer, *inner]
 
     def _apply_contact(self, op: str, groups: list[list[Placed]], frame_of: Box, contact: ContactSpec) -> None:
         """Apply GA-IDS [@…] contact geometry to placed operand groups (`[outer, inner]` or `[a, b]`)."""

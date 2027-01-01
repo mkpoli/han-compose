@@ -306,6 +306,8 @@ const FILLED_TOP_FRAMES = new Map([
 // Covers whose bar below is drawn inside their width: 宀, 冖, 穴, 雨.
 const COVERS = new Set(['宀', '冖', '穴', '雨'])
 const ROOF_OUTERS = new Set(['入', '人', '𠆢', '八'])
+const ROOF_BAR_INNERS = new Set(['一', '㇐', '二'])
+const isRoofBar = n => typeof n === 'string' && ROOF_BAR_INNERS.has(n)
 const COVER_ROOTS = new Set(['冖', '宀', '穴', '雨', '&X-00004;', '{4}'])
 // Roofs that head a body under a cover: the base below them spans the cell, as 又 does under 𠆢 in
 // ⿳穴𠆢又 (叜), rather than standing as the narrow block 害 and 宴 put under 丰 and 日.
@@ -4841,7 +4843,7 @@ export class Composer {
         }
         return
       }
-      const op = node[0], kids = node.slice(1)
+      const kids = node.slice(1), op = node[0] === '⿵' && this.roof(kids[0]) && isRoofBar(kids[1]) ? '⿱' : node[0]
       if (op in this.AXIS) {
         // The top of a stacked description is one part over many; the reference design gives it
         // less than a third of the height.
@@ -5096,7 +5098,7 @@ export class Composer {
         for (const leaf of inner) out.push({ ...leaf, index: out.length })
         return
       }
-      const op = node[0], kids = node.slice(1)
+      const kids = node.slice(1), op = node[0] === '⿵' && this.roof(kids[0]) && isRoofBar(kids[1]) ? '⿱' : node[0]
       const alphaLines = alphabeticLines(node)
       if (alphaLines) {
         const parts = alphabeticBlockParts(this, alphaLines, region, atRoot)
@@ -7102,7 +7104,8 @@ export class Composer {
     if (this.beside.has(node)) this.beside.add(children)
     if (op in this.AXIS) for (let child of children) {
       while (Array.isArray(child) && child.length === 2 && child[0] === VARIANT) child = child[1]
-      if (Array.isArray(child) && child.length === 3 && this.AXIS[child[0]] === this.AXIS[op]) this.beside.add(child)
+      const childAxis = Array.isArray(child) ? (child[0] === '⿵' && this.roof(child[1]) && isRoofBar(child[2]) ? 1 : this.AXIS[child[0]]) : undefined
+      if (Array.isArray(child) && child.length === 3 && childAxis === this.AXIS[op]) this.beside.add(child)
     }
     const pairOfTian = tianPair(op, children, region, this.fontStyle, this.exclude)
     if (pairOfTian) return this.flatten(pairOfTian)
@@ -7160,7 +7163,16 @@ export class Composer {
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
-    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown, contact)
+    // A ⿵ whose outer operand is a roof (人/入/𠆢/八):
+    // - At root or over a flat bar (一/㇐/二), lay out as a vertical stack `⿱`.
+    // - Nested over a non-flat part (e.g. ⿵人十 inside ⿳䶹⿵人十𠱠 or ⿰亻⿵人十), arch the roof
+    //   wide across the cell and seat the inner part cleanly inside its open triangle.
+    if (op === '⿵' && this.roof(children[0])) {
+      if (atRoot || isRoofBar(children[1])) return this.shares('⿱', children, region, atRoot, crown, contact)
+      const arched = this.roofArch(op, children, region, contact)
+      if (arched) return arched
+      return this.shares('⿱', children, region, atRoot, crown, contact)
+    }
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted
@@ -11930,6 +11942,89 @@ export class Composer {
     this.recordJoints(op, groups)
     if (!contact && !this.partial && this.AXIS[op] === 0 && columnClearance[this.fontStyle] && !compactYan && !sweepingPair && !joinedCorner) this.columns.push(groups)
     return this.flatten(groups)
+  }
+
+  /** Draw a nested chevron-roof enclosure (`⿵人十` inside `⿳䶹⿵人十𠱠` or `⿰亻⿵人十`) by
+   *  arching the roof wide across `region` and seating the inner part cleanly inside the open
+   *  triangle under the roof's apex and between its legs. */
+  roofArch(op, children, region, contact = null) {
+    const [x0, y0, x1, y1] = region, w = x1 - x0, h = y1 - y0
+    if (!(w > 0 && h > 0)) return null
+    const stem = this.stem0[0][0]
+    const roofFloor = h > w ? 0.24 : 0.14
+    const roofBox = [x0 + 0.02 * w, y0 + roofFloor * h, x1 - 0.02 * w, y1]
+    const hostRoof = this.hosted ? this.host('⿱', 0, children[0], [children[1]], roofBox) : null
+    const outer = hostRoof?.piece?.contours?.length ? [this.place(hostRoof.piece, roofBox, this.ink(hostRoof.record.h), `host ${hostRoof.record.h}`)] : this.node(children[0], roofBox)
+    if (!outer?.length) return null
+    // Stretch a narrow roof host (e.g. 仌/介) across the arch width so its legs frame the inner part.
+    const ob = union(outer.map(drawnBox))
+    if (ob[2] - ob[0] > 0 && ob[3] - ob[1] > 0 && (ob[2] - ob[0]) < 0.82 * (roofBox[2] - roofBox[0])) {
+      const targetRoof = [roofBox[0], ob[1], roofBox[2], ob[3]]
+      for (const p of outer) p.target = targetFor(p, mapped(drawnBox(p), ob, targetRoof))
+    }
+    const size = 96
+    const ink = fill(groupRings(outer), size, region)
+    const dx = w / size, dy = h / size
+    const cx = (x0 + x1) / 2
+    const cMid = Math.floor(size / 2), cSpan = Math.max(2, Math.floor(size * 0.05))
+    // Find underside of roof apex along central strip.
+    let rApexEnd = -1
+    for (let r = 0; r < Math.floor(size * 0.65); r++) {
+      let hit = false
+      for (let c = Math.max(0, cMid - cSpan); c <= Math.min(size - 1, cMid + cSpan); c++) {
+        if (ink[r * size + c]) { hit = true; break }
+      }
+      if (hit) rApexEnd = r
+      else if (rApexEnd >= 0) break
+    }
+    const apexUnderY = rApexEnd >= 0 ? y1 - (rApexEnd + 1) * dy : y0 + 0.72 * h
+    // Measure inner clearance between the roof's legs at ~34% height (crossbar level).
+    const rProbe = Math.min(size - 1, Math.max(0, Math.floor(size * 0.66)))
+    let cLeft = 0, cRight = size - 1
+    for (let c = cMid; c >= 0; c--) { if (ink[rProbe * size + c]) { cLeft = c; break } }
+    for (let c = cMid; c < size; c++) { if (ink[rProbe * size + c]) { cRight = c; break } }
+    const archL = x0 + (cLeft + 1) * dx, archR = x0 + cRight * dx
+    const gap = Math.max(0.035 * Math.min(w, h), 0.30 * stem)
+    const innerTop = Math.max(y0 + 0.32 * h, Math.min(y0 + 0.72 * h, apexUnderY - gap))
+    const legHalf = Math.min(cx - archL, archR - cx) - gap
+    const halfW = Math.min(0.28 * w, Math.max(0.18 * w, legHalf > 0 ? legHalf : 0.24 * w))
+    const innerBox = [cx - halfW, y0, cx + halfW, innerTop]
+    const inner = this.node(children[1], innerBox)
+    if (!inner?.length) return null
+    // Guarantee zero ink collision between the inner part (e.g. wide-topped 冂/月 or tall ⿰亻⿵人十)
+    // and the sloping legs of the roof by lowering innerTop until outer and inner ink separate cleanly.
+    const ib0 = union(inner.map(drawnBox))
+    if (ib0[2] > ib0[0] && ib0[3] > ib0[1]) {
+      const collides = parts => {
+        const innerInk = fill(groupRings(parts), size, region)
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (!innerInk[r * size + c]) continue
+            for (let dr = -1; dr <= 1; dr++) {
+              const rr = r + dr
+              if (rr < 0 || rr >= size) continue
+              for (let dc = -1; dc <= 1; dc++) {
+                const cc = c + dc
+                if (cc >= 0 && cc < size && ink[rr * size + cc]) return true
+              }
+            }
+          }
+        }
+        return false
+      }
+      if (collides(inner)) {
+        let curTop = ib0[3]
+        for (let step = 0; step < 12 && curTop - y0 > 0.20 * h; step++) {
+          curTop -= 0.04 * h
+          const nextBox = [ib0[0], ib0[1], ib0[2], curTop]
+          const curBox = union(inner.map(drawnBox))
+          for (const p of inner) p.target = targetFor(p, mapped(drawnBox(p), curBox, nextBox))
+          if (!collides(inner)) break
+        }
+      }
+    }
+    if (contact) this.applyContact(op, [outer, inner], region, contact)
+    return [...outer, ...inner]
   }
 
   /** Apply GA-IDS [@…] contact geometry to placed operand groups (`groups = [outer, inner]` or `[a, b]`). */
