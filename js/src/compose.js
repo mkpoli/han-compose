@@ -2071,14 +2071,16 @@ export const designedSources = (tree, style = 'sans') => {
   const visit = node => {
     if (typeof node === 'string') {
       for (const ch of yuDonors(node, style)) out.add(ch)
-      const { rest } = splitToneMarks(node)
-      const run = runOfSyllable(rest)
-      if (run) {
-        const nfc = run.normalize('NFC')
-        if ([...nfc].length === 1) out.add(nfc)
-        for (const ch of run) {
-          const compat = jamoCompatChar(ch)
-          if (compat) out.add(compat)
+      if (isHangulSyllable(node)) {
+        const { rest } = splitToneMarks(node)
+        const run = runOfSyllable(rest)
+        if (run) {
+          const nfc = run.normalize('NFC')
+          if ([...nfc].length === 1) out.add(nfc)
+          for (const ch of run) {
+            const compat = jamoCompatChar(ch)
+            if (compat) out.add(compat)
+          }
         }
       }
     }
