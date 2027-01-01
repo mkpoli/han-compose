@@ -34,3 +34,17 @@ export function cachedFetch(bases, root = EXPORT_CACHE) {
     return new Response(body, { status: response.status, headers: response.headers })
   })
 }
+
+/**
+ * A fetch that reads the files of the export in a local folder, and nothing from anywhere else.
+ * @param {string} base the folder as a `file:` address that ends with `/`
+ * @returns {typeof globalThis.fetch}
+ */
+export function folderFetch(base) {
+  return /** @type {typeof globalThis.fetch} */ (async input => {
+    const url = String(input instanceof Request ? input.url : input)
+    if (!url.startsWith(base)) throw new Error(`${url} is outside ${base}`)
+    const file = new URL(url)
+    return existsSync(file) ? new Response(readFileSync(file)) : new Response(null, { status: 404 })
+  })
+}

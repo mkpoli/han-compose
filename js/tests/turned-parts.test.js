@@ -117,13 +117,22 @@ describe('turning placed parts', () => {
     const drawn = drawnContours(p)[0], x = drawn.filter((_, k) => k % 2 === 0), y = drawn.filter((_, k) => k % 2)
     expect([Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)].map(Math.round)).toEqual(before.map(Math.round))
   })
+  it('keeps mirrored and half-turned neighbours apart in the order they now stand', () => {
+    for (const [axis, second] of /** @type {[number, number[]][]} */ ([[0, [60, 0, 100, 200]], [1, [0, 0, 100, 80]]])) for (const op of ['⿾', '⿿']) {
+      const a = part([0, 0, 200, 100], axis ? [0, 120, 100, 200] : [0, 0, 40, 200]), b = part([0, 0, 200, 100], second)
+      const composer = Object.assign(Object.create(Composer.prototype), { approximate: new Set(), node: () => [a, b], standOnYen: () => {}, spaced: [[axis, [a], [b]]] })
+      composer.flipped(op, '林', region, false)
+      expect(composer.spaced).toEqual([op === '⿾' && axis === 1 ? [1, [a], [b]] : [axis, [b], [a]]])
+    }
+  })
   it('keeps neighbours apart in the order they stand, whatever mirror lies between', () => {
     const pair = () => [part([0, 0, 200, 0, 200, 100], [0, 0, 40, 200]), part([0, 0, 200, 0, 200, 100], [60, 0, 100, 200])]
     for (const [angle, mirror, first] of [[90, false, 0], [90, true, 1], [270, false, 1], [270, true, 0]]) {
       const parts = pair(), other = part([0, 0, 200, 100])
       if (mirror) for (const p of parts) p.flips = [{ x: true, y: false, about: [50, 100] }]
       turnParts(parts, region, angle)
-      const [[axis, a, b], left] = turnedSpacing([[0, [parts[0]], [parts[1]]], [0, [parts[0]], [other]]], parts, angle)
+      const spaced = /** @type {[number, any[], any[]][]} */ ([[0, [parts[0]], [parts[1]]], [0, [parts[0]], [other]]])
+      const [[axis, a, b], left] = turnedSpacing(mirror ? turnedSpacing(spaced, parts, 0) : spaced, parts, angle)
       expect([axis, parts.indexOf(a[0]), parts.indexOf(b[0])]).toEqual([1, first, 1 - first])
       expect(left[0]).toBe(0)
     }
