@@ -237,6 +237,17 @@ const jamoVowel = run => [...run].find(letter => jamoClass(letter) === 'V') ?? '
 
 const BELOW_VOWELS = new Set(['\u1169', '\u116d', '\u116e', '\u1172', '\u1173'])
 const DOT_VOWELS = new Set(['\u119e', '\u119f'])
+const COMPAT_L = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+const COMPAT_V = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'
+const COMPAT_T = 'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'
+/** Compatibility jamo twin of a modern conjoining jamo, or null. @param {string} ch */
+const jamoCompatChar = ch => {
+  const cp = ch.codePointAt(0) ?? 0
+  if (cp >= 0x1100 && cp <= 0x1112) return COMPAT_L[cp - 0x1100]
+  if (cp >= 0x1161 && cp <= 0x1175) return COMPAT_V[cp - 0x1161]
+  if (cp >= 0x11a8 && cp <= 0x11c2) return COMPAT_T[cp - 0x11a8]
+  return null
+}
 /** Whether `part` is one Hangul syllable, precomposed or a run of jamo, with any tone marks. @param {string | any[]} part */
 const isHangulSyllable = part => {
   if (typeof part !== 'string') return false
@@ -2074,7 +2085,19 @@ function siblingGroupCandidates(node, sites, group) {
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
-    if (typeof node === 'string') for (const ch of yuDonors(node, style)) out.add(ch)
+    if (typeof node === 'string') {
+      for (const ch of yuDonors(node, style)) out.add(ch)
+      const { rest } = splitToneMarks(node)
+      const run = runOfSyllable(rest)
+      if (run) {
+        const nfc = run.normalize('NFC')
+        if ([...nfc].length === 1) out.add(nfc)
+        for (const ch of run) {
+          const compat = jamoCompatChar(ch)
+          if (compat) out.add(compat)
+        }
+      }
+    }
     for (const ch of yenSources(node)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
@@ -7404,9 +7427,10 @@ export class Composer {
         top -= slot
       })
     } else {
-      // Both syllables share one span across the block, so neither stands off its partner.
-      const upper = [x0 + 0.02 * w, y0 + 0.52 * h, x0 + 0.98 * w, y1]
-      const lower = [x0 + 0.02 * w, y0, x0 + 0.98 * w, y0 + 0.58 * h]
+      // Keep the two syllables cleanly separated vertically so an upper araea dot never collides
+      // with the lower syllable (e.g. ᄋᆞ over 라).
+      const upper = [x0 + 0.02 * w, y0 + 0.53 * h, x0 + 0.98 * w, y1]
+      const lower = [x0 + 0.02 * w, y0, x0 + 0.98 * w, y0 + 0.47 * h]
       // A tone mark takes room at the left of its syllable; both syllables keep the same body
       // box, at full height, so neither is squashed or stands off the other.
       const boxes = [upper, lower]
@@ -7416,19 +7440,17 @@ export class Composer {
       const syllable = (index) => {
         const part = parts[index], [, by0, bx1, by1] = boxes[index]
         const inner = inset ? [x0 + inset, by0, bx1, by1] : boxes[index]
-        const body = part.run ? this.runLeaf(part.run, inner) : this.node(part.node, inner)
-        if (index === 1 && part.run === '라' && jamoVowel(parts[0].run) === '\u119e'
-          && (this.fontStyle === 'woodblock' || this.fontStyle === 'pen-writing')) {
-          // The bundled ㅏ has two overlapping rectangles. Set the stem's inner edge
-          // at the start of the arm to match ㄹ and leave room for the dot above.
-          const vowel = body[1], record = this.glyphRecord('ᅡ')
-          if (vowel?.origin === 'glyph ᅡ' && record?.bundled &&
-              outlineDigest(record.p) === '402d6ebee39b17df05228d81d5fbba3637040589f20718518fe2f69b5acd7315') {
-            const [stem, arm] = vowel.part.contours
-            const trim = (points, edge) => points.map((v, i) => i % 2 ? v : Math.max(v, edge))
-            vowel.part = derived(vowel.part, [{ ...stem, light: trim(stem.light, arm.light[0]),
-              heavy: trim(stem.heavy, arm.heavy[0]) }, arm])
-          }
+        const nfc = part.run ? part.run.normalize('NFC') : ''
+        const preRec = [...nfc].length === 1 && !this.excluded(nfc) ? this.glyphRecord(nfc) : null
+        let body
+        if (preRec && !preRec.bundled) {
+          // Use the face's own precomposed syllable (e.g. Pen/Sans/Serif/Fangsong 라) centered
+          // with bounded aspect ratio instead of decomposing into mismatched fallback jamo.
+          const iw = inner[2] - inner[0], ih = inner[3] - inner[1]
+          const maxW = Math.min(iw, ih * 1.45), cx = (inner[0] + inner[2]) / 2
+          body = this.node(nfc, [cx - maxW / 2, inner[1], cx + maxW / 2, inner[3]])
+        } else {
+          body = part.run ? this.runLeaf(part.run, inner) : this.node(part.node, inner)
         }
         for (const mark of voice[index]) mark.fixed = true
         return [...body, ...voice[index]]
@@ -7462,17 +7484,37 @@ export class Composer {
     const below = BELOW_VOWELS.has(vowels[0]) || DOT_VOWELS.has(vowels[0])
     const hasFinal = finals.length > 0
     const parts = []
-    // A stacked pair keeps room for its final; a pair side by side hangs the final under both.
-    // The initial takes the width a consonant takes in a column, and beside a vowel it stands at
-    // that vowel's middle without being squeezed.
-    const initialBox = below
-      ? (hasFinal ? box(0.14, 0.54, 0.86, 0.98) : box(0.14, 0.26, 0.86, 0.98))
-      : (hasFinal ? box(0.02, 0.24, 0.50, 0.90) : box(0.01, 0.12, 0.52, 0.88))
+    // Prefer the face's own compatibility jamo (e.g. Kureedo ㅇ/ㄹ/ㅏ) when the export lacks a
+    // native conjoining jamo glyph, avoiding foreign sans fallback strokes.
+    const jamoLetter = (/** @type {string} */ ch) => {
+      const rec = this.glyphRecord(ch)
+      if (rec && !rec.bundled) return ch
+      const compat = jamoCompatChar(ch)
+      if (compat && !this.excluded(compat)) {
+        const crec = this.glyphRecord(compat)
+        if (crec && !crec.bundled) return compat
+      }
+      return ch
+    }
+    // Bound horizontal stretch when a syllable stands inside a wide, short band (e.g. stacked
+    // Hangul blocks): circular initials stay round and side-by-side ᄅ+ᅡ keeps balanced stems.
+    const spanW = !below && !hasFinal ? Math.min(w, h * 1.40) : w
+    const sx0 = x0 + (w - spanW) / 2
+    /** @param {number} a @param {number} b @param {number} c @param {number} d */
+    const sbox = (a, b, c, d) => [sx0 + a * spanW, y0 + b * h, sx0 + c * spanW, y0 + d * h]
+    let initialBox = below
+      ? (hasFinal ? box(0.14, 0.54, 0.86, 0.98) : box(0.14, 0.28, 0.86, 0.98))
+      : (hasFinal ? box(0.02, 0.24, 0.50, 0.90) : sbox(0.01, 0.12, 0.52, 0.88))
+    if (below && initials.length === 1 && w > h * 1.15) {
+      const ih = initialBox[3] - initialBox[1], iw = initialBox[2] - initialBox[0]
+      const cappedW = Math.min(iw, ih * 1.18), cx = (initialBox[0] + initialBox[2]) / 2
+      initialBox = [cx - cappedW / 2, initialBox[1], cx + cappedW / 2, initialBox[3]]
+    }
     // Several initials share the initial's place side by side, as finals share theirs.
     const [ix0, iy0, ix1, iy1] = initialBox
     initials.forEach((letter, i) => {
       const from = ix0 + (ix1 - ix0) * (i / initials.length), to = ix0 + (ix1 - ix0) * ((i + 1) / initials.length)
-      parts.push(...this.node(letter, [from, iy0, to, iy1]))
+      parts.push(...this.node(jamoLetter(letter), [from, iy0, to, iy1]))
     })
     if (DOT_VOWELS.has(vowels[0])) {
       // 아라아 and its fellows are dots: a dot drawn to fill a letter's room would be a blob.
@@ -7486,13 +7528,22 @@ export class Composer {
     } else {
       const vowelBox = below
         ? (hasFinal ? box(0.10, 0.34, 0.90, 0.56) : box(0.10, 0.14, 0.90, 0.42))
-        : (hasFinal ? box(0.50, 0.34, 0.98, 0.98) : box(0.50, 0.06, 0.98, 0.96))
+        : (hasFinal ? box(0.50, 0.34, 0.98, 0.98) : sbox(0.56, 0.06, 0.98, 0.96))
       // A compound vowel is written as its two letters, the first at the left or below.
       const [vx0, vy0, vx1, vy1] = vowelBox
       const count = vowels.length
       vowels.forEach((letter, i) => {
         const from = vx0 + (vx1 - vx0) * (i / count), to = vx0 + (vx1 - vx0) * ((i + 1) / count)
-        parts.push(...this.node(letter, [from, vy0, to, vy1]))
+        const vparts = this.node(jamoLetter(letter), [from, vy0, to, vy1])
+        if (!below && count === 1 && vparts.length === 1) {
+          // Keep vertical vowels (ㅏ/ㅓ/ㅣ) at their natural proportion so their stem does not bloat sideways.
+          const vp = vparts[0], [sx0v, sy0v, sx1v, sy1v] = vp.source
+          const natW = (sx1v - sx0v) / Math.max(sy1v - sy0v, 1) * (vy1 - vy0)
+          if (natW > 0 && natW < to - from) {
+            vp.target = [from, vy0, from + natW, vy1]
+          }
+        }
+        parts.push(...vparts)
       })
     }
     if (hasFinal) {
@@ -7500,7 +7551,7 @@ export class Composer {
       const count = finals.length
       finals.forEach((letter, i) => {
         const from = fx0 + (fx1 - fx0) * (i / count), to = fx0 + (fx1 - fx0) * ((i + 1) / count)
-        parts.push(...this.node(letter, [from, fy0, to, fy1]))
+        parts.push(...this.node(jamoLetter(letter), [from, fy0, to, fy1]))
       })
     }
     return parts

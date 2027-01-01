@@ -5419,6 +5419,21 @@ class Composer:
             out.append((gain, drawing, features))
         return out
 
+    _COMPAT_L = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+    _COMPAT_V = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+    _COMPAT_T = "ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+
+    @classmethod
+    def _jamo_compat_char(cls, ch: str) -> str | None:
+        cp = ord(ch)
+        if 0x1100 <= cp <= 0x1112:
+            return cls._COMPAT_L[cp - 0x1100]
+        if 0x1161 <= cp <= 0x1175:
+            return cls._COMPAT_V[cp - 0x1161]
+        if 0x11A8 <= cp <= 0x11C2:
+            return cls._COMPAT_T[cp - 0x11A8]
+        return None
+
     def _jamo_syllable(self, run: str, region: Box) -> list[Placed]:
         """A run of conjoining jamo no glyph spells, its letters stood where a syllable sets them:
         the initial above a medial written under it or left of one written beside it, the finals
@@ -5428,11 +5443,23 @@ class Composer:
         w, h = x1 - x0, y1 - y0
         letters = {name: [c for c in run if jamo_class(c) == name] for name in "LVT"}
         below, last = letters["V"][0] in BELOW_VOWELS | DOT_VOWELS, bool(letters["T"])
+        font = getattr(self, "font", None)
+        exclude = getattr(self, "exclude", ())
+
+        def _jamo_letter(ch: str) -> str:
+            if font is not None and not font.own(ch):
+                compat = self._jamo_compat_char(ch)
+                if compat is not None and compat not in exclude and font.own(compat):
+                    return compat
+            return ch
+
+        span_w = min(w, h * 1.40) if not below and not last else w
+        sx0 = x0 + (w - span_w) / 2.0
         places = {
-            "L": ((0.14, 0.54, 0.86, 0.98) if last else (0.14, 0.26, 0.86, 0.98)) if below
+            "L": ((0.14, 0.54, 0.86, 0.98) if last else (0.14, 0.28, 0.86, 0.98)) if below
                  else ((0.02, 0.24, 0.50, 0.90) if last else (0.01, 0.12, 0.52, 0.88)),
             "V": ((0.10, 0.34, 0.90, 0.56) if last else (0.10, 0.14, 0.90, 0.42)) if below
-                 else ((0.50, 0.34, 0.98, 0.98) if last else (0.50, 0.06, 0.98, 0.96)),
+                 else ((0.50, 0.34, 0.98, 0.98) if last else (0.56, 0.06, 0.98, 0.96)),
             "T": (0.18, 0.02, 0.82, 0.32),
         }
         out: list[Placed] = []
@@ -5447,9 +5474,24 @@ class Composer:
                     part.fixed = True
                 out.extend(dot)
                 continue
+            bx0, bw = (sx0, span_w) if name in ("L", "V") and not below and not last else (x0, w)
+            box = (bx0 + a * bw, y0 + b * h, bx0 + c * bw, y0 + d * h)
+            if name == "L" and below and len(letters["L"]) == 1 and w > h * 1.15:
+                ih, iw = box[3] - box[1], box[2] - box[0]
+                capped_w = min(iw, ih * 1.18)
+                cx = (box[0] + box[2]) / 2.0
+                box = (cx - capped_w / 2.0, box[1], cx + capped_w / 2.0, box[3])
             for k, letter in enumerate(letters[name]):
-                left, right = (a + (c - a) * at / len(letters[name]) for at in (k, k + 1))
-                out.extend(self._node(letter, (x0 + left * w, y0 + b * h, x0 + right * w, y0 + d * h)))
+                left = box[0] + (box[2] - box[0]) * k / len(letters[name])
+                right = box[0] + (box[2] - box[0]) * (k + 1) / len(letters[name])
+                drawn = self._node(_jamo_letter(letter), (left, box[1], right, box[3]))
+                if name == "V" and not below and len(letters["V"]) == 1 and len(drawn) == 1:
+                    vp = drawn[0]
+                    sx0v, sy0v, sx1v, sy1v = vp.source
+                    nat_w = (sx1v - sx0v) / max(sy1v - sy0v, 1.0) * (box[3] - box[1])
+                    if 0 < nat_w < right - left:
+                        vp.target = (left, box[1], left + nat_w, box[3])
+                out.extend(drawn)
         return out
 
     def _balance(self, placed: list[Placed]) -> None:
