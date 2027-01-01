@@ -5953,49 +5953,48 @@ class Composer:
             hi_dot = _shift(dot, dw * 0.12, (low_dot.box[3] + gap * 0.85) - dy0, 0.94, 0.94, dcx, dcy)
             return Part([hi_dot, low_dot, *body_scaled])
         if char == "⻎":
-            if "廴" in self.exclude or not self.font.own("廴"):
-                return None
-            g_yin = self.font.glyph("廴")
-            if g_yin is None or not g_yin.contours:
-                return None
-            yx0, yy0, yx1, yy1 = g_yin.box
-            yw = max(yx1 - yx0, 1.0)
-            yh = max(yy1 - yy0, 1.0)
+            # Prefer the enclosing 廴 contour from native 建 (already shaped to wrap an inner
+            # component with authentic brush curvature and baseline sweep), falling back to 廴.
+            yin_contours: list[Contour] | None = None
+            yin_box: Box | None = None
+            if "建" not in self.exclude and self.font.own("建"):
+                g_jian = self.font.glyph("建")
+                if g_jian is not None and g_jian.contours:
+                    jx0, jy0, jx1, _ = g_jian.box
+                    jw = max(jx1 - jx0, 1.0)
+                    cands = [
+                        c for c in g_jian.contours
+                        if (c.box[2] - c.box[0]) >= 0.78 * jw and c.box[0] <= jx0 + 50.0 and c.box[1] <= jy0 + 50.0
+                    ]
+                    if cands:
+                        best = max(cands, key=lambda c: c.box[2] - c.box[0])
+                        yin_contours = [best]
+                        yin_box = best.box
+            if yin_contours is None or yin_box is None:
+                if "廴" in self.exclude or not self.font.own("廴"):
+                    return None
+                g_yin = self.font.glyph("廴")
+                if g_yin is None or not g_yin.contours:
+                    return None
+                yin_contours = list(g_yin.contours)
+                yin_box = g_yin.box
+            yx0, yy0, yx1, yy1 = yin_box
+            yw, yh = max(yx1 - yx0, 1.0), max(yy1 - yy0, 1.0)
             bw = bx1 - bx0
-            dot_lift = max(dh * 0.30, 38.0)
-            target_y1 = (dy0 + dot_lift) - max(dh * 0.25, 32.0)
+            dot_lift = max(dh * 0.20, 24.0)
+            gap = max(dh * 0.30, 42.0)
+            target_y1 = (dy0 + dot_lift) - gap
             target_h = max(target_y1 - by0, 1.0)
             sx = bw / yw
             sy = min(1.0, target_h / yh)
-            drop = min(0.095 * target_h, 58.0)
-
-            def _smoothstep(t: np.ndarray) -> np.ndarray:
-                c = np.clip(t, 0.0, 1.0)
-                return c * c * (3.0 - 2.0 * c)
-
-            def _warp_yin(c: Contour) -> Contour:
-                def _xf(pts: np.ndarray) -> np.ndarray:
-                    out = pts.copy()
-                    u = np.clip((out[:, 0] - yx0) / yw, 0.0, 1.0)
-                    v = np.clip((out[:, 1] - yy0) / yh, 0.0, 1.0)
-                    # Narrow the wide left double-bend of 廴 to match 辶's slim stem,
-                    # and smoothly lower 廴's steeper diagonal 捺 without pinching stroke thickness.
-                    u_warped = u - 0.16 * np.sin(np.pi * u) * (1.0 - u)
-                    wx = _smoothstep((u - 0.16) / 0.24) * (1.0 - _smoothstep((u - 0.68) / 0.28))
-                    wy = 1.0 - _smoothstep((v - 0.18) / 0.24)
-                    out[:, 0] = bx0 + u_warped * bw
-                    out[:, 1] = by0 + (out[:, 1] - yy0) * sy - drop * wx * wy
-                    return out
-                width = (c.width[0] * sx, c.width[1] * sy) if c.width is not None else None
-                scaled = (c.scaled[0] * sx, c.scaled[1] * sy)
-                return replace(c, light=_xf(c.light), heavy=_xf(c.heavy), width=width, scaled=scaled, upright=None)
-
-            yin_shaped = [_warp_yin(c) for c in g_yin.contours]
-            min_y = min(c.box[1] for c in yin_shaped)
-            if min_y < by0:
-                yin_shaped = [_shift(c, 0.0, by0 - min_y) for c in yin_shaped]
+            yin_shaped = [_shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0) for c in yin_contours]
+            # Align the dot horizontally over the upper double-bend of the shaped 廴.
+            scaled_top_y = by0 + yh * sy
+            top_cut = by0 + 0.72 * (scaled_top_y - by0)
+            top_xs = [float(x) for c in yin_shaped for x, y in c.light.tolist() if y >= top_cut]
             dcx, dcy = (dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0
-            hi_dot = _shift(dot, -dw * 0.16, dot_lift, 0.96, 0.96, dcx, dcy)
+            dot_dx = max(-0.35 * dw, min(0.35 * dw, (min(top_xs) + max(top_xs)) / 2.0 - dcx)) if top_xs else 0.0
+            hi_dot = _shift(dot, dot_dx, dot_lift, 0.96, 0.96, dcx, dcy)
             return Part([hi_dot, *yin_shaped])
         return None
 
@@ -6749,6 +6748,8 @@ class Composer:
             # The outer quartile of each edge: one character's stray stroke (勿's 丿 past 勹's foot)
             # widens no room, and the room is no smaller than most of these characters use.
             share = tuple(float(np.percentile([r[k] for r in rooms], 25 if k < 2 else 75)) for k in range(4))
+        if share is None and op == "⿺" and outer in self._CHUO_VARIANTS:
+            share = self._enclosed_share(op, "辶")
         if not self.exclude:
             self._enclosed_shares[(op, outer)] = share
         return share

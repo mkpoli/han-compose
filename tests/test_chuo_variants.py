@@ -26,6 +26,10 @@ def test_chuo_variants_inherit_enclosed_share_and_twins() -> None:
     fake.__dict__["_enclosed_shares"] = {("⿺", "辶"): expected}
     for ch in ("⻌", "⻍", "⻎"):
         assert fake._enclosed_share("⿺", ch) == expected
+    # Unusable listed variant hosts still fall back to 辶's room (parity with JS).
+    fake.__dict__["_written_round"] = {("⿺", "⻎"): ["X"]}
+    fake.font = type("F", (), {"own": lambda self, c: False})()
+    assert fake._enclosed_share("⿺", "⻎") == expected
     # Non-⿺ operators do not alias to 辶.
     assert fake._enclosed_share("⿰", "⻌") is None
 
@@ -34,8 +38,11 @@ def test_chuo_variant_glyph_synthesizes_native_strokes_for_fangsong_and_regular(
     dot = _fake_rect(150.0, 580.0, 285.0, 700.0)
     body = _fake_rect(86.0, -18.0, 920.0, 507.0)
     yin = _fake_rect(83.0, 16.0, 945.0, 699.0)
+    jian_yin = _fake_rect(49.0, -63.0, 950.0, 633.0)
+    jian_inner = _fake_rect(343.0, 85.0, 903.0, 801.0)
     g_chuo = compose.Part([dot, body])
     g_yin = compose.Part([yin])
+    g_jian = compose.Part([jian_yin, jian_inner])
     g_foreign = compose.Part([_fake_rect(28.0, -51.0, 977.0, 827.0)])
 
     class _FakeFont:
@@ -44,12 +51,12 @@ def test_chuo_variant_glyph_synthesizes_native_strokes_for_fangsong_and_regular(
             self._own_variants = own_variants
 
         def own(self, ch: str) -> bool:
-            if ch in ("辶", "廴"):
+            if ch in ("辶", "建", "廴"):
                 return True
             return self._own_variants
 
         def glyph(self, ch: str) -> compose.Part | None:
-            return {"辶": g_chuo, "廴": g_yin}.get(ch, g_foreign)
+            return {"辶": g_chuo, "建": g_jian, "廴": g_yin}.get(ch, g_foreign)
 
     for style_name, own_variants in (("fangsong", False), ("regular", True)):
         fake = compose.Composer.__new__(compose.Composer)
@@ -63,6 +70,10 @@ def test_chuo_variant_glyph_synthesizes_native_strokes_for_fangsong_and_regular(
         assert p_2ece is not None and len(p_2ece.contours) == 2
         # Upper dot sits above lower dot in synthesized 2-dot ⻍.
         assert p_2ecd.contours[0].box[1] > p_2ecd.contours[1].box[3]
+        # Falls back cleanly to standalone 廴 when 建 is excluded.
+        fake.exclude = {"建"}
+        p_2ece_fb = fake._chuo_variant_glyph("⻎")
+        assert p_2ece_fb is not None and len(p_2ece_fb.contours) == 2
 
     # Native faces like Serif keep their own glyphs instead of synthesizing.
     serif_fake = compose.Composer.__new__(compose.Composer)

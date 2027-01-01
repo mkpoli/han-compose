@@ -24,10 +24,11 @@ it('enclosedRoomShare and keptRoom inherit 辶 room for ⻌, ⻍, and ⻎ under 
   }
 })
 
-it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and preloads 辶/廴', () => {
+it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and preloads 辶/建/廴', () => {
   for (const ch of ['⻌', '⻍', '⻎']) {
     const sources = designedSources(['⿺', ch, '庶'], 'regular')
     expect(sources).toContain('辶')
+    expect(sources).toContain('建')
     expect(sources).toContain('廴')
   }
 
@@ -39,12 +40,16 @@ it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and pre
     contours: [rectContour(83, 16, 945, 699)],
     box: [83, 16, 945, 699],
   }
+  const gJian = {
+    contours: [rectContour(49, -63, 950, 633), rectContour(343, 85, 903, 801)],
+    box: [49, -63, 950, 801],
+  }
   for (const [fontStyle, ownVariant] of /** @type {const} */ ([['fangsong', false], ['regular', true]])) {
     const fake = Object.create(Composer.prototype)
     fake.fontStyle = fontStyle
     fake.excluded = () => false
-    fake.own = ch => (ch === '辶' || ch === '廴') ? true : ownVariant
-    fake.glyph = ch => ch === '辶' ? gChuo : ch === '廴' ? gYin : null
+    fake.own = ch => (ch === '辶' || ch === '建' || ch === '廴') ? true : ownVariant
+    fake.glyph = ch => ch === '辶' ? gChuo : ch === '建' ? gJian : ch === '廴' ? gYin : null
     const p2ecc = fake.chuoVariantGlyph('⻌')
     const p2ecd = fake.chuoVariantGlyph('⻍')
     const p2ece = fake.chuoVariantGlyph('⻎')
@@ -52,6 +57,9 @@ it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and pre
     expect(p2ecd?.contours.length).toBe(3)
     expect(p2ece?.contours.length).toBe(2)
     expect(pointsBox(p2ecd.contours[0].light)[1]).toBeGreaterThan(pointsBox(p2ecd.contours[1].light)[3])
+    // Falls back cleanly to standalone 廴 when 建 is excluded.
+    fake.excluded = ch => ch === '建'
+    expect(fake.chuoVariantGlyph('⻎')?.contours.length).toBe(2)
   }
 
   // Native faces like serif keep their own glyphs instead of synthesizing.

@@ -2087,7 +2087,7 @@ export const designedSources = (tree, style = 'sans') => {
           }
         }
       }
-      if (CHUO_VARIANTS.has(node)) { out.add('辶'); out.add('廴') }
+      if (CHUO_VARIANTS.has(node)) { out.add('辶'); out.add('建'); out.add('廴') }
     }
     for (const ch of yenSources(node)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
@@ -3972,48 +3972,55 @@ export class Composer {
       return derived(gChuo, [hiDot, lowDot, ...bodyScaled])
     }
     if (ch === '⻎') {
-      if (this.excluded('廴') || !this.own('廴')) return null
-      const gYin = this.glyph('廴')
-      if (!gYin || !gYin.contours.length) return null
-      const [yx0, yy0, yx1, yy1] = gYin.box
+      // Prefer the enclosing 廴 contour from native 建 (already shaped to wrap an inner component
+      // with authentic brush curvature and baseline sweep), falling back to standalone 廴.
+      let yinContours = null
+      let yinBox = null
+      if (!this.excluded('建') && this.own('建')) {
+        const gJian = this.glyph('建')
+        if (gJian?.contours?.length) {
+          const [jx0, jy0, jx1] = gJian.box
+          const jw = Math.max(jx1 - jx0, 1)
+          const cand = gJian.contours
+            .map(c => ({ c, b: pointsBox(c.light) }))
+            .filter(({ b }) => (b[2] - b[0]) >= 0.78 * jw && b[0] <= jx0 + 50 && b[1] <= jy0 + 50)
+            .sort((a, b) => (b.b[2] - b.b[0]) - (a.b[2] - a.b[0]))[0]
+          if (cand) { yinContours = [cand.c]; yinBox = cand.b }
+        }
+      }
+      if (!yinContours) {
+        if (this.excluded('廴') || !this.own('廴')) return null
+        const gYin = this.glyph('廴')
+        if (!gYin || !gYin.contours.length) return null
+        yinContours = gYin.contours
+        yinBox = gYin.box
+      }
+      const [yx0, yy0, yx1, yy1] = yinBox
       const yw = Math.max(yx1 - yx0, 1), yh = Math.max(yy1 - yy0, 1)
       const bw = bx1 - bx0
-      const dotLift = Math.max(dh * 0.30, 38)
-      const targetY1 = (dy0 + dotLift) - Math.max(dh * 0.25, 32)
+      const dotLift = Math.max(dh * 0.20, 24)
+      const gap = Math.max(dh * 0.30, 42)
+      const targetY1 = (dy0 + dotLift) - gap
       const targetH = Math.max(targetY1 - by0, 1)
       const sx = bw / yw
       const sy = Math.min(1, targetH / yh)
-      const drop = Math.min(0.095 * targetH, 58)
-      /** @param {number} t */
-      const smoothstep = t => {
-        const c = Math.max(0, Math.min(1, t))
-        return c * c * (3 - 2 * c)
-      }
-      /** @param {any} c */
-      const warpYin = c => {
-        /** @param {Float64Array} pts */
-        const xf = pts => {
-          const out = new Float64Array(pts.length)
-          for (let k = 0; k < pts.length; k += 2) {
-            const u = Math.max(0, Math.min(1, (pts[k] - yx0) / yw))
-            const v = Math.max(0, Math.min(1, (pts[k + 1] - yy0) / yh))
-            const uWarped = u - 0.16 * Math.sin(Math.PI * u) * (1 - u)
-            const wx = smoothstep((u - 0.16) / 0.24) * (1 - smoothstep((u - 0.68) / 0.28))
-            const wy = 1 - smoothstep((v - 0.18) / 0.24)
-            out[k] = bx0 + uWarped * bw
-            out[k + 1] = by0 + (pts[k + 1] - yy0) * sy - drop * wx * wy
+      const yinShaped = yinContours.map(c => shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0))
+      // Align the dot horizontally over the upper double-bend of the shaped 廴.
+      const scaledTopY = by0 + yh * sy
+      const topCut = by0 + 0.72 * (scaledTopY - by0)
+      let tx0 = Infinity, tx1 = -Infinity
+      for (const c of yinShaped) {
+        const pts = c.light
+        for (let k = 0; k < pts.length; k += 2) {
+          if (pts[k + 1] >= topCut) {
+            if (pts[k] < tx0) tx0 = pts[k]
+            if (pts[k] > tx1) tx1 = pts[k]
           }
-          return out
         }
-        const width = c.width ? [c.width[0] * sx, c.width[1] * sy] : c.width
-        const scaled = c.scaled ? [c.scaled[0] * sx, c.scaled[1] * sy] : [sx, sy]
-        return { ...c, light: xf(c.light), heavy: xf(c.heavy), width, scaled }
       }
-      let yinShaped = gYin.contours.map(warpYin)
-      const minY = Math.min(...yinShaped.map(c => pointsBox(c.light)[1]))
-      if (minY < by0) yinShaped = yinShaped.map(c => shift(c, 0, by0 - minY))
       const dcx = (dx0 + dx1) / 2, dcy = (dy0 + dy1) / 2
-      const hiDot = shift(dot, -dw * 0.16, dotLift, 0.96, 0.96, dcx, dcy)
+      const dotDx = tx1 > tx0 ? Math.max(-0.35 * dw, Math.min(0.35 * dw, (tx0 + tx1) / 2 - dcx)) : 0
+      const hiDot = shift(dot, dotDx, dotLift, 0.96, 0.96, dcx, dcy)
       return derived(gChuo, [hiDot, ...yinShaped])
     }
     return null
