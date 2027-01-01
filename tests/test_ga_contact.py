@@ -222,6 +222,36 @@ def stem_composer():
     return c
 
 
+def test_detached_gu_preserves_sans_bars_and_clears_serif_hook(stem_composer):
+    glyph = _rect_part([(150, 0, 210, 560), (790, 0, 850, 560), (150, 500, 850, 560),
+                        (320, 60, 680, 250), (470, 230, 530, 520), (290, 340, 710, 400),
+                        (450, 840, 550, 900)])
+    node = compose.parse("⿳亠丷⿵[@c0]冂古")
+    stem_composer.font.stem = ((60, 120), (40, 80))
+    regular = stem_composer._adjust_native_ga(glyph, node).contours
+    assert regular[3].box[1] == 60
+    stem_composer.font.style.name = "sans"
+    sans = stem_composer._adjust_native_ga(glyph, node).contours
+    vector = stem_composer._adjust_native_ga(glyph, compose.parse("⿳亠丷⿵[@c:0000]冂古")).contours
+    assert (vector[5].light == sans[5].light).all()
+    stem_composer.font.style.name = "serif"
+    serif = stem_composer._adjust_native_ga(glyph, node).contours
+    mouth, shaft, bar = glyph.contours[3:6]
+    for master in ("light", "heavy"):
+        assert (getattr(sans[3], master) == getattr(mouth, master)).all()
+        assert 455 < getattr(sans[4], master)[:, 1].max() < 475
+        y = getattr(sans[5], master)[:, 1]
+        assert y.max() - y.min() == pytest.approx(60)
+        assert 250 < y.min() < y.max() < 400
+        assert y.min() - 250 == pytest.approx(getattr(sans[4], master)[:, 1].max() - y.max())
+        assert getattr(serif[3], master)[:, 1].min() == pytest.approx(81 if master == "light" else 121)
+        assert 455 < getattr(serif[4], master)[:, 1].max() < 475
+        assert getattr(shaft, master)[:, 1].max() == 520
+    bar.heavy[0, 1] += 1
+    assert not stem_composer._detach_sans_gu([shaft, bar, mouth], 55)
+    assert shaft.light[:, 1].max() == 520
+
+
 def test_stem_joins_sloping_crossbar_in_both_masters(stem_composer):
     bar = [(300, 340), (300, 380), (470, 385), (478, 386), (443, 460), (559, 438),
            (522, 390), (530, 391), (700, 400), (700, 340)]

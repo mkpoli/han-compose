@@ -12157,6 +12157,39 @@ export class Composer {
     return true
   }
 
+  // Noto Sans draws 十 as two rectangles. Shorten the stem and share the
+  // lost height between the spaces on either side of 一, leaving 口 alone.
+  detachSansGu(inner, drop) {
+    if (inner.length < 3 || drop <= 0) return false
+    const top = c => pointsBox(c.light)[3]
+    const [shaft, bar, ...mouth] = inner.slice().sort((a, b) => top(b) - top(a))
+    if ([shaft, bar].some(c => c.ops.length !== 4 || c.ops.some(([op]) => op !== 'M' && op !== 'L'))) return false
+    const moves = []
+    for (const master of ['light', 'heavy']) {
+      const upright = shaft[master], rail = bar[master]
+      for (const points of [upright, rail]) {
+        if (points.length !== 8) return false
+        for (let i = 0; i < 8; i += 2) {
+          const j = (i + 2) % 8
+          const dx = points[i] !== points[j], dy = points[i + 1] !== points[j + 1]
+          if (dx === dy) return false
+        }
+      }
+      const [x0, y0, x1, y1] = pointsBox(upright), [l, b, r, t] = pointsBox(rail)
+      const lip = Math.max(...mouth.map(c => pointsBox(c[master])[3]))
+      const gap = (y1 - drop - lip - (t - b)) / 2
+      if (!(l < x0 && x0 < x1 && x1 < r && b < t && y0 <= lip && gap > 0)) return false
+      moves.push({ upright, rail, tip: y1, shift: lip + gap - b })
+    }
+    for (const { upright, rail, tip, shift } of moves) {
+      for (let i = 1; i < upright.length; i += 2) {
+        if (upright[i] === tip) upright[i] -= drop
+        rail[i] += shift
+      }
+    }
+    return true
+  }
+
   /** Adjust only the separable inner contours of a native glyph to satisfy GA-IDS enclosure contact
    *  constraints, keeping the outer frame and surrounding components (e.g. 亠 + 丷 + 冂 of 啇)
    *  bit-for-bit identical to the bare glyph. A single narrow stem may share the ceiling outline. */
@@ -12325,6 +12358,21 @@ export class Composer {
       }
       if (nx0 === ib[0] && ny0 === ib[1] && nx1 === ib[2] && ny1 === ib[3]) continue
       if (!(nx1 - nx0 > 0.15 * openW && ny1 - ny0 > 0.15 * openH)) return null
+      let hookRise = 0
+      if (op === '⿵' && sides.top === false && ny1 < ib[3] && nx0 === ix0 && nx1 === ix1 && ny0 === iy0 &&
+          keyOf(stripGA(node)) === '⿳亠丷⿵冂古') {
+        const drop = ib[3] - wallTopInnerY + 0.55 * stem
+        if (this.fontStyle === 'sans' && this.detachSansGu(innerIdx.map(i => contours[i]), drop)) {
+          changed = true
+          continue
+        }
+        // The heavy hook rises by another horizontal stroke increment. Hold the tip fixed.
+        if (this.fontStyle === 'serif') {
+          ny0 += 0.35 * stem
+          ny1 += 0.35 * stem
+          hookRise = Math.min(0.15 * (ny1 - ny0), Math.max(0, this.stem0[1][1] - this.stem0[1][0]))
+        }
+      }
       const sx = (nx1 - nx0) / Math.max(ib[2] - ib[0], 1)
       const sy = (ny1 - ny0) / Math.max(ib[3] - ib[1], 1)
       // Identify shoulders before compression. The cap and shaft then share the side corrections.
@@ -12334,7 +12382,9 @@ export class Composer {
         for (const arr of [c.light, c.heavy]) {
           for (let k = 0; k < arr.length; k += 2) {
             arr[k] = nx0 + (arr[k] - ib[0]) * sx
-            arr[k + 1] = ny0 + (arr[k + 1] - ib[1]) * sy
+            const y = arr[k + 1]
+            arr[k + 1] = ny0 + (y - ib[1]) * sy
+            if (hookRise && arr === c.heavy) arr[k + 1] += hookRise * (ib[3] - y) / (ib[3] - ib[1])
           }
         }
       }

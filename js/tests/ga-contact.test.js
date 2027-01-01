@@ -234,6 +234,39 @@ describe('stem joins inside 冂', () => {
     c.drawnGlyph = () => ({ contours: [entry] })
   })
 
+  it('detaches 古 in 啇 without thinning the Sans bars or lowering Serif into the hook', () => {
+    const rect = (l, b, r, t) => outline([[l, b], [r, b], [r, t], [l, t]])
+    const frame = [rect(150, 0, 210, 560), rect(790, 0, 850, 560), rect(150, 500, 850, 560)]
+    const shaft = rect(470, 230, 530, 520), bar = rect(290, 340, 710, 400), mouth = rect(320, 60, 680, 250)
+    const glyph = { contours: [...frame, mouth, shaft, bar], box: [150, 0, 850, 900] }
+    const fit = (fontStyle, contact = 'c0') => {
+      const face = Object.create(c)
+      face.stem0 = [[60, 120], [40, 80]]
+      face.fontStyle = fontStyle
+      return face.adjustNativeGA(glyph, face.parse(`⿳亠丷⿵[@${contact}]冂古`)).contours
+    }
+    const sans = fit('sans'), serif = fit('serif')
+    for (const master of ['light', 'heavy']) {
+      expect(sans[3][master]).toEqual(mouth[master])
+      expect(pointsBox(sans[4][master])[3]).toBeGreaterThan(455)
+      expect(pointsBox(sans[4][master])[3]).toBeLessThan(475)
+      const [, bottom, , top] = pointsBox(sans[5][master])
+      expect(top - bottom).toBe(60)
+      expect(bottom).toBeGreaterThan(250)
+      expect(top).toBeLessThan(400)
+      expect(bottom - 250).toBeCloseTo(pointsBox(sans[4][master])[3] - top)
+      expect(pointsBox(serif[3][master])[1]).toBeCloseTo(master === 'light' ? 81 : 121)
+      expect(pointsBox(serif[4][master])[3]).toBeGreaterThan(455)
+      expect(pointsBox(serif[4][master])[3]).toBeLessThan(475)
+      expect(pointsBox(shaft[master])[3]).toBe(520)
+    }
+    expect(fit('sans', 'c:0000')).toEqual(sans)
+    expect(pointsBox(fit('regular')[3].light)[1]).toBe(60)
+    bar.heavy[1] += 1
+    expect(c.detachSansGu([shaft, bar, mouth], 55)).toBe(false)
+    expect(pointsBox(shaft.light)[3]).toBe(520)
+  })
+
   it('replaces the entire flare up to the sloping crossbar in both masters', () => {
     const bar = [[300, 340], [300, 380], [470, 385], [478, 386], [443, 460], [559, 438],
       [522, 390], [530, 391], [700, 400], [700, 340]]

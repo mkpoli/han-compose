@@ -9988,6 +9988,34 @@ class Composer:
                 return False
         return True
 
+    @staticmethod
+    def _detach_sans_gu(inner: list[Contour], drop: float) -> bool:
+        """Shorten the Sans stem and share the lost space around 一 without scaling 一 or 口."""
+        if len(inner) < 3 or drop <= 0 or any(not len(c.light) or not len(c.heavy) for c in inner):
+            return False
+        shaft, bar, *mouth = sorted(inner, key=lambda c: c.light[:, 1].max(), reverse=True)
+        if any(len(c.ops) != 4 or any(op not in ("moveTo", "lineTo") for op, *_ in c.ops) for c in (shaft, bar)):
+            return False
+        moves = []
+        for master in ("light", "heavy"):
+            upright, rail = getattr(shaft, master), getattr(bar, master)
+            for points in (upright, rail):
+                if len(points) != 4 or not (np.count_nonzero(points - np.roll(points, 1, axis=0), axis=1) == 1).all():
+                    return False
+            x0, y0 = upright.min(axis=0)
+            x1, y1 = upright.max(axis=0)
+            l, b = rail.min(axis=0)
+            r, t = rail.max(axis=0)
+            lip = max(getattr(c, master)[:, 1].max() for c in mouth)
+            gap = (y1 - drop - lip - (t - b)) / 2
+            if not (l < x0 < x1 < r and b < t and y0 <= lip and gap > 0):
+                return False
+            moves.append((upright, rail, y1, lip + gap - b))
+        for upright, rail, tip, shift in moves:
+            upright[upright[:, 1] == tip, 1] -= drop
+            rail[:, 1] += shift
+        return True
+
     def _adjust_native_ga(self, glyph: Part, node: Node) -> Part | None:
         """Adjust only separable inner contours of a native glyph to satisfy GA-IDS enclosure
         contact constraints, keeping the outer frame and surrounding components identical to bare."""
@@ -10152,6 +10180,18 @@ class Composer:
                 continue
             if not (nx1 - nx0 > 0.15 * open_w and ny1 - ny0 > 0.15 * open_h):
                 return None
+            hook_rise = 0.0
+            if (op == "⿵" and sides.top is False and ny1 < ib[3] and (nx0, ny0, nx1) == ib[:3]
+                    and key(strip_ga(node)) == "⿳亠丷⿵冂古"):
+                drop = ib[3] - wall_top_inner_y + 0.55 * stem
+                if style_name == "sans" and self._detach_sans_gu([contours[i] for i in inner_idx], drop):
+                    changed = True
+                    continue
+                # The heavy hook rises by another horizontal stroke increment. Hold the tip fixed.
+                if style_name == "serif":
+                    ny0 += 0.35 * stem
+                    ny1 += 0.35 * stem
+                    hook_rise = min(0.15 * (ny1 - ny0), max(0.0, self.font.stem[1][1] - self.font.stem[1][0]))
             sx = (nx1 - nx0) / max(ib[2] - ib[0], 1.0)
             sy = (ny1 - ny0) / max(ib[3] - ib[1], 1.0)
             # Find shoulders before compression so the cap follows both side corrections.
@@ -10161,7 +10201,10 @@ class Composer:
                 c = contours[idx]
                 for arr in (c.light, c.heavy):
                     arr[:, 0] = nx0 + (arr[:, 0] - ib[0]) * sx
-                    arr[:, 1] = ny0 + (arr[:, 1] - ib[1]) * sy
+                    y = ny0 + (arr[:, 1] - ib[1]) * sy
+                    if hook_rise and arr is c.heavy:
+                        y += hook_rise * (ib[3] - arr[:, 1]) / (ib[3] - ib[1])
+                    arr[:, 1] = y
             changed = True
         return Part(contours) if changed else None
 
