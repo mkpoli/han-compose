@@ -265,7 +265,7 @@ const isBopomofoLetter = part => typeof part === 'string' && /^[\u3105-\u312F\u3
 /** How near a letter's stroke comes to the stroke of the Han parts beside it, and the power of the
  *  face's own contrast (its 一 over its 丨) it follows: a letter has one stroke width, and beside Han
  *  parts with thin horizontals it is drawn lighter than their uprights. */
-const LETTER_STROKE = 0.9, LETTER_CONTRAST = 0.15
+const LETTER_STROKE = 0.94, LETTER_CONTRAST = 0.065
 /** The share of its box a letter fills before its stroke is lightened to keep its white open. */
 const LETTER_FULL = 0.5
 /** The stroke width a part is drawn with, from its area and the length of its outline: a stroke of
@@ -326,24 +326,67 @@ export function matchLetters(group, C, stem) {
   }
 }
 
-/** Close unused space beside a syllable after weighting. Both sides gain the
- *  same bounded horizontal scale, holding the outside edges. */
-function closeLetterGap(tree, parts) {
-  if (!Array.isArray(tree) || tree[0] !== '⿰') return
-  const letter = node => isBopomofoLetter(node) || (Array.isArray(node) && ['⿱', '⿳'].includes(node[0]) && isBopomofoSyllable(node.slice(1)))
-  const first = letter(tree[1]), han = tree[first ? 2 : 1]
-  if (!(first || letter(tree[2])) || typeof han !== 'string' || !/^[\p{Unified_Ideograph}〇\uF900-\uFAFF\u{2F800}-\u{2FA1F}]$/u.test(han)) return
+/** Outermost x on each em row, with a 45° allowance around the tips. */
+function letterEdge(group, sign) {
+  const edge = new Float64Array(1001).fill(-Infinity)
+  const row = y => Math.max(0, Math.min(1000, pyRound(y - EM_BOX[1])))
+  for (const ring of groupRings(group, 12)) {
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      const x = sign * ring[i], y = row(ring[i + 1]), u = sign * ring[j], v = row(ring[j + 1])
+      edge[y] = Math.max(edge[y], x)
+      for (let r = Math.min(y, v) + 1; r < Math.max(y, v); r++) {
+        edge[r] = Math.max(edge[r], x + (u - x) * (r - y) / (v - y))
+      }
+    }
+  }
+  for (let i = 1; i <= 1000; i++) edge[i] = Math.max(edge[i], edge[i - 1] - 1)
+  for (let i = 999; i >= 0; i--) edge[i] = Math.max(edge[i], edge[i + 1] - 1)
+  return edge
+}
+
+/** One Han glyph beside a single letter or a vertical syllable. */
+function letterPair(tree) {
+  if (!Array.isArray(tree) || tree[0] !== '⿰' || tree.note) return null
+  for (const first of [false, true]) {
+    const han = tree[first ? 2 : 1], node = tree[first ? 1 : 2]
+    if (typeof han !== 'string' || !/^[\p{Unified_Ideograph}\u{323B0}-\u{33479}〇\uF900-\uFAFF\u{2F800}-\u{2FA1F}]$/u.test(han)) continue
+    if (isBopomofoLetter(node)) return { first, han, letters: [node] }
+    if (Array.isArray(node) && !node.note && ['⿱', '⿳'].includes(node[0]) && isBopomofoSyllable(node.slice(1))) {
+      return { first, han, letters: node.slice(1).map(ch => ch === '一' ? 'ㄧ' : ch) }
+    }
+  }
+  return null
+}
+
+/** Match ink heights and close the seam up to the closest strokes (Python _fit_letters). */
+function fitLetters({ first, han }, parts, composer) {
   if (parts.some(p => p.fixed || p.cut || p.flips || p.empty !== undefined || !p.part.contours.length)) return
-  const letters = [], others = []
-  for (const p of parts) (/^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin) ? letters : others).push(p)
-  if (!letters.length || !others.length) return
+  const others = first ? parts.slice(-1) : parts.slice(0, 1)
+  const letters = first ? parts.slice(0, -1) : parts.slice(1)
   const groups = first ? [letters, others] : [others, letters]
-  const [[x0, , end], [start, , x1]] = groups.map(group => union(groupRings(group, 32).map(pointsBox)))
-  const gap = start - end, span = x1 - x0, wanted = span * 0.045
-  if (gap <= wanted || gap >= span) return
-  // A solitary upright is already at its pen width.
+  const bounds = group => union(groupRings(group, 32).map(pointsBox))
+  const boxes = groups.map(bounds)
+  const height = Math.max(...boxes.map(([, b, , t]) => t - b))
+  groups.forEach((group, i) => {
+    const [, bottom, , top] = boxes[i], h = top - bottom
+    if (h < height * 0.38) return
+    const ratio = group === others && han === '口' ? 0.79 : 0.94
+    const stretch = Math.min(1.55, ratio * height / h), mid = (bottom + top) / 2
+    if (stretch > 1) for (const p of group) {
+      const [l, b, r, t] = p.target
+      p.target = [l, mid + (b - mid) * stretch, r, mid + (t - mid) * stretch]
+    }
+  })
+  if (composer.weighted) matchLetters(parts, composer.C, composer.stem0)
+  const [[x0, , end], [start, , x1]] = groups.map(bounds)
+  const span = x1 - x0
   if (Math.min(end - x0, x1 - start) < span * 0.12) return
-  const scale = Math.min(1.2, (span - wanted) / (span - gap))
+  const left = letterEdge(groups[0], 1), right = letterEdge(groups[1], -1)
+  let nearest = Infinity
+  for (let i = 0; i < left.length; i++) nearest = Math.min(nearest, -left[i] - right[i])
+  const gap = Math.min(nearest, start - end + span * ('日田口目'.includes(han) ? 0.015 : 0.045))
+  if (gap >= span) return
+  const scale = Math.min(1.24, Math.max(0.94, span * 0.975 / (span - gap)))
   groups.forEach((group, i) => {
     const edge = i ? x1 : x0
     for (const p of group) {
@@ -4529,7 +4572,8 @@ export class Composer {
           for (const key of missing) this.missingGlyphs.add(key)
         }
       }
-      out ??= draw(rendered)
+      const pair = !this.partial && !this.fillLetters && letterPair(tree)
+      out = pair ? this.letterParts(pair) : out ?? draw(rendered)
       this.standOnYen(rendered, out)
       // The character is laid out in the whole face and carried into what its marks leave: whatever
       // placed its parts (a glyph, hosts, the learned layout's em-unit boxes), it shrinks as one.
@@ -4572,7 +4616,7 @@ export class Composer {
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
-          if (!part.stemStretched && (part.origin ?? '').startsWith('glyph ') && applyStemPreservingStretch(part, this.fontStyle)) {
+          if (!pair && !part.stemStretched && (part.origin ?? '').startsWith('glyph ') && !isBopomofoLetter(part.origin.slice(6)) && applyStemPreservingStretch(part, this.fontStyle)) {
             part.stemStretched = true
           }
         }
@@ -4623,7 +4667,7 @@ export class Composer {
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
-      if (!this.partial && sequence.includes('⿰')) closeLetterGap(tree, out)
+      if (pair) fitLetters(pair, out, this)
       if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)
@@ -7414,6 +7458,33 @@ export class Composer {
       if (moved) return moved
     }
     return this.shares(op, children, region, atRoot, crown, contact)
+  }
+
+  /** Use the primary face for both sides, independently of the export's host index. */
+  letterParts({ first, han, letters }) {
+    const primary = (ch, box) => {
+      const glyph = this.glyphRecord(ch)
+      if (this.excluded(ch) || glyph?.v !== 1 || glyph.bundled || glyph.f || glyph.k) throw new LookupError(`No primary outline for ${ch}.`)
+      const part = partOf(glyph)
+      return this.place(part, box, partInk(part), `glyph ${ch}`)
+    }
+    const [l, b, r, t] = this.face
+    const share = '亻氵扌忄'.includes(han) ? 0.40 : letters.length > 1 ? 0.54 : 0.51
+    const x = l + (r - l) * (first ? 1 - share : share)
+    const [hanBox, column] = first ? [[x, b, r, t], [l, b, x, t]] : [[l, b, x, t], [x, b, r, t]]
+    const body = primary(han, hanBox)
+    const slot = (t - b) / letters.length, pad = letters.length > 1 ? 0.06 * slot : 0
+    const stack = letters.map((ch, i) => primary(ch, [column[0], t - (i + 1) * slot + pad, column[2], t - i * slot - pad]))
+    if (letters.length > 1) {
+      const width = column[2] - column[0]
+      for (const p of stack) {
+        const [l, b, r, t] = p.target
+        const w = Math.min(0.88 * width, Math.max(r - l, Math.min(0.73 * width, (r - l) * 1.4)))
+        const centre = (column[0] + column[2]) / 2 + (first ? 1 : -1) * (width - w) * 0.2
+        p.target = [centre - w / 2, b, centre + w / 2, t]
+      }
+    }
+    return first ? [...stack, body] : [body, ...stack]
   }
 
   /** The letters of one Bopomofo syllable stacked in the block, centered and separated by a small

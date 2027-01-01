@@ -9,7 +9,7 @@ from han_compose.vocab import cache_root
 
 def composer(style: str) -> C.Composer:
     face = C.STYLES[style]
-    needed = [s for s in (face.font, *face.fallbacks, face.letters) if s is not None and s.bundled is None]
+    needed = [s for s in (face.font, *face.fallbacks) if s is not None and s.bundled is None]
     if not all((cache_root() / "fonts" / s.file).exists() for s in needed):
         pytest.skip(f"The fonts of {style} are not in the cache.")
     return C.Composer(C.Font.of(style), C.drawn_sequences(style))
@@ -57,4 +57,40 @@ def test_syllable_fits_the_visible_gap_on_either_side_of_han(style):
 
         left, end = edges(parts[:split])
         start, right = edges(parts[split:])
-        assert 0 < (start - end) / (right - left) <= .0451
+        assert 0 < (start - end) / (right - left) <= .0301
+
+
+@pytest.mark.parametrize("style", list(C.STYLES))
+def test_every_letter_comes_from_the_primary_font(style):
+    font = composer(style).font
+    for code in (*range(0x3105, 0x3130), *range(0x31A0, 0x31C0)):
+        letter = chr(code)
+        assert font.own(letter)
+        assert font.source_sha256(letter) == font.style.font.sha256
+        part = font.glyph(letter)
+        assert part and all(not c.foreign and not c.kindred for c in part.contours)
+
+
+@pytest.mark.parametrize("style", list(C.STYLES))
+def test_mixed_pair_uses_native_glyphs_and_keeps_clearance_at_diagonal_tips(style):
+    c = composer(style)
+    for sequence in ("⿰氵⿳ㄑ一ㄥ", "⿰亻⿳ㄐ一ㄤ", "⿰言⿱ㄕㄨ", "⿰日⿳ㄍㄩㄣ", "⿰口⿱ㄉㄚ"):
+        body, *letters = c.compose(sequence)
+        assert body.origin == f"glyph {sequence[1]}"
+        assert all(not contour.foreign and not contour.kindred for p in [body, *letters] for contour in p.part.contours)
+        gap = -(C._letter_edge([body], 1) + C._letter_edge(letters, -1)).max()
+        assert gap >= 10, (sequence, gap)
+        heights = [C._ink_box(group)[3] - C._ink_box(group)[1] for group in ([body], letters)]
+        assert min(heights) / max(heights) >= (0.74 if sequence[1] == "口" else 0.87)
+
+
+def test_mixed_pair_refuses_excluded_operands_and_unavailable_han():
+    c = composer("woodblock")
+    for excluded in ("ㄧ", "木"):
+        c.exclude = {excluded}
+        with pytest.raises(LookupError):
+            c.compose("⿰木⿳ㄑ一ㄥ")
+    c.exclude.clear()
+    assert not c.font.own("𲏆")
+    with pytest.raises(LookupError):
+        c.compose("⿰𲏆ㄑ")

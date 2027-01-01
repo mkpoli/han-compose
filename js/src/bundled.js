@@ -13,7 +13,12 @@ export function bundledSource({ load, matches, fallback = null, under = false, n
   const keyOf = key => records?.[key] != null ? key : alias(key)
   const owns = key => matches(key) && records?.[keyOf(key)] != null
   // A record with no outline cannot draw, whatever else it says of the key.
-  const answers = (key, remote, needGlyph = true) => owns(key) && !(nativeFirst ? remote?.rec(key, needGlyph)?.G?.v === 1 : under && remote?.rec(key, needGlyph)?.G)
+  const answers = (key, remote, needGlyph = true) => {
+    if (!owns(key)) return false
+    if (!nativeFirst) return !under || !remote?.rec(key, needGlyph)?.G
+    const glyph = remote?.rec(key, needGlyph)?.G
+    return glyph?.v !== 1 || glyph.bundled || glyph.f || glyph.k
+  }
   const source = {
     manifest: null,
     get layout() { return fallback?.layout ?? null },

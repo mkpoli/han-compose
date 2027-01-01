@@ -54,11 +54,11 @@ it('seats the separate middle dot in the printed x form of ㄏ in every face and
   }
 })
 
-it('carries a heavy outline for every letter, and a stroke width for every borrowed one', () => {
-  for (const name of ['records', 'fangsong', 'woodblock']) for (const [char, { G }] of Object.entries(outlines[name])) {
+it('carries a heavy outline for every letter, without a foreign or kindred donor', () => {
+  for (const name of ['records', 'serif', 'fangsong', 'woodblock', 'regular', 'pen-writing']) for (const [char, { G }] of Object.entries(outlines[name])) {
     expect([name, char, G.p.some(([, , heavy]) => /[^A=]/.test(heavy))]).toEqual([name, char, true])
     expect(G.fixed).toBeUndefined()
-    if (name !== 'records') expect(G.w.every(width => width > 10 && width < 160)).toBe(true)
+    expect([G.v, G.f, G.k]).toEqual([1, undefined, undefined])
   }
 })
 
@@ -90,10 +90,12 @@ it('thickens the letters of a stack to the weight of a letter drawn whole', asyn
   }
 })
 
-it('weighs the letters of a borrowing face by its own strokes without an export', async () => {
-  for (const [style, stroke] of [['fangsong', 45], ['woodblock', 45]]) {
+it('weighs the letters of a face by its own strokes without an export', async () => {
+  // Twice area over perimeter in the primary-only Python drawing of ⿳ㄇㄧㄇ.
+  for (const [style, stroke] of [['sans', 56.97], ['serif', 35.33], ['woodblock', 30.70],
+    ['fangsong', 35.43], ['regular', 61.65], ['pen-writing', 38.18]]) {
     const drawn = await compose(bopomofoSource({ load: async () => outlines, style }), '⿳ㄇㄧㄇ', { fontStyle: style })
-    for (const part of drawn.parts.filter(part => part.origin === 'glyph ㄇ')) expect(Math.abs(strokeOf(part) - stroke)).toBeLessThan(9)
+    for (const part of drawn.parts.filter(part => part.origin === 'glyph ㄇ')) expect(Math.abs(strokeOf(part) - stroke)).toBeLessThan(1)
   }
 })
 
@@ -164,6 +166,25 @@ it('fits printed letters to the visible gap on either side of Han', async () => 
     const bounds = group => union(group.flatMap(p => pathRings(p.d, 32).map(pointsBox)))
     const [left, , end] = bounds(parts.slice(0, split)), [start, , right] = bounds(parts.slice(split))
     expect((start - end) / (right - left)).toBeGreaterThan(0)
-    expect((start - end) / (right - left)).toBeLessThan(0.046)
+    expect((start - end) / (right - left)).toBeLessThan(0.031)
   }
+})
+
+it('requires a primary Han outline and respects exclusions on each side of a pair', async () => {
+  const remote = createSource(async name => {
+    const file = files[name]
+    return file ? typeof file === 'string' ? new TextEncoder().encode(file).buffer : Uint8Array.from(file).buffer : null
+  })
+  const local = source(remote)
+  for (const ch of ['木', 'ㄧ']) {
+    await expect(compose(local, '⿰木⿳ㄑ一ㄥ', { exclude: [ch] })).rejects.toThrow()
+  }
+  const letters = source()
+  await letters.ready()
+  const old = letters.store
+  letters.store = () => {
+    const store = old()
+    return { ...store, rec: key => key === '木' ? { G: { ...outlines.records['ㄑ'].G, bundled: true } } : store.rec(key) }
+  }
+  await expect(compose(letters, '⿰木ㄑ')).rejects.toThrow('No primary outline')
 })

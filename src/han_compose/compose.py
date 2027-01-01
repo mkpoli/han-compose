@@ -156,9 +156,6 @@ class Style:
     #: the gap three in four of the font's own characters keep there (`calibrate-gaps`). A touching
     #: pair reads 4, one raster cell: Noto's stacked parts interlock, a brush face's stand apart.
     facing_least: tuple[float, float] = (12.0, 8.0)
-    #: The font Bopomofo letters are read from where the style's own font has none. Their stroke
-    #: widths are measured on each letter, and brought to the style's.
-    letters: Source | None = None
     #: The powers (across x, across y) of a part's scale its stroke width is brought to, measured by
     #: `calibrate-parts`: a part drawn at 0.5 of its glyph keeps 0.5 ** k of its stem. They are the
     #: powers the font's own characters follow, brought toward plain scaling as far as makes a
@@ -302,7 +299,6 @@ STYLES = {
         # or the foot can pass its edge by a few units.
         y_shift=31.0,
         facing_least=(24.0, 21.0),
-        letters=_TW_KAI_MAIN,
     ),
     # Zhuque Fangsong 0.212 (technical preview), recut from the 1932 南宋 type. It is a static font, so
     # 400 is also the heavy master; Jigmo draws the ideographs it lacks, in the nearest pinned design.
@@ -323,7 +319,6 @@ STYLES = {
         part_spread=(1.11, 1.17),
         own_hosts=True,
         facing_least=(16.0, 16.0),
-        letters=_TW_KAI_MAIN,
     ),
     # TW-Kai (CNS 11643 Kai, fonts version 11510.1): a static brush face whose Extension B and G
     # faces draw the ideographs the BMP face lacks, in the same design.
@@ -572,12 +567,6 @@ def font_file(cache: Path | None = None, style: str = DEFAULT_STYLE) -> Path:
 def fallback_files(cache: Path | None = None, style: str = DEFAULT_STYLE) -> list[Path]:
     """The style's fallback fonts under `<cache>/fonts`, fetched and checked the same way."""
     return [_fetched(source, cache) for source in STYLES[style].fallbacks]
-
-
-def letters_file(cache: Path | None = None, style: str = DEFAULT_STYLE) -> Path | None:
-    """The font a style without Bopomofo of its own reads the letters from, fetched and checked the same way."""
-    source = STYLES[style].letters
-    return None if source is None else _fetched(source, cache)
 
 
 def is_bopomofo(char: str) -> bool:
@@ -1528,7 +1517,7 @@ class Font:
     static fonts that draw what it lacks: a glyph from one of those has one set of points, and its
     heavy outline is grown from it synthetically."""
 
-    def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE, letters: Path | None = None):
+    def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE):
         self.style_name = style
         self.style = STYLES[style]
         self.path = path
@@ -1543,8 +1532,6 @@ class Font:
             )
             for f in fallbacks
         ]
-        #: Draws the Bopomofo letters the style's font lacks, before any other fallback.
-        self.letters = None if letters is None else Fallback(letters, EM)
         self._families: dict[str, tuple[float, float]] = {}
         self.cmap = self.font.getBestCmap()
         #: What brings the main font's em to the composer's 1000-unit em (TW-Kai draws on 1,024).
@@ -1610,7 +1597,7 @@ class Font:
     @classmethod
     def of(cls, style: str = DEFAULT_STYLE, cache: Path | None = None) -> Font:
         """The style's fonts, fetched into `<cache>/fonts` when missing."""
-        return cls(font_file(cache, style), fallback_files(cache, style), style, letters_file(cache, style))
+        return cls(font_file(cache, style), fallback_files(cache, style), style)
 
     def _stem(self, char: str, axis: int) -> tuple[float, float]:
         name = self.cmap[ord(char)]
@@ -1630,8 +1617,8 @@ class Font:
 
     def _fallback(self, char: str) -> Fallback | None:
         """The font that draws one character the main font lacks."""
-        if is_bopomofo(char) and self.letters is not None and ord(char) in self.letters.cmap:
-            return self.letters
+        if is_bopomofo(char):
+            return None
         return next((f for f in self.fallbacks if ord(char) in f.cmap), None) if len(char) == 1 else None
 
     def _name(self, char: str) -> str | None:
@@ -1656,27 +1643,26 @@ class Font:
         pair = _mao_variants().get(self.style.name)
         return pair[0 if char == "冒\U000E0101" else 1] if pair else None
 
+    def _construct_letter(self, char: str) -> bool:
+        return is_bopomofo(char) and self.sha256 == self.style.font.sha256
+
     def own(self, char: str) -> bool:
-        """Whether the variable font itself draws `char`: its strokes can be weighted."""
+        """Whether this face draws the glyph from its own outlines."""
         return (self._name(char) is not None
                 or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None)
+                or _jian_variant_part(self.style_name, char) is not None
+                or self._construct_letter(char))
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None):
+        if self.own(char):
             return True
         fallback = self._fallback(char)
         return fallback is not None and fallback.kindred
 
     def has(self, char: str) -> bool:
         char = full_form(char) or char
-        return (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None
-                or self._fallback(char) is not None)
+        return self.own(char) or self._fallback(char) is not None
 
     @cached_property
     def sha256(self) -> str:
@@ -1687,7 +1673,7 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None:
+        if self._name(char) is not None or self._construct_letter(char):
             return self.sha256
         fallback = self._fallback(char)
         return None if fallback is None else fallback.sha256 or None
@@ -1706,6 +1692,9 @@ class Font:
         elif name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
             self._parts[char] = native_jian
             return native_jian
+        elif name is None and self._construct_letter(char):
+            from .bopomofo import construct
+            part = construct(self, char)
         elif name is None and (fallback := self._fallback(char)) is not None:
             scale = fallback.scale
             pen = DecomposingRecordingPen(fallback.glyphs)
@@ -1745,16 +1734,7 @@ class Font:
         """A fallback glyph's heavy outline and stroke width. A static font has one weight: its heavy
         outline is the light one grown by as much as this font's stems of the same width grow at
         heavy, so its parts are thinned and thickened like the font's own."""
-        letters = fallback is not None and fallback is self.letters
-        ratio = None if letters else self._family_ratio(fallback) if fallback is not None else self.family
-        if letters:
-            # Grown along its stems, so that a letter thinned to a lighter face keeps its tips whole.
-            stroke = _mean_stroke(contours)
-            grow = [stroke * (heavy / light - 1) / 2 for light, heavy in self.stem]
-            sign = -1 if _ink_on_left(contours) else 1
-            rings = _rings(contours, [c.light for c in contours], steps=4)
-            heavy = grow_spine_aware(contours, rings, (sign * grow[0], sign * grow[1]), (stroke, stroke))
-            return [_eased(c.light, points) for c, points in zip(contours, heavy, strict=True)], (stroke, stroke)
+        ratio = self._family_ratio(fallback) if fallback is not None else self.family
         if ratio is not None:
             density = sum(c.length for c in contours)
             width = tuple(ratio[axis] * self.width(density, axis) for axis in (0, 1))
@@ -1762,6 +1742,15 @@ class Font:
             width = self._measured(contours)
         grow = tuple(width[axis] * (self.stem[axis][1] / self.stem[axis][0] - 1) / 2 for axis in (0, 1))
         return [_grown(c.light, grow) for c in contours], width
+
+    def _letter_heavy(self, contours: list[Contour]) -> tuple[list[np.ndarray], tuple[float, float]]:
+        """Grow a constructed letter along its strokes, preserving the donor's tips."""
+        stroke = _mean_stroke(contours)
+        grow = [stroke * (heavy / light - 1) / 2 for light, heavy in self.stem]
+        sign = -1 if _ink_on_left(contours) else 1
+        rings = _rings(contours, [c.light for c in contours], steps=4)
+        heavy = grow_spine_aware(contours, rings, (sign * grow[0], sign * grow[1]), (stroke, stroke))
+        return [_eased(c.light, points) for c, points in zip(contours, heavy, strict=True)], (stroke, stroke)
 
     def _own_heavy(self, name: str, contours: list[Contour]) -> tuple[list[np.ndarray], tuple[float, float] | None]:
         """The heavy outline of a glyph of the style's own font, with its stroke width where the
@@ -1787,7 +1776,7 @@ class Font:
 #: How near a letter's stroke comes to the stroke of the Han parts beside it (`_match_letters`),
 #: and the power of the face's own contrast (its 一 over its 丨) it follows: a letter has one stroke
 #: width, and beside Han parts with thin horizontals it is drawn lighter than their uprights.
-LETTER_STROKE, LETTER_CONTRAST = 0.9, 0.15
+LETTER_STROKE, LETTER_CONTRAST = 0.94, 0.065
 #: The share of its box a letter fills before its stroke is lightened to keep its white open.
 LETTER_FULL = 0.5
 
@@ -1838,48 +1827,91 @@ def _eased(light: np.ndarray, heavy: np.ndarray, rounds: int = 200) -> np.ndarra
     return light + out
 
 
-def _close_letter_gap(tree: Node, parts: list[Placed]) -> None:
-    """Share the unused gap beside a syllable, holding the outer ink edges."""
+def _letter_edge(group: list[Placed], sign: int) -> np.ndarray:
+    """Outermost x on each em row. Extend tips at 45° to clear diagonal neighbours."""
+    edge = np.full(1001, -np.inf)
+    for p in group:
+        for ring in _rings(p.part.contours, p.contours(), steps=12):
+            x = sign * ring[:, 0]
+            y = np.clip(np.rint(ring[:, 1] + EM - ASCENT), 0, 1000).astype(int)
+            np.maximum.at(edge, y, x)
+            for i in np.flatnonzero(np.abs(y - np.roll(y, 1)) > 1):
+                a, b = (i - 1, i) if y[i - 1] < y[i] else (i, i - 1)
+                rows = np.arange(y[a] + 1, y[b])
+                edge[rows] = np.maximum(edge[rows], x[a] + (x[b] - x[a]) * (rows - y[a]) / (y[b] - y[a]))
+    rows = np.arange(len(edge))
+    up = np.maximum.accumulate(edge + rows) - rows
+    down = np.maximum.accumulate((edge - rows)[::-1])[::-1] + rows
+    return np.maximum(up, down)
+
+
+def _letter_pair(tree: Node) -> tuple[bool, str, list[str]] | None:
+    """One Han glyph beside a single letter or a vertical syllable."""
     if type(tree) is not tuple or tree[0] != "⿰":
-        return
+        return None
+    for first in (False, True):
+        han, node = (tree[2], tree[1]) if first else (tree[1], tree[2])
+        if not isinstance(han, str) or len(han) != 1:
+            continue
+        if isinstance(node, str) and is_bopomofo(node):
+            letters = [node]
+        elif _bopomofo_stack(node):
+            letters = ["ㄧ" if child == "一" else child for child in node[1:]]
+        else:
+            continue
+        # Python 3.14 predates the Extension J characters supported by the browser.
+        if (han == "〇" or 0x323B0 <= ord(han) <= 0x33479
+                or unicodedata.name(han, "").startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH"))):
+            return first, han, letters
+    return None
 
-    def letter(node: Node) -> bool:
-        return is_bopomofo(node) if isinstance(node, str) else _bopomofo_stack(node)
 
-    first = letter(tree[1])
-    han = tree[2 if first else 1]
-    if not (first or letter(tree[2])) or not isinstance(han, str) or len(han) != 1:
+def _fit_letters(first: bool, han: str, parts: list[Placed], stem: tuple | None) -> None:
+    """Fit the two ink heights, then close the seam without crowding the nearest strokes."""
+    if any(p.fixed or p.cut or not p.part.contours for p in parts):
         return
-    if han != "〇" and not unicodedata.name(han, "").startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")):
-        return
-    letters, others = [], []
-    for p in parts:
-        if p.fixed or p.cut or not p.part.contours:
-            return
-        (letters if p.origin.startswith("glyph ") and is_bopomofo(p.origin[6:]) else others).append(p)
-    if not letters or not others:
-        return
+    others, letters = (parts[-1:], parts[:-1]) if first else (parts[:1], parts[1:])
     groups = (letters, others) if first else (others, letters)
 
-    def edges(group: list[Placed]) -> tuple[float, float]:
+    def bounds(group: list[Placed]) -> Box:
         rings = [r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)]
-        if not rings:
-            return 0., 0.
-        return min(r[:, 0].min() for r in rings), max(r[:, 0].max() for r in rings)
+        points = np.concatenate(rings)
+        return (*points.min(axis=0), *points.max(axis=0))
 
-    (x0, end), (start, x1) = map(edges, groups)
-    gap, span = start - end, x1 - x0
-    wanted = span * 0.045
-    if not wanted < gap < span:
-        return
-    # A solitary upright is already at its pen width.
+    boxes = list(map(bounds, groups))
+    height = max(t - b for _, b, _, t in boxes)
+    # Retain the natural shortness of 口 and never stretch a lone bar.
+    for group, (_, bottom, _, top) in zip(groups, boxes):
+        h = top - bottom
+        if h < height * 0.38:
+            continue
+        ratio = 0.79 if group is others and han == "口" else 0.94
+        stretch = min(1.55, ratio * height / h)
+        if stretch > 1:
+            mid = (bottom + top) / 2
+            for p in group:
+                l, b, r, t = p.target
+                p.target = (l, mid + (b - mid) * stretch, r, mid + (t - mid) * stretch)
+    if stem is not None:
+        _match_letters(parts, stem)
+    (x0, _, end, _), (start, _, x1, _) = map(bounds, groups)
+    span = x1 - x0
     if min(end - x0, x1 - start) < span * 0.12:
         return
-    scale = min(1.2, (span - wanted) / (span - gap))
+    # A taper can leave the boxes almost touching while the strokes stand apart.
+    # Allow slight interlocking, bounded by the closest occupied row.
+    nearest = -float(np.max(_letter_edge(groups[0], 1) + _letter_edge(groups[1], -1)))
+    gap = min(nearest, start - end + span * 0.045)
+    wanted = span * 0.025
+    if han in "日田口目":
+        gap = min(gap, start - end + span * 0.015)
+    if gap >= span:
+        return
+    scale = min(1.24, max(0.94, (span - wanted) / (span - gap)))
     for group, edge in zip(groups, (x0, x1)):
         for p in group:
-            left, bottom, right, top = p.target
-            p.target = (edge + (left - edge) * scale, bottom, edge + (right - edge) * scale, top)
+            l, b, r, t = p.target
+            p.target = (edge + (l - edge) * scale, b, edge + (r - edge) * scale, t)
 
 
 def _match_letters(placed: list[Placed], stem: tuple) -> None:
@@ -1902,9 +1934,9 @@ def _match_letters(placed: list[Placed], stem: tuple) -> None:
         # The box a letter of this stroke would fill: its lines keep their length as they widen.
         width, _, area = _drawn_stroke(p)
         goal = common * min(1.0, math.sqrt(LETTER_FULL * room * width / (area * common)))
-        def at(w: float) -> float:
-            p.weight = (w, w)
-            return _drawn_stroke(p)[0]
+        def at(w: float, part=p) -> float:
+            part.weight = (w, w)
+            return _drawn_stroke(part)[0]
         low, high = 0.0, 1.0
         light, heavy = at(low), at(high)
         least, most = (-0.6, WEIGHT_GROWTH) if heavy > light else (-WEIGHT_GROWTH, 0.6)
@@ -5561,8 +5593,9 @@ class Composer:
                 and self._style_name in ("sans", "serif")):
             from .dot_pairs import prepare_pairs
             tree, dot_pairs = prepare_pairs(tree, self)
-        placed = self._node(tree, self.face, at_root=True)
-        if self.rerank:
+        pair = _letter_pair(tree)
+        placed = self._letter_parts(*pair) if pair else self._node(tree, self.face, at_root=True)
+        if self.rerank and not pair:
             options = self._reranked(tree, placed)
             if options:
                 placed = max(options, key=lambda o: o[0])[1]
@@ -5625,8 +5658,14 @@ class Composer:
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
-        if "⿰" in sequence:
-            _close_letter_gap(tree, placed)
+        if pair:
+            _fit_letters(pair[0], pair[1], placed, self.font.stem if self.weighted else None)
+            # Match the browser's four-unit clearance when weighting exceeds the em.
+            ink = _ink_box(placed)
+            if ink[1] < ASCENT - EM or ink[3] > ASCENT:
+                room = (ink[0], max(ink[1], ASCENT - EM + 4), ink[2], min(ink[3], ASCENT - 4))
+                for p in placed:
+                    p.target = mapped(p.target, ink, room)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:
@@ -5782,6 +5821,33 @@ class Composer:
                         vp.target = (left, box[1], left + nat_w, box[3])
                 out.extend(drawn)
         return out
+
+    def _letter_parts(self, first: bool, han: str, letters: list[str]) -> list[Placed]:
+        """Use primary glyphs throughout. A host chosen for Han neighbours can be foreign."""
+        def primary(char: str, box: Box) -> Placed:
+            if char in self.exclude or not self.font.own(char) or (part := self.font.glyph(char)) is None:
+                raise LookupError(f"No primary outline for {char}.")
+            return self._place(part, box, self.ink(char, part), f"glyph {char}")
+
+        l, b, r, t = self.face
+        share = 0.40 if han in "亻氵扌忄" else 0.54 if len(letters) > 1 else 0.51
+        x = l + (r - l) * (1 - share if first else share)
+        han_box, column = ((x, b, r, t), (l, b, x, t)) if first else ((l, b, x, t), (x, b, r, t))
+        body = primary(han, han_box)
+        slot = (t - b) / len(letters)
+        pad = 0.06 * slot if len(letters) > 1 else 0
+        stack = [primary(ch, (column[0], t - (i + 1) * slot + pad, column[2], t - i * slot - pad))
+                 for i, ch in enumerate(letters)]
+        if len(letters) > 1:
+            # Keep short folds close to the other letters in width. Leave the
+            # outside margin to the stack rather than adding it to the seam.
+            width = column[2] - column[0]
+            for p in stack:
+                l, b, r, t = p.target
+                w = min(0.88 * width, max(r - l, min(0.73 * width, (r - l) * 1.4)))
+                centre = (column[0] + column[2]) / 2 + (1 if first else -1) * (width - w) * 0.2
+                p.target = (centre - w / 2, b, centre + w / 2, t)
+        return [*stack, body] if first else [body, *stack]
 
     def _bopomofo_block(self, letters: tuple[Node, ...], region: Box) -> list[Placed]:
         """The letters of one Bopomofo syllable stacked in the block, centred and an even gap apart

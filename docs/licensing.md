@@ -150,9 +150,11 @@ with every text in `data/licences/`.
 | Outlines | Source | Terms | Text in `data/licences/` |
 |---|---|---|---|
 | Tangut | Noto Serif Tangut 2.168 (Google) | SIL OFL 1.1 | `OFL-NotoSerifTangut.txt` |
-| Bopomofo | Noto Sans CJK JP 2.004 (Adobe); Plangothic P1 V2.9.5795 for U+31BC–U+31BF | SIL OFL 1.1 | `OFL-NotoSansCJK.txt`, `OFL-Plangothic.txt` |
-| Bopomofo in Fangsong and Woodblock | TW-Kai (數位發展部, CNS11643中文標準交換碼全字庫, fonts version 11510.1) | Open Government Data License 1.0 | `OGL.txt` |
-| Bopomofo in Fangsong, U+31B8–U+31BA and U+31BC–U+31BF | Jigmo 20250912 | CC0 1.0 | |
+| Bopomofo in Sans and Serif | Noto Sans CJK JP 2.004 and Noto Serif CJK JP 2.003 (Adobe) | SIL OFL 1.1 | `OFL-NotoSansCJK.txt`, `OFL-NotoSerifCJK.txt` |
+| Bopomofo in Woodblock | Nôm Na Tống 5.20 (Nôm Na Group) | MIT | `MIT-NomNaTong.txt` |
+| Bopomofo in Fangsong | Zhuque Fangsong 0.212 (Copyright 2023 JadeFoci) | SIL OFL 1.1 | `OFL-1.1.txt` |
+| Bopomofo in Regular | TW-Kai (數位發展部, CNS11643中文標準交換碼全字庫, BMP version 11510.1) | Open Government Data License 1.0 | `OGL-1.0.txt` |
+| Bopomofo in Pen Writing | Kureedo Full 0.5.0 (Klee Project Authors, mkpoli and LXGW) | SIL OFL 1.1 | `OFL-1.1.txt` |
 | Jurchen | Alari Xuwasun Jurchen, public beta of 2026-10-12 (Sulfa, Dooran, Raxon7) | SIL OFL 1.1 | `OFL-AlariXuwasunJurchen.txt` |
 | Small Seal | Kaiyuan Small Seal Font (frankslin/kaiyuan-small-seal-font) | SIL OFL 1.1 | `OFL-KaiyuanSmallSeal.txt` |
 | Small Seal, the 48 sequences that spell a character | CHISE-IDS `IDS-SW-JIGUGE.txt` (MORIOKA Tomohiko and contributors) | GPL-2.0-or-later | `GPL-2.0-CHISE-IDS.txt` |
