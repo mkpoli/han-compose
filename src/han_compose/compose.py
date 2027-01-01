@@ -9281,12 +9281,21 @@ class Composer:
         tree = _parsed(self.sequences.get(name, ""))
         if type(tree) is not tuple or tree[0] not in AXIS or name in self.exclude:
             return None
-        matches = [i for i, part in enumerate(tree[1:]) if part == taken]
+        axis = AXIS[tree[0]]
+
+        def _flat(node: Node) -> list[Node]:
+            if type(node) is tuple and node[0] in AXIS and AXIS[node[0]] == axis:
+                return [leaf for child in node[1:] for leaf in _flat(child)]
+            return [node]
+
+        children = _flat(tree)
+        matches = [i for i, part in enumerate(children) if part == taken]
         omit = frozenset(matches[k] for k in _selected_strokes(len(matches), order))
-        if not omit:
+        if not omit or len(omit) >= len(children):
             return None
+        op = ("⿲" if axis == 0 else "⿳") if len(children) == 3 else tree[0]
         try:
-            return self._shares(tree[0], list(tree[1:]), region, at_root, omit=omit)
+            return self._shares(op, children, region, at_root, omit=omit)
         except LookupError:
             return None
 
