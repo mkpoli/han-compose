@@ -469,3 +469,93 @@ def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():
     assert owners[0] == {0, 1, 2}
     assert owners[1] == {0, 1, 2}
     assert owners[2] == {3}
+
+
+@requires_overlap
+def test_thin_upper_arm_goes_with_its_heavy_foot():
+    from shapely.geometry import Point, Polygon
+    from shapely.ops import unary_union
+
+    # 又: ㇇ along the top and down to the left, crossed by a ㇏ that starts at the bar's left end.
+    hook = Polygon([(100, 800), (720, 800), (720, 750), (180, 80), (100, 150), (590, 740), (100, 740)])
+    leg = Polygon([(100, 770), (130, 800), (440, 440), (620, 270), (1000, 120), (980, 60), (700, 20), (380, 400)])
+    ink = unary_union([hook, leg])
+    guides = [np.array([[100, 770], [680, 770], [130, 120]], float), np.array([[110, 780], [420, 410], [640, 190], [960, 80]], float)]
+    font = _dummy_font()
+    fused = overlap_subtract._polygon_to_contours(ink, font, [_rect_contour(100, 20, 1000, 800)])
+    kept = overlap_subtract._contours_to_polygon(overlap_subtract.subtract_strokes(fused, guides, {1}, font))
+    arm = Point(235, 620)
+    assert ink.contains(arm)
+    assert not kept.contains(arm)
+    assert all(kept.contains(Point(p)) for p in ((400, 770), (560, 640), (200, 180)))
+
+
+@requires_overlap
+def test_an_arm_is_taken_only_where_nothing_else_goes():
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    ink = unary_union([box(0, -10, 200, 10), box(170, -100, 190, 100)])
+    kept = ink.difference(box(0, -10, 50, 10))
+    guides = [np.array([[0.0, 0.0], [200.0, 0.0]]), np.array([[180.0, -100.0], [180.0, 100.0]])]
+    only = overlap_subtract._only_an_arm
+    assert only(kept, kept.difference(box(60, -10, 168, 10)), guides, {0}, ink)
+    # The crossing belongs to the upright too, and many specks are no speck.
+    assert not only(kept, kept.difference(box(100, -10, 196, 10)), guides, {0}, ink)
+    specks = [box(177.5, -90 + 9 * i, 182.5, -85 + 9 * i) for i in range(20)]
+    assert not only(kept, kept.difference(unary_union([box(60, -10, 168, 10), *specks])), guides, {0}, ink)
+    # Two crossings given away in part are as bad as one.
+    posts = [box(76, -20, 84, 20), box(136, -20, 144, 20)]
+    crossed = unary_union([ink, *posts])
+    left = crossed.difference(box(0, -10, 50, 10))
+    lines = [*guides, np.array([[80.0, -20.0], [80.0, 20.0]]), np.array([[140.0, -20.0], [140.0, 20.0]])]
+    assert not only(left, left.difference(box(60, -3, 168, 5)), lines, {0}, crossed)
+    for nothing in (np.empty((0, 2)), np.full((2, 2), np.nan), np.array([[7.0, 5.0], [7.0, 5.0]])):
+        assert not only(kept, kept.difference(box(60, -10, 168, 10)), [nothing, guides[1]], {0}, ink)
+    # A bar beside the gone one does not go on in it, though the line lies on it (捧 less its lower 一).
+    beside = unary_union([ink, box(0, 40, 200, 60)])
+    left = beside.difference(box(0, -10, 168, 10))
+    line = [np.array([[0.0, 44.0], [200.0, 44.0]]), guides[1]]
+    assert not only(left, left.difference(box(60, 40, 168, 60)), line, {0}, beside)
+
+
+@requires_overlap
+def test_a_splinter_goes_only_beside_the_cut():
+    from shapely.geometry import Point, Polygon, box
+    from shapely.ops import unary_union
+
+    bar, gone = box(0, 0, 400, 40), box(400, -100, 440, 140)
+    beside = Polygon([(385, 40), (400, 40), (400, 58)])
+    serif = Polygon([(0, 40), (15, 40), (0, 58)])
+    kept = unary_union([bar, beside, serif])
+    left = overlap_subtract._without_spurs(kept, unary_union([kept, gone]))
+    assert not left.contains(Point(398, 48))
+    assert left.contains(Point(2, 48)) and left.contains(Point(395, 20))
+    # A taper that reaches the next stroke is the bar going on.
+    joined = unary_union([bar, Polygon([(400, 10), (400, 30), (430, 20)]), box(430.5, -100, 480, 140)])
+    assert overlap_subtract._without_spurs(joined, unary_union([joined, box(400, 21, 430, 140)])).contains(Point(405, 20))
+    # Nor is a hairline longer than a stroke is wide, and what stood apart cuts no edge.
+    hair = unary_union([box(0, 0, 40, 400), box(40, 200, 140, 202)])
+    assert overlap_subtract._without_spurs(hair, unary_union([hair, box(140, 180, 180, 240)])).contains(Point(135, 201))
+    apart = unary_union([bar, serif])
+    assert overlap_subtract._without_spurs(apart, unary_union([apart, box(-40, 10, -0.5, 60)])).equals(apart)
+    # A thin stroke that ends at the cut is no splinter.
+    thin = unary_union([box(0, 0, 40, 400), box(40, 200, 400, 208)])
+    assert overlap_subtract._without_spurs(thin, unary_union([thin, gone.buffer(100)])).equals(thin)
+
+
+@requires_overlap
+def test_an_arm_that_is_another_strokes_is_known_by_its_line():
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    # Two bars; the line of the lower one lies just under the upper bar (挿).
+    upper, lower = box(0, 300, 400, 340), box(0, 200, 400, 240)
+    ink = unary_union([upper, lower, box(180, 0, 220, 400)])
+    guides = [np.array([[0.0, 345.0], [400.0, 345.0]]), np.array([[0.0, 285.0], [400.0, 285.0]]), np.array([[200.0, 400.0], [200.0, 0.0]])]
+    bares = overlap_subtract._bares_another
+    assert bares(ink, ink.difference(box(220, 300, 400, 340)), guides, {1}, ink)
+    assert not bares(ink, ink.difference(box(220, 200, 400, 240)), guides, {1}, ink)
+    # Two short ends do not add up across a gap in the line.
+    ends = np.array([[230.0, 345.0], [250.0, 345.0], [np.nan, np.nan], [350.0, 345.0], [370.0, 345.0]])
+    assert not bares(ink, ink.difference(box(220, 300, 400, 340)), [ends, *guides[1:]], {1}, ink)

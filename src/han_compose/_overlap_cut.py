@@ -702,11 +702,14 @@ def classify_junctions(
 
 
 def _split_elbows(
-    face: Polygon, coords: np.ndarray, owners: np.ndarray, totals: np.ndarray, width: float, depth: float
+    face: Polygon, coords: np.ndarray, owners: np.ndarray, totals: np.ndarray, width: float, depth: float,
+    arm: float = math.inf,
 ) -> list[tuple[int, BaseGeometry]]:
-    """Continue an inner edge to the opposite outline at an unpaired elbow."""
+    """Continue an inner edge to the opposite outline at an unpaired elbow. A stroke runs through `face`
+    where three tenths of it do, or `arm` squares of the stroke width."""
     votes = np.bincount(owners, minlength=len(totals))
-    present = np.flatnonzero(votes >= np.maximum(1, 0.3 * totals))
+    least = arm * width**2 * len(coords) / max(face.area, 1e-9)
+    present = np.flatnonzero(votes >= np.maximum(1, np.minimum(0.3 * totals, least)))
     if len(present) <= 1:
         return [(int(present[0]) if len(present) else int(votes.argmax()), face)]
     best_gain = 0
@@ -754,7 +757,7 @@ def _split_elbows(
     seam = pair[0].boundary.intersection(pair[1].boundary)
     pieces = []
     for region, mask in zip(pair, [left, ~left], strict=True):
-        pieces.extend(_split_elbows(region, coords[mask], owners[mask], totals, width, depth))
+        pieces.extend(_split_elbows(region, coords[mask], owners[mask], totals, width, depth, arm))
     if across is None or seam.geom_type != "LineString" or seam.is_empty or depth <= 0:
         return pieces
     a, b = np.asarray(seam.coords)[[0, -1]]
@@ -763,7 +766,8 @@ def _split_elbows(
 
 
 def _vector_parts(
-    ink: BaseGeometry, coords: np.ndarray, owners: np.ndarray, count: int, width: float, depth: float
+    ink: BaseGeometry, coords: np.ndarray, owners: np.ndarray, count: int, width: float, depth: float,
+    arm: float = math.inf,
 ) -> list[list[BaseGeometry]]:
     """Partition the original vector outline. Raster samples vote only on ownership."""
     necks = _necks(ink, width)
@@ -782,7 +786,7 @@ def _vector_parts(
             continue
         inside = contains_xy(face, *coords.T)
         if inside.any():
-            pieces = _split_elbows(face, coords[inside], owners[inside], totals, width, depth)
+            pieces = _split_elbows(face, coords[inside], owners[inside], totals, width, depth, arm)
         else:
             c = face.centroid
             nearest = np.argmin(np.linalg.norm(coords - [c.x, c.y], axis=1))
@@ -959,8 +963,9 @@ def extract_strokes_guided(
     guides: list[np.ndarray],
     raster_size: int = 384,
     overlap_depth_factor: float = 0.52,
+    arm: float = math.inf,
 ) -> ExtractionResult:
-    """Overlapping stroke reconstruction guided by reference centerlines."""
+    """Overlapping stroke reconstruction guided by reference centerlines; `arm` as in `_split_elbows`."""
     ink = ink.buffer(0)
     if ink.is_empty or ink.area <= 0 or not guides:
         return ExtractionResult([], [], [], 0.0, 0.0, 0.0)
@@ -1026,6 +1031,7 @@ def extract_strokes_guided(
         stroke_groups=stroke_groups,
         overlap_depth_factor=overlap_depth_factor,
         guide_px=guide_px,
+        arm=arm,
     )
 
 
@@ -1041,6 +1047,7 @@ def _assemble_overlapping_strokes(
     stroke_groups: list[list[Branch]],
     overlap_depth_factor: float,
     guide_px: list[np.ndarray] | None = None,
+    arm: float = math.inf,
 ) -> ExtractionResult:
     """Sever ink at notch-pair neck cuts, label clean pieces, then bridge/extend joins."""
     n_strokes = len(stroke_groups)
@@ -1069,7 +1076,7 @@ def _assemble_overlapping_strokes(
     _, nearest = tree.query(pixels)
     owners = owner_arr[nearest]
     coords = px_to_glyph(pixels, box, scale, pad)
-    parts = _vector_parts(ink, coords, owners, n_strokes, stroke_width, stroke_width * overlap_depth_factor)
+    parts = _vector_parts(ink, coords, owners, n_strokes, stroke_width, stroke_width * overlap_depth_factor, arm)
 
     if guide_px is None:
         # A pruned skeleton may leave an isolated tip in the same undivided

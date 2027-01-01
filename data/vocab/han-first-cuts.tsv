@@ -1,0 +1,19 @@
+# Cuts with ㇯ whose refinement (arms beyond a crossing, splinters) takes another stroke's ink: the first
+# cut stays as it is, in the composer and in every export (kanjivg_cuts.Cutter). `taken` is the key of the
+# cut in an export, its strokes counted from 1. Each row was checked on the rendered cut.
+style	character	taken	note
+regular	窿	㇐@1	the top bar of 生 lies on the ㇏ of 夂
+fangsong	矜	㇒@2	the hook of 矛 points at the ㇒ of 今
+fangsong	釣	㇀	the last dot of 金 meets the ㇀ under it
+woodblock	楔	刀	the head of a bar of 丰 touches 刀
+woodblock	禁	㇐@2	the bar of the left 木 runs into the bar of the right
+woodblock	禁	木	the bar of the left 木 runs into the bar of the right
+woodblock	誠	㇂	the shoulder of 𠃌 lies beside ㇂
+woodblock	誠	戈	the shoulder of 𠃌 lies beside ㇂
+woodblock	諌	㇐@5	the bar of 言 runs into the bar of 柬
+woodblock	諌	木	the bar of 言 runs into the bar of 柬
+pen-writing	策	木	the hook of 冂 lies on the ㇏ of 木
+serif	靂	㇐@3	the bar of the left 木 runs into the bar of the right
+fangsong	齶	㇗	the ㇒ of an upper 人 leans on the left side of the tooth
+fangsong	悳	㇕	the foot of 十 stands on the bar of 目
+woodblock	躰	㇏	the head of ㇒ starts beside the head of ㇏
