@@ -2961,7 +2961,7 @@ export class Composer {
     const isMaoIvs = mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
     const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (isMaoIvs ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
     if (found && !(found.G && this.describedInstead(mapped, found.G))) return found
-    if (mapped === '八\u{E0100}' && !this.excluded('八') && !this.rec('乁', false)) {
+    if (mapped === '八\u{E0100}' && !this.excluded(mapped) && !this.excluded('八') && !this.rec('乁', false)) {
       return this.rec('八', needGlyph)
     }
     if (found?.G && this.describedInstead(mapped, found.G)) return null
@@ -4040,7 +4040,7 @@ export class Composer {
   /** Whether a registered form is drawn from its description in place of `glyph`, a bundled outline of the serif
    *  face standing in for one this style lacks. */
   describedInstead(ch, glyph) {
-    return Boolean(glyph.bundled) && this.fontStyle !== 'serif' && isSelector([...ch].at(-1)) && this.missingDescription(ch) !== null
+    return Boolean(glyph.bundled) && this.fontStyle !== 'serif' && isSelector([...ch].at(-1)) && MISSING_DESCRIPTIONS.has(ch)
   }
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)

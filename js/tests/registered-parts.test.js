@@ -39,11 +39,14 @@ it('names the form where a part of its description is missing too', async () => 
   await expect(compose(sourceFor('日'), HE, { fontStyle: 'fangsong' })).rejects.toThrow()
 })
 
-it('never falls back to the serif stand-in when a part of the description is missing', async () => {
+it('never falls back to the serif stand-in when a part of the description is missing or excluded', async () => {
   const source = sourceFor('自木', [BI])
   await expect(compose(source, BI, { fontStyle: 'sans' })).rejects.toThrow()
   await expect(compose(source, `⿰木${BI}`, { fontStyle: 'sans' })).rejects.toThrow()
   await expect(compose(source, `⿰木${BI}`, { fontStyle: 'sans', layout: 'cells' })).rejects.toThrow()
+  const full = sourceFor('自畀木', [BI])
+  await expect(compose(full, BI, { fontStyle: 'sans', exclude: ['畀'] })).rejects.toThrow()
+  await expect(compose(full, BI, { fontStyle: 'sans', layout: 'cells', exclude: ['畀'] })).rejects.toThrow()
 })
 
 it('excludes a part of a description by its whole key', async () => {
@@ -51,6 +54,7 @@ it('excludes a part of a description by its whole key', async () => {
   const drawing = await compose(sourceFor(['豕', '八', BA]), SUI, { fontStyle: 'fangsong', exclude: ['八'] })
   expect(drawing.parts).toHaveLength(2)
   await expect(compose(sourceFor('宀八'), XUE, { fontStyle: 'fangsong', exclude: ['八'] })).rejects.toThrow()
+  await expect(compose(sourceFor('八豕'), BA, { fontStyle: 'woodblock', exclude: [BA] })).rejects.toThrow()
 })
 
 it('uses native 八 for 八 E0100 when the face lacks 乁 (e.g. woodblock) without falling back to serif', async () => {

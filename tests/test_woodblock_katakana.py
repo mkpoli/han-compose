@@ -8,7 +8,7 @@ from han_compose.marks import woodblock_katakana
 
 def _font(style: str, drawn: str = "") -> compose.Font:
     font = object.__new__(compose.Font)
-    font.style, font.fallbacks, font._parts = SimpleNamespace(name=style, kindred=False), [], {}
+    font.style, font.style_name, font.fallbacks, font._parts = SimpleNamespace(name=style, kindred=False), style, [], {}
     font._name = lambda char: "glyph" if char in drawn else None
     return font
 
