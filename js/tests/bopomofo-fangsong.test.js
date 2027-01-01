@@ -8,7 +8,7 @@ it('prefers primary export letters and replaces foreign glyphs only from the req
   const data = Object.fromEntries(sets.map(key => [key, { 'ㄙ': { G: { v: 1 } } }]))
   for (const key of sets) {
     const style = key === 'records' ? 'sans' : key
-    for (const result of [native, null, foreign, { G: { v: 1, bundled: true } }, { G: { v: 1, k: 1 } }]) {
+    for (const result of [native, null, foreign, { G: { v: 1, f: 1 } }, { G: { v: 1, bundled: true } }, { G: { v: 1, k: 1 } }]) {
       const fallback = { ready: async () => {}, store: () => ({ rec: () => result }) }
       const source = bopomofoSource({ style, load: async () => data, fallback })
       await source.ready()

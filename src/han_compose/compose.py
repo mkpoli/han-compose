@@ -1880,14 +1880,18 @@ def _fit_letters(first: bool, han: str, parts: list[Placed], stem: tuple | None)
 
     boxes = list(map(bounds, groups))
     height = max(t - b for _, b, _, t in boxes)
-    # Retain the natural shortness of 口 and never stretch a lone bar.
+    # A full-height 口 overwhelms a syllable. Use the stack as its reference.
+    mouth = han == "口" and len(letters) > 1
+    if mouth:
+        _, bottom, _, top = boxes[0 if first else 1]
+        height = top - bottom
     for group, (_, bottom, _, top) in zip(groups, boxes):
         h = top - bottom
         if h < height * 0.38:
             continue
-        ratio = 0.79 if group is others and han == "口" else 0.94
+        ratio = 0.83 if group is others and han == "口" else 0.94
         stretch = min(1.55, ratio * height / h)
-        if stretch > 1:
+        if stretch > 1 or (mouth and group is others):
             mid = (bottom + top) / 2
             for p in group:
                 l, b, r, t = p.target
@@ -1901,10 +1905,9 @@ def _fit_letters(first: bool, han: str, parts: list[Placed], stem: tuple | None)
     # A taper can leave the boxes almost touching while the strokes stand apart.
     # Allow slight interlocking, bounded by the closest occupied row.
     nearest = -float(np.max(_letter_edge(groups[0], 1) + _letter_edge(groups[1], -1)))
-    gap = min(nearest, start - end + span * 0.045)
+    allowance = 0.004 if han in "日田口目" else 0.045
+    gap = min(nearest, start - end + span * allowance)
     wanted = span * 0.025
-    if han in "日田口目":
-        gap = min(gap, start - end + span * 0.015)
     if gap >= span:
         return
     scale = min(1.24, max(0.94, (span - wanted) / (span - gap)))

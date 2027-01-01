@@ -57,7 +57,7 @@ def test_syllable_fits_the_visible_gap_on_either_side_of_han(style):
 
         left, end = edges(parts[:split])
         start, right = edges(parts[split:])
-        assert 0 < (start - end) / (right - left) <= .0301
+        assert .018 < (start - end) / (right - left) <= .0301
 
 
 @pytest.mark.parametrize("style", list(C.STYLES))
@@ -81,7 +81,10 @@ def test_mixed_pair_uses_native_glyphs_and_keeps_clearance_at_diagonal_tips(styl
         gap = -(C._letter_edge([body], 1) + C._letter_edge(letters, -1)).max()
         assert gap >= 10, (sequence, gap)
         heights = [C._ink_box(group)[3] - C._ink_box(group)[1] for group in ([body], letters)]
-        assert min(heights) / max(heights) >= (0.74 if sequence[1] == "口" else 0.87)
+        if sequence[1] == "口":
+            assert 0.74 < heights[0] / heights[1] < 0.85
+        else:
+            assert min(heights) / max(heights) >= 0.87
 
 
 def test_mixed_pair_refuses_excluded_operands_and_unavailable_han():

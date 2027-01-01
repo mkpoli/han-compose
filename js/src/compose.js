@@ -366,13 +366,15 @@ function fitLetters({ first, han }, parts, composer) {
   const groups = first ? [letters, others] : [others, letters]
   const bounds = group => union(groupRings(group, 32).map(pointsBox))
   const boxes = groups.map(bounds)
-  const height = Math.max(...boxes.map(([, b, , t]) => t - b))
+  const mouth = han === '口' && letters.length > 1
+  const heights = boxes.map(([, b, , t]) => t - b)
+  const height = mouth ? heights[first ? 0 : 1] : Math.max(...heights)
   groups.forEach((group, i) => {
     const [, bottom, , top] = boxes[i], h = top - bottom
     if (h < height * 0.38) return
-    const ratio = group === others && han === '口' ? 0.79 : 0.94
+    const ratio = group === others && han === '口' ? 0.83 : 0.94
     const stretch = Math.min(1.55, ratio * height / h), mid = (bottom + top) / 2
-    if (stretch > 1) for (const p of group) {
+    if (stretch > 1 || (mouth && group === others)) for (const p of group) {
       const [l, b, r, t] = p.target
       p.target = [l, mid + (b - mid) * stretch, r, mid + (t - mid) * stretch]
     }
@@ -384,7 +386,7 @@ function fitLetters({ first, han }, parts, composer) {
   const left = letterEdge(groups[0], 1), right = letterEdge(groups[1], -1)
   let nearest = Infinity
   for (let i = 0; i < left.length; i++) nearest = Math.min(nearest, -left[i] - right[i])
-  const gap = Math.min(nearest, start - end + span * ('日田口目'.includes(han) ? 0.015 : 0.045))
+  const gap = Math.min(nearest, start - end + span * ('日田口目'.includes(han) ? 0.004 : 0.045))
   if (gap >= span) return
   const scale = Math.min(1.24, Math.max(0.94, span * 0.975 / (span - gap)))
   groups.forEach((group, i) => {

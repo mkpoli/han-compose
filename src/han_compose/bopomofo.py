@@ -80,13 +80,19 @@ for letter, full, x, y in (
     RECIPES[letter] = [body, ("〇", x - 107, y - 107, x + 107, y + 107)]
 
 
+def _primary(font, donor):
+    if not font.own(donor):
+        raise LookupError(f"No primary outline for {donor} in {font.style.name}")
+    return font.glyph(donor)
+
+
 def _cut(font, donor):
     """Open the frame, hook or bowl at existing on-curve points in the pinned faces."""
     from .compose import LATER, Contour, Part, _segments
 
     wood = font.style.name == "woodblock"
     source = {"hook": "勹", "curve": "〇"}.get(donor, donor)
-    paths = [_segments(c.ops, c.light) for c in font.glyph(source).contours]
+    paths = [_segments(c.ops, c.light) for c in _primary(font, source).contours]
 
     def line(path, index):
         return ("L", [path[index][1][-1]])
@@ -122,31 +128,35 @@ def _cut(font, donor):
 
 def construct(font, letter):
     """Read only this font's own contours. Components may themselves be letters."""
-    from .compose import LATER, Contour, Part
+    from .compose import ASCENT, EM, LATER, Contour, Part
 
     if font.style.name == "woodblock" and letter in "ㄥㄎㄊㄓㄐ":
-        return font.glyph({"ㄥ": "𠃋", "ㄎ": "丂", "ㄊ": "𠫓", "ㄓ": "㞢", "ㄐ": "丩"}[letter])
+        return _primary(font, {"ㄥ": "𠃋", "ㄎ": "丂", "ㄊ": "𠫓", "ㄓ": "㞢", "ㄐ": "丩"}[letter])
     if letter in EQUIVALENTS:
-        return font.glyph(EQUIVALENTS[letter])
+        return _primary(font, EQUIVALENTS[letter])
     contours = []
     for donor, left, bottom, right, top, *foot in RECIPES[letter]:
-        if donor == "巛" and letter == "ㄑ" and font.own("𡿨"):
+        if letter == "ㄑ" and font.style.name == "woodblock":
             donor = "𡿨"
         if donor == "丷" and not font.own(donor):
             donor = "八"
         if donor in ("hook", "curve", "冂", "尸") and font.style.name in ("woodblock", "fangsong"):
             part = _cut(font, donor)
         else:
-            part = font.glyph(donor)
+            part = _primary(font, donor)
         if donor == "巛":
             part = Part([min(part.contours, key=lambda c: c.box[0])])
         box = np.array(part.box)
         scale = np.array([right - left, top - bottom]) / (box[2:] - box[:2])
         for c in part.contours:
             light = (c.light - box[:2]) * scale + (left, bottom)
+            if donor == "𡿨":
+                # Keep the turn open in a short slot and trim the projecting head.
+                light[4:9, 0] += [16, 40, 56, 40, 16]
+                light[12] += (-62, 16)
             if foot:
                 light[:, 0] += foot[0] * (top - light[:, 1]) / (top - bottom)
-            light[:, 1] -= 120
+            light[:, 1] -= EM - ASCENT
             contours.append(Contour(c.ops, light, LATER, LATER))
     font._later(contours, lambda: font._letter_heavy(contours))
     return Part(contours)

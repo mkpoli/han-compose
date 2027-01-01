@@ -161,11 +161,17 @@ it('fits printed letters to the visible gap on either side of Han', async () => 
     return file ? typeof file === 'string' ? new TextEncoder().encode(file).buffer : Uint8Array.from(file).buffer : null
   })
   const local = source(fallback)
-  for (const [sequence, split] of [['⿰木⿳ㄑ一ㄥ', 1], ['⿰⿳ㄑㄧㄥ木', 3]]) {
+  for (const [sequence, split] of [['⿰木⿳ㄑ一ㄥ', 1], ['⿰⿳ㄑㄧㄥ木', 3], ['⿰口⿱ㄉㄚ', 1], ['⿰⿱ㄉㄚ口', 2]]) {
     const { parts } = await compose(local, sequence, { separate: true })
     const bounds = group => union(group.flatMap(p => pathRings(p.d, 32).map(pointsBox)))
     const [left, , end] = bounds(parts.slice(0, split)), [start, , right] = bounds(parts.slice(split))
-    expect((start - end) / (right - left)).toBeGreaterThan(0)
+    if (sequence.includes('口')) {
+      const height = group => { const [, bottom, , top] = bounds(group); return top - bottom }
+      const han = parts.filter(p => p.origin === 'glyph 口')
+      const letters = parts.filter(p => p.origin !== 'glyph 口')
+      expect(height(han) / height(letters)).toBeCloseTo(0.83, 1)
+      expect((start - end) / (right - left)).toBeGreaterThan(0.018)
+    } else expect((start - end) / (right - left)).toBeGreaterThan(0)
     expect((start - end) / (right - left)).toBeLessThan(0.031)
   }
 })
