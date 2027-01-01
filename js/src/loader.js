@@ -320,6 +320,7 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
   if (Array.isArray(tree) && hasGA(tree)) {
     const bareKey = keyOf(stripGA(tree))
     if (!bareKey.includes(EMPTY)) out.push(bareKey)
+    if (fontStyle !== 'sans') out.push('丨')
   }
   const designed = leafCutChar(keyOf(tree))
   if (designed) out.push(designed)

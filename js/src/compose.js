@@ -12311,7 +12311,9 @@ export class Composer {
         const gapY = Math.max(0.09 * sh, 1.0 * stem)
         const ny1 = wallTopInnerY - gapY, ny0 = ib[1]
         if (!(ny1 - ny0 > 0.15 * openH)) return null
-        const sy = (ny1 - ny0) / Math.max(yCut - ib[1], 1)
+        const cap = this.fontStyle !== 'sans' ? this.topStrokeCap(Math.min(enter.x, exit.x), Math.max(enter.x, exit.x), ny1, stem) : null
+        const stemTop = cap ? Math.max(ny0 + 0.2 * openH, ny1 - 0.55 * cap.height) : ny1
+        const sy = (stemTop - ny0) / Math.max(yCut - ib[1], 1)
         const shiftedInner = new Float64Array(subPts.length)
         for (let i = 0; i < subPts.length; i += 2) {
           shiftedInner[i] = subPts[i]
@@ -12340,19 +12342,46 @@ export class Composer {
             }
           }
         }
-        contours.splice(mergedIdx, 1, makePoly(outerArr), makePoly(shiftedInner))
+        const added = [makePoly(outerArr), makePoly(shiftedInner)]
+        if (cap) added.push(makePoly(cap.points))
+        contours.splice(mergedIdx, 1, ...added)
         changed = true
         continue
       }
 
       const ib = [ix0, iy0, ix1, iy1]
+      // When attaching a detached vertical top stem to the top ceiling in a non-Sans face
+      // (e.g. Woodblock/Pen 啇 [@ct]), trim the protruding top serif/brush head into the clean
+      // vertical shaft and extend ONLY the shaft flush into 冂's ceiling so 口 and 一 stay unstretched.
+      if (this.fontStyle !== 'sans' && closed.includes('T') && sides.top === true &&
+          (ib[3] < wallTopInnerY - touchTol || ib[3] > wallTopOuterY) &&
+          !(closed.includes('B') && sides.bottom === true) &&
+          !(closed.includes('L') && sides.left === true) &&
+          !(closed.includes('R') && sides.right === true)) {
+        const targetTopY = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.45 * stem)
+        if (this.extendAttachedTopStem(contours, innerIdx, ib, targetTopY, stem)) {
+          changed = true
+          continue
+        }
+      }
       let [nx0, ny0, nx1, ny1] = ib
       const gapY = Math.max(0.09 * sh, 1.0 * stem), gapX = Math.max(0.07 * sw, 0.9 * stem)
+      let detachTopCap = null
       if (closed.includes('T') && sides.top !== null) {
         if (sides.top) {
           if (ib[3] < wallTopInnerY - touchTol || ib[3] > wallTopOuterY) ny1 = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.50 * stem)
         } else if (wallTopInnerY - ib[3] < detachTol) {
           ny1 = wallTopInnerY - gapY
+          if (this.fontStyle !== 'sans') {
+            const topShaft = this.measureTopStem(contours, innerIdx, ib, stem)
+            if (topShaft) {
+              const cap = this.topStrokeCap(topShaft[0], topShaft[1], ny1, stem)
+              if (cap) {
+                detachTopCap = cap
+                ny1 = Math.max(ny0 + 0.2 * openH, ny1 - 0.55 * cap.height)
+              }
+            }
+          }
         }
       }
       if (closed.includes('B') && sides.bottom !== null) {
@@ -12389,9 +12418,115 @@ export class Composer {
           }
         }
       }
+      if (detachTopCap) {
+        const baseC = contours[innerIdx[0]]
+        contours.push({
+          ...baseC,
+          ops: [['M', 1, false], ...Array.from({ length: detachTopCap.points.length / 2 - 1 }, () => ['L', 1, false])],
+          light: detachTopCap.points,
+          heavy: detachTopCap.points.slice(),
+        })
+      }
       changed = true
     }
     return changed ? derived(glyph, contours, glyph.box) : null
+  }
+
+  /** Slice the face-native top stroke-entry head (起筆 / serif / brush entry) from standalone 丨
+   *  and scale/position it onto a detached vertical stem ending at `[stemX0, stemX1]` and `topY`. */
+  topStrokeCap(stemX0, stemX1, topY, stem) {
+    const shu = this.drawnGlyph('丨', true)
+    if (!shu?.contours?.length) return null
+    const flat = rings([shu.contours[0]], [shu.contours[0].light], 10)[0]
+    if (!flat || flat.length < 12) return null
+    const [, sy0, , sy1] = shu.box, shuH = sy1 - sy0
+    if (!(shuH > 0)) return null
+    const capH = Math.min(0.28 * shuH, 2.2 * stem)
+    const ySlice = sy1 - capH
+    // Sutherland-Hodgman clip of closed polygon `flat` against half-plane y >= ySlice.
+    const clipped = []
+    const n = flat.length / 2
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n
+      const ax = flat[2 * i], ay = flat[2 * i + 1], bx = flat[2 * j], by = flat[2 * j + 1]
+      const aIn = ay >= ySlice, bIn = by >= ySlice
+      if (aIn && bIn) {
+        clipped.push(bx, by)
+      } else if (aIn && !bIn) {
+        const t = (ySlice - ay) / (by - ay)
+        clipped.push(ax + t * (bx - ax), ySlice)
+      } else if (!aIn && bIn) {
+        const t = (ySlice - ay) / (by - ay)
+        clipped.push(ax + t * (bx - ax), ySlice, bx, by)
+      }
+    }
+    if (clipped.length < 6) return null
+    let shaftL = Infinity, shaftR = -Infinity
+    for (let i = 0; i < clipped.length; i += 2) {
+      if (clipped[i + 1] <= ySlice + 1.5) {
+        if (clipped[i] < shaftL) shaftL = clipped[i]
+        if (clipped[i] > shaftR) shaftR = clipped[i]
+      }
+    }
+    const shuShaftW = shaftR - shaftL
+    if (!(shuShaftW > 1)) return null
+    const shuShaftCX = (shaftL + shaftR) / 2
+    const stemW = stemX1 - stemX0, stemCX = (stemX0 + stemX1) / 2
+    if (!(stemW > 1)) return null
+    const scale = Math.max(0.65, Math.min(1.25, stemW / shuShaftW))
+    const out = new Float64Array(clipped.length)
+    for (let i = 0; i < clipped.length; i += 2) {
+      out[i] = stemCX + (clipped[i] - shuShaftCX) * scale
+      out[i + 1] = topY + (clipped[i + 1] - sy1) * scale
+    }
+    return { points: out, height: capH * scale }
+  }
+
+  /** Measure the clean vertical shaft `[shaftL, shaftR, yNeck]` of a top-protruding vertical stem
+   *  (such as 古's top stem above 一) inside `innerIdx`, or null if the top is not a single vertical stem. */
+  measureTopStem(contours, innerIdx, ib, stem) {
+    const [x0, y0, x1, y1] = ib, w = x1 - x0, h = y1 - y0
+    if (!(w > 0 && h > 0)) return null
+    const size = 96
+    const subset = innerIdx.map(i => contours[i])
+    const ink = fill(rings(subset, subset.map(c => c.light), 6), size, ib)
+    const dx = w / size, dy = h / size
+    let best = null
+    for (let r = 2; r < Math.floor(size * 0.35); r++) {
+      let cMin = -1, cMax = -1
+      for (let c = 0; c < size; c++) if (ink[r * size + c]) { if (cMin < 0) cMin = c; cMax = c }
+      if (cMin < 0) continue
+      const rowW = (cMax - cMin + 1) * dx
+      if (rowW > 2.4 * stem) break
+      if (r >= 4 && rowW <= 1.85 * stem) {
+        best = [x0 + cMin * dx, x0 + (cMax + 1) * dx, y1 - (r + 0.5) * dy]
+      }
+    }
+    return best
+  }
+
+  /** Trim the flared top serif / brush-entry head off a top vertical stem above `yNeck` and
+   *  extend ONLY that straight shaft flush into `targetTopY` so the rest of the glyph stays unstretched. */
+  extendAttachedTopStem(contours, innerIdx, ib, targetTopY, stem) {
+    const shaft = this.measureTopStem(contours, innerIdx, ib, stem)
+    if (!shaft) return false
+    const [shaftL, shaftR, yNeck] = shaft
+    if (!(ib[3] > yNeck + 2)) return false
+    const span = ib[3] - yNeck
+    const newSpan = targetTopY - yNeck
+    if (!(newSpan > 0.3 * span)) return false
+    for (const idx of innerIdx) {
+      const c = contours[idx]
+      for (const arr of [c.light, c.heavy]) {
+        for (let k = 0; k < arr.length; k += 2) {
+          if (arr[k + 1] > yNeck && arr[k] >= shaftL - 1.5 * stem && arr[k] <= shaftR + 1.5 * stem) {
+            arr[k] = Math.max(shaftL, Math.min(shaftR, arr[k]))
+            arr[k + 1] = yNeck + (arr[k + 1] - yNeck) * (newSpan / span)
+          }
+        }
+      }
+    }
+    return true
   }
 
   /** Apply GA-IDS [@…] contact geometry to placed operand groups (`groups = [outer, inner]` or `[a, b]`). */
@@ -12434,7 +12569,37 @@ export class Composer {
         const wallInnerY = rInner >= 0 ? ob[3] - (rInner + 1) * dy : ob[3] - stem
         const wallOuterY = rOuter >= 0 ? ob[3] - rOuter * dy : ob[3]
         if (sides.top) {
-          if (ib[3] < wallInnerY - touchTol || ib[3] > wallOuterY) ny1 = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.50 * stem)
+          if (ib[3] < wallInnerY - touchTol || ib[3] > wallOuterY) {
+            const targetTopY = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.45 * stem)
+            // In non-Sans faces, trim the protruding top serif / brush head of a single-part
+            // top vertical stem (e.g. Fangsong 古 in 啇 [@ct]) and extend ONLY the clean shaft
+            // flush into the ceiling bar instead of stretching the whole inner glyph.
+            if (this.fontStyle !== 'sans' && inner.length === 1 &&
+                !(closed.includes('B') && sides.bottom === true) &&
+                !(closed.includes('L') && sides.left === true) &&
+                !(closed.includes('R') && sides.right === true)) {
+              const part = inner[0]
+              const [sx0, sy0, sx1, sy1] = part.source, [tx0, ty0, tx1, ty1] = part.target
+              const scaleX = (tx1 - tx0) / Math.max(sx1 - sx0, 1)
+              const scaleY = (ty1 - ty0) / Math.max(sy1 - sy0, 1)
+              const localTargetY = sy0 + (targetTopY - ty0) / Math.max(scaleY, 1e-6)
+              const localStem = stem / Math.max(scaleX, 1e-6)
+              const nextContours = part.part.contours.map(c => ({ ...c, light: c.light.slice(), heavy: c.heavy.slice() }))
+              const allIdx = nextContours.map((_, i) => i)
+              if (this.extendAttachedTopStem(nextContours, allIdx, part.part.box, localTargetY, localStem)) {
+                const nextBox = [part.part.box[0], part.part.box[1], part.part.box[2], Math.max(part.part.box[3], localTargetY)]
+                part.part = derived(part.part, nextContours, part.part.box)
+                // Keep part.source and part.target unchanged so y <= yNeck stays in place while the extended shaft reaches targetTopY.
+                ny1 = ib[3]
+                // Skip box-stretching for top since contours already reach targetTopY.
+                if (nx0 === ib[0] && ny0 === ib[1] && nx1 === ib[2] && ny1 === ib[3]) return
+              } else {
+                ny1 = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.50 * stem)
+              }
+            } else {
+              ny1 = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.50 * stem)
+            }
+          }
         } else if (wallInnerY - ib[3] < detachTol) {
           ny1 = wallInnerY - gapY
           if (!closed.includes('B') && ny1 - ny0 < 0.72 * (ib[3] - ib[1])) {
