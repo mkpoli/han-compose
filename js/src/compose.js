@@ -12,6 +12,7 @@ import { shiTopPart } from './shi-part.js'
 import { resolveGaoForm } from './gao-forms.js'
 import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
+import extensionForms from '../data/extension-forms.json' with { type: 'json' }
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -2100,7 +2101,6 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
-    if (node === '𪜀' && (style === 'pen-writing' || style === 'fangsong')) for (const ch of '丨㇇一') out.add(ch)
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -2723,6 +2723,10 @@ export class Composer {
     this.separate = separate
     this.carSlots = carSlots
     this.fontStyle = fontStyle
+    const extensions = extensionForms[fontStyle]
+    const fonts = data.manifest?.composer?.font_sha256
+    if (extensions && fonts && (!data.manifest.style || data.manifest.style === fontStyle) &&
+        fonts[extensions.font] === extensions.sha256) this.extensions = extensions
     this.keepBars = keepBars
     // `hosted` as han-compose's: with no host list there is nothing to cut, and the learned boxes —
     // where cut parts go — would stretch whole glyphs into component shapes (a squat 木, its bar
@@ -2948,6 +2952,16 @@ export class Composer {
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
+    if (this.extensions && Object.hasOwn(this.extensions.forms, key) && [...key].length === 1) {
+      const form = this.extensions.forms[key]
+      if (this.excluded(key) || [...form.donors].some(ch => this.excluded(ch))) return null
+      const record = this.data.rec(key, needGlyph)
+      const { G, ...meta } = record ?? {}
+      if (G?.v === 1 && !G.f && !G.k && !G.bundled) return record
+      const metrics = this.extensionMetrics ??= new Map()
+      if (!metrics.has(key)) metrics.set(key, { o: form.p.length, ink: partInk(partOf(form)) })
+      return { ...meta, ...metrics.get(key), ...needGlyph && { G: form } }
+    }
     const nativeCut = this.nativeNumberedRecord(key, needGlyph && !this.excluded(key))
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
@@ -3802,23 +3816,7 @@ export class Composer {
       const yen = this.yenGlyph()
       if (yen) return yen
     }
-    const wang = ch === '𪜀' && (!g || g.f === 1) ? this.penWangBase(ch) : null
-    return wang ?? this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
-  }
-  /** U+2A700 in data/vocab/han-ids.tsv. The right turn of 𪜀 in 𱺵 falls to the
-   * left, as in the Nôm Na Tống glyph. Synthesized from native 丨, ㇇, 一 in Pen Writing
-   * (where 𪜀 is absent) and Fangsong (where 𪜀 otherwise falls back to a foreign font). */
-  penWangBase(ch) {
-    if (ch !== '𪜀' || (this.fontStyle !== 'pen-writing' && this.fontStyle !== 'fangsong') || [...'𪜀丨㇇一'].some(c => this.excluded(c))) return null
-    const stem = this.glyph('丨'), bend = this.glyph('㇇'), bar = this.glyph('一')
-    if (!stem || !bend || !bar) return null
-    const stroke = (part, target) => placed(part, part.box, target, partInk(part), 'stroke of 𪜀')
-    return joinedDrawing([
-      stroke(stem, [244, -52, 310, 801]),
-      stroke(stem, [550, 298, 616, 807]),
-      stroke(bend, [502, -70, 866, 362]),
-      stroke(bar, [38, 520, 963, 605]),
-    ], '𪜀').part
+    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
   }
   /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
   fangsongLao(ch) {
@@ -3952,16 +3950,12 @@ export class Composer {
       const yen = this.yenGlyph()
       if (yen) return yen
     }
-    if (ch === '𪜀' && (!record || record.f === 1)) {
-      const wang = this.penWangBase(ch)
-      if (wang) return wang
-    }
     if (!record) {
       if (ch === '𮝾') {
         const native = this.native2e77e()
         if (native) return native
       }
-      const cut = this.footless(ch) ?? this.fangsongLao(ch) ?? this.penWangBase(ch)
+      const cut = this.footless(ch) ?? this.fangsongLao(ch)
       if (cut) return cut
       if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
         const yin = this.glyph('印')
@@ -4097,8 +4091,8 @@ export class Composer {
     if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
     if (!this.excluded(key) && r?.G) return r.ink
-    if ((key === '𮝾' || key === '𪜀') && !this.excluded(key)) {
-      const native = key === '𮝾' ? this.native2e77e() : this.penWangBase(key)
+    if (key === '𮝾' && !this.excluded(key)) {
+      const native = this.native2e77e()
       if (native) return partInk(native)
     }
     if ((key === '&X-00070;' || key === '&CDP-8CAC;') && !this.excluded(key)) {
@@ -4125,8 +4119,8 @@ export class Composer {
       if (!this.excluded(key)) {
         if (r?._part) return r._part.contours.length
         if (r?.G) return r.G.p.length
-        if (key === '𮝾' || key === '𪜀') {
-          const native = key === '𮝾' ? this.native2e77e() : this.penWangBase(key)
+        if (key === '𮝾') {
+          const native = this.native2e77e()
           if (native) return native.contours.length
         }
         return 0
@@ -4423,6 +4417,24 @@ export class Composer {
     this.carried = 1
   }
 
+  /** Ink boxes for a crown, a pair of rows or a narrow neighbour, in the primary face. */
+  extensionLayout(sequence) {
+    if (!this.extensions || this.partial) return null
+    const { layouts, forms } = this.extensions
+    let layout = Object.hasOwn(layouts, sequence) && layouts[sequence]
+    if (Object.hasOwn(forms, sequence) && [...sequence].length === 1) layout = [[sequence, sequence]]
+    if (!layout) return null
+    if (this.excluded(sequence) || [...sequence].some(ch => this.excluded(ch))) throw new LookupError(`Excluded operand of ${sequence}.`)
+    return layout.map(([name, source, target, weight]) => {
+      const form = [...source].length === 1 ? this.glyphRecord(source) : forms[source]
+      if (form?.v !== 1 || form.f || form.k || form.bundled || this.excluded(name) ||
+          [...(form.donors ?? '')].some(ch => this.excluded(ch))) throw new LookupError(`No primary outline for ${name}.`)
+      const part = partOf(form)
+      const box = mapped(target ?? part.box, this.C.face, this.face)
+      return { ...placed(part, part.box, box, partInk(part), `glyph ${name}`, this.weighted ? weight : undefined), fixed: true }
+    })
+  }
+
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
@@ -4444,8 +4456,9 @@ export class Composer {
       // enclosing part as its bare glyph around a small inside (⿺乙母), the sequence is drawn as
       // written, and each such ideograph settles for itself.
       const written = this.writtenOut(rendered)
-      let out = null
-      if (written !== rendered && keyOf(written) !== keyOf(rendered)) {
+      const extension = this.extensionLayout(this.writtenKey)
+      let out = extension
+      if (!out && written !== rendered && keyOf(written) !== keyOf(rendered)) {
         const missing = new Set(this.missingGlyphs)
         try { out = draw(written) } catch (error) { if (!(error instanceof LookupError)) throw error }
         if (out?.some(part => part.origin?.startsWith('enclosing '))) out = null
@@ -4495,6 +4508,10 @@ export class Composer {
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
       if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
+      if (extension) {
+        if (marks) out.push(...markParts(this, marks, frame, face))
+        return out
+      }
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
@@ -4611,6 +4628,7 @@ export class Composer {
     // Cell scaffolds already have a complete layout; searching every repeated subtree adds no evidence.
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
+    if (this.extensions && Object.hasOwn(this.extensions.layouts, key)) return false
     if (containsSpecimen(key, this.fontStyle)) return false
     for (const interior of BIANG_INTERIOR_IDS) if (key.includes(interior)) return false
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
