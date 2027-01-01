@@ -5279,9 +5279,10 @@ class Composer:
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))
         dot_pairs = []
-        if self.weighted and ("半" in sequence or "肖" in sequence) and self._style_name in ("sans", "serif"):
+        if (("半" in sequence or "肖" in sequence) and self.weighted and self.hosted
+                and self._style_name in ("sans", "serif")):
             from .dot_pairs import prepare_pairs
-            tree, dot_pairs = prepare_pairs(tree, self.exclude)
+            tree, dot_pairs = prepare_pairs(tree, self)
         placed = self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)

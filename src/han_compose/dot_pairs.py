@@ -27,19 +27,34 @@ def _sides(composer, key, count, right):
     return glyph.split([i for _, i in centres[:count]])
 
 
+def _side_dots(part, outward):
+    """Find the flanking strokes and reject a selector aliased to the opposite drawing."""
+    l, bottom, r, top = part.box
+    h = top - bottom
+    dots = []
+    for i, contour in enumerate(part.contours):
+        x0, y0, x1, y1 = contour.box
+        if y0 > bottom + h / 2 and y1 - y0 < h / 3 and x1 - x0 < (r - l) / 2:
+            dots.append(i)
+    if len(dots) != 2:
+        return None
+    dots.sort(key=lambda i: part.contours[i].box[0])
+    for pos, i in enumerate(dots):
+        c = part.contours[i]
+        centre = (np.array(c.box[:2]) + c.box[2:]) / 2
+        x, y = (c.light - centre).T
+        tilt = x @ y
+        if (tilt if outward == (pos == 0) else -tilt) <= 0:
+            return None
+    return dots
+
+
 def _narrow_xiao(composer, sides, donor):
     """Preserve the stem and 月 from 䇌, replacing only the short flanking strokes."""
     left, base = sides
 
-    def dots(part):
-        _, bottom, _, top = part.box
-        h = top - bottom
-        return sorted((i for i, c in enumerate(part.contours)
-                       if c.box[1] > bottom + h / 2 and c.box[3] - c.box[1] < h / 3),
-                      key=lambda i: part.contours[i].box[0])
-
-    slots, source = dots(base), dots(donor)
-    if len(slots) != 2 or len(source) != 2:
+    slots, source = _side_dots(base, False), _side_dots(donor, True)
+    if not slots or not source:
         return None
     contours = list(base.contours)
     # The outward tips share one baseline above the top corners of 月.
@@ -62,7 +77,7 @@ def _bounds(parts):
     return (*ink.min(axis=0), *ink.max(axis=0))
 
 
-def prepare_pairs(tree, exclude):
+def prepare_pairs(tree, composer):
     """Record leaf offsets only for unmodified rows and stacks. The two selector pairs
     name the same two orientations in Noto JP."""
     pairs = []
@@ -81,9 +96,11 @@ def prepare_pairs(tree, exclude):
             if pair and len(form) == 2 and 0xE0100 <= ord(form[1]) <= 0xE0103:
                 index = ord(form[1]) % 2
                 canonical = form[0] + chr(0xE0100 + index)
-                if not {left, form, form[0], canonical} & exclude:
-                    pairs.append((leaf, (pair[index], 5 if form[0] == "半" else 7)))
-                    node = ("⿰", left, canonical)
+                if not {left, form, form[0], canonical} & composer.exclude:
+                    prepared = _native_pair(composer, pair[index], 5 if form[0] == "半" else 7, bool(index))
+                    if prepared is not None:
+                        pairs.append((leaf, prepared))
+                        node = ("⿰", left, canonical)
         children = tuple(visit(child) for child in node[1:])
         return None if None in children else (node[0], *children)
 
@@ -91,19 +108,19 @@ def prepare_pairs(tree, exclude):
     return (normalized, pairs) if normalized and pairs else (tree, [])
 
 
-def fit_dot_pair(composer, spec, parts):
-    """Keep the composed ink edges and both editable operands at native relative positions."""
-    (host, count, *other), right = spec
+def _native_pair(composer, spec, right, outward):
+    """Validate the actual outlines before normalizing the requested selector."""
+    host, count, *other = spec
     sides = _sides(composer, host, count, right)
     if not sides:
-        return parts
+        return None
     source = _sides(composer, *other, right) if other else sides
     if not source:
-        return parts
+        return None
     narrow = host == "䇌" and bool(other)
     donor = _narrow_xiao(composer, sides, source[1]) if narrow else source[1]
-    if donor is None:
-        return parts
+    if donor is None or (not narrow and not _side_dots(donor, outward)):
+        return None
     borrowed = bool(other) and not narrow
     left, slot = sides
     # Shifting a tip clear of 立 must not stretch 月 back across the vacated space.
@@ -115,6 +132,12 @@ def fit_dot_pair(composer, spec, parts):
     if borrowed:
         target = result[1].target
         result[1].target = (max(target[0], sides[0].box[2] + 18), *target[1:])
+    return result, borrowed
+
+
+def fit_dot_pair(composer, spec, parts):
+    """Keep the composed ink edges and both editable operands at native relative positions."""
+    result, borrowed = spec
     before, after = _bounds(parts), _bounds(result)
     for p in result:
         p.target = C.mapped(p.target, after, before)

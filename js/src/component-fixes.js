@@ -88,17 +88,28 @@ export function mapContourToBox(c, target) {
   return { ...c, light: xf(c.light), heavy: xf(c.heavy) }
 }
 
+// Inspect the two strokes themselves. Some exports resolve an unsupported
+// selector to the base glyph with exactly the same number of contours.
+function sideDots(part, outward) {
+  const [l, bottom, r, top] = part.box, h = top - bottom
+  const dots = part.contours.map(c => ({ c, box: pointsBox(c.light) }))
+    .filter(({ box: [x0, y0, x1, y1] }) => y0 > bottom + h / 2 && y1 - y0 < h / 3 && x1 - x0 < (r - l) / 2)
+    .sort((a, b) => a.box[0] - b.box[0])
+  if (dots.length !== 2) return null
+  for (const [i, { c, box }] of dots.entries()) {
+    const x = centreX(box), y = centreY(box)
+    let tilt = 0
+    for (let k = 0; k < c.light.length; k += 2) tilt += (c.light[k] - x) * (c.light[k + 1] - y)
+    if ((outward === (i === 0) ? tilt : -tilt) <= 0) return null
+  }
+  return dots
+}
+
 // In 䇌 the shoulders of 月 sit farther out than in 消. Keep them and the
 // central stem in place. Only the two short flanking strokes change direction.
 function narrowXiao(composer, [left, base], donor, cell) {
-  const dots = part => {
-    const [, bottom, , top] = part.box, h = top - bottom
-    return part.contours.map(c => ({ c, box: pointsBox(c.light) }))
-      .filter(({ box }) => box[1] > bottom + h / 2 && box[3] - box[1] < h / 3)
-      .sort((a, b) => a.box[0] - b.box[0])
-  }
-  const slots = dots(base), source = dots(donor)
-  if (slots.length !== 2 || source.length !== 2) return null
+  const slots = sideDots(base, false), source = sideDots(donor, true)
+  if (!slots || !source) return null
   // The outward tips share one baseline above the top corners of 月.
   const floor = Math.max(...slots.map(s => s.box[1]))
   const top = Math.max(...slots.map(s => s.box[3]))
@@ -121,7 +132,7 @@ function narrowXiao(composer, [left, base], donor, cell) {
 // A plain row or stack preserves operand order. A transformed or regrouped drawing
 // cannot be paired safely by leaf index and retains the weighted standalone forms.
 export function fitDotPairs(composer, tree, parts, cells = false) {
-  if (!parts.some(p => p.matchedDot)) return
+  if (!composer.hosted || !parts.some(p => p.matchedDot)) return
   let leaf = 0
   const pairs = []
   const visit = node => {
@@ -147,8 +158,11 @@ function fitDotPair(composer, tree, parts, cells) {
   const narrow = host === '䇌' && Boolean(other)
   const borrowed = Boolean(other) && !narrow
   const ink = group => union(groupRings(group, 32).map(pointsBox))
-  if (narrow && donor) donor = narrowXiao(composer, sides, donor, cells ? ink([parts[1]]) : null)
   if (!donor) return
+  if (narrow) {
+    donor = narrowXiao(composer, sides, donor, cells ? ink([parts[1]]) : null)
+    if (!donor) return
+  } else if (!sideDots(donor, master.length > 1)) return
   const both = ink(parts)
   const next = sides.map((side, i) => {
     const part = i ? donor : side

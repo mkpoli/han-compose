@@ -102,6 +102,17 @@ for (const fontStyle of ['sans', 'serif']) {
     expect(svgPath(c.compose(reflected))).toBe(svgPath(make(['消']).compose(reflected)))
   })
 
+  test(`${fontStyle} skips host fitting for a wrong-angle variant or disabled hosts`, () => {
+    const c = make(), rec = c.data.rec
+    c.data.rec = key => rec(key === '消\u{E0101}' ? '消' : key)
+    for (const left of ['氵', '立']) {
+      const text = '⿰' + left + '肖\u{E0103}'
+      expect(svgPath(c.compose(text))).toBe(svgPath(make(['消']).compose(text)))
+    }
+    c.hosted = false
+    expect(c.compose('⿰立肖\u{E0100}')[1].origin).not.toBe('host 䇌')
+  })
+
   test(`${fontStyle} respects an excluded native pair`, () => {
     expect(make(['泮']).compose('⿰氵半\u{E0101}')[1].origin).not.toBe('host 泮')
   })
