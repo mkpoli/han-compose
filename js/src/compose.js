@@ -2876,12 +2876,14 @@ export class Composer {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
-    if ((key === '幵\u{E0102}' || key === '幵\u{E0103}') && (!own?.G || own.G.bundled) &&
+    if ((key === '幵\u{E0102}' || key === '幵\u{E0103}') && (!own?.G || own.G.bundled || own.G.f || own.f) &&
         Object.hasOwn(jianVariants, this.fontStyle)) {
       const rising = key === '幵\u{E0102}'
       const takesFoot = this.fontStyle !== 'woodblock' || !rising
       if ((this.fontStyle === 'fangsong' || !this.excluded(base)) && !(takesFoot && this.excluded('开')))
         own = { G: jianVariants[this.fontStyle][rising ? 0 : 1] }
+      else
+        own = null
     }
     if (!own?.G || own.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
@@ -3142,6 +3144,7 @@ export class Composer {
   glyphRecord(ch) {
     ch = this.faceStroke(ch)
     const record = this.rec(ch), glyph = record?.G
+    if ((ch === '幵\u{E0102}' || ch === '幵\u{E0103}') && glyph && (glyph.bundled || glyph.f)) return null
     if ((ch === '𦚏' || ch === '𳑳') && glyph?.v !== 1 && !this.excluded(ch)) {
       const cut = this.dragonCuts()?.[ch]
       if (cut) return cut

@@ -701,6 +701,50 @@ NOTO_FALLBACK_FRAMES = frozenset({"#(-一丨b𠃌)", "#(一-𠃍丨b𠃌)"})
 
 
 @cache
+def _jian_variants_data() -> dict[str, list[dict]]:
+    """Native swept-foot 幵 E0102/E0103 outlines built per face from each face's own 开/幵."""
+    path = ROOT / "js" / "src" / "jian-variants.json"
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+_JIAN_OPS_RE = re.compile(r"M|L|Q(\d+)(\*?)")
+
+
+def _decode_jian_part(record: dict) -> Part:
+    """Decode one `web_export.part_record` entry from `jian-variants.json` into a native `Part`."""
+    import base64
+
+    width = tuple(float(v) for v in record["w"]) if "w" in record else None
+    contours: list[Contour] = []
+    for ops_str, light_b64, delta_b64 in record["p"]:
+        ops: list[tuple[str, int, bool]] = []
+        for match in _JIAN_OPS_RE.finditer(ops_str):
+            tok = match.group(0)
+            if tok == "M":
+                ops.append(("moveTo", 1, False))
+            elif tok == "L":
+                ops.append(("lineTo", 1, False))
+            else:
+                ops.append(("qCurveTo", int(match.group(1)), bool(match.group(2))))
+        light = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+        delta = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+        contours.append(Contour(ops, light, light + delta, width, kindred=False, foreign=False))
+    return Part(contours)
+
+
+def _jian_variant_part(style: str, char: str) -> Part | None:
+    """Native 幵 E0102 (rising) or E0103 (level) outline for `style`, never falling back to another font."""
+    if char not in ("幵\U000e0102", "幵\U000e0103"):
+        return None
+    pair = _jian_variants_data().get(style)
+    if not pair or len(pair) < 2:
+        return None
+    return _decode_jian_part(pair[0 if char == "幵\U000e0102" else 1])
+
+
+@cache
 def _host_chain_cuts() -> dict:
     """`js/`'s host chain cuts: per chain, per style, its host, the host's outline digest and the
     contours, or runs of segments, that draw the chain."""
@@ -1405,6 +1449,7 @@ class Font:
     heavy outline is grown from it synthetically."""
 
     def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE):
+        self.style_name = style
         self.style = STYLES[style]
         self.path = path
         self.font = TTFont(path)
@@ -1519,11 +1564,11 @@ class Font:
 
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
-        return self._name(char) is not None
+        return self._name(char) is not None or _jian_variant_part(self.style_name, char) is not None
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if self._name(char) is not None:
+        if self._name(char) is not None or _jian_variant_part(self.style_name, char) is not None:
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1533,7 +1578,8 @@ class Font:
 
     def has(self, char: str) -> bool:
         char = full_form(char) or char
-        return self._name(char) is not None or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
+        return (self._name(char) is not None or _jian_variant_part(self.style_name, char) is not None
+                or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)))
 
     @cached_property
     def sha256(self) -> str:
@@ -1561,6 +1607,9 @@ class Font:
             return self.glyph(whole)
         part = None
         name = self._name(char)
+        if name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
+            self._parts[char] = native_jian
+            return native_jian
         if name is None and len(char) == 1:
             for fallback in self.fallbacks:
                 if ord(char) in fallback.cmap:
@@ -5605,6 +5654,13 @@ class Composer:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
+        if char in ("幵\U000e0102", "幵\U000e0103") and self.font._name(char) is None:
+            rising = char == "幵\U000e0102"
+            takes_foot = self._style_name != "woodblock" or not rising
+            if (self._excludes_leaf(char)
+                    or (self._style_name != "fangsong" and self._excludes_leaf("幵"))
+                    or (takes_foot and self._excludes_leaf("开"))):
+                return None
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
         if char == "円" and (yen := self._yen_glyph()) is not None:

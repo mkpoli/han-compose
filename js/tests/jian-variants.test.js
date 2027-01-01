@@ -22,11 +22,15 @@ function rise(glyph) {
   return Math.max(...bar[1]) - Math.max(...bar[0])
 }
 
-for (const face of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
-  test(face + ' distinguishes both crossbars of 幵 and preserves one leaf per operand', () => {
+for (const face of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+  test(face + ' distinguishes both crossbars of 幵 with native outlines and preserves one leaf per operand', () => {
     const composer = make(face)
     expect(rise(composer.glyph(rising)) - rise(composer.glyph(level))).toBeGreaterThan(50)
     for (const key of [rising, level]) {
+      const rec = composer.glyphRecord(key)
+      expect(rec).toBeTruthy()
+      expect(rec.f).toBeFalsy()
+      expect(rec.bundled).toBeFalsy()
       expect(composer.compose('⿰釒' + key)).toHaveLength(2)
       expect(composer.cellLayout(composer.parse('⿰釒' + key)).map(p => p.leaf)).toEqual([0, 1])
       expect(make(face, [key]).glyph(key)).toBeFalsy()
@@ -36,10 +40,16 @@ for (const face of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
   })
 }
 
-test('supersedes only bundled stand-ins and leaves unselected 幵 alone', () => {
-  expect(make('regular', [], metal).glyphRecord(rising)).toBe(metal.G)
-  const bundled = { G: { ...metal.G, bundled: true, v: 0 } }
-  expect(make('regular', [], bundled).glyphRecord(rising)).toBe(make('regular').glyphRecord(rising))
+test('supersedes bundled and foreign stand-ins while keeping native records and unselected 幵 alone', () => {
+  for (const face of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    expect(make(face, [], metal).glyphRecord(rising)).toBe(metal.G)
+    const bundled = { G: { ...metal.G, bundled: true, v: 0 } }
+    expect(make(face, [], bundled).glyphRecord(rising)).toBe(make(face).glyphRecord(rising))
+    const foreign = { G: { ...metal.G, f: 1, v: 0 } }
+    expect(make(face, [], foreign).glyphRecord(rising)).toBe(make(face).glyphRecord(rising))
+    // When donors are excluded, never leak bundled or foreign stand-ins either.
+    expect(make(face, ['幵', '开'], bundled).glyphRecord(rising)).toBeFalsy()
+    expect(make(face, ['幵', '开'], foreign).glyphRecord(rising)).toBeFalsy()
+  }
   for (const key of ['幵', '幵\u{E0100}', '幵\u{E0101}']) expect(make('regular').glyph(key)).toBeFalsy()
-  for (const face of ['sans', 'serif']) expect(make(face).glyphRecord(rising)).toBeFalsy()
 })
