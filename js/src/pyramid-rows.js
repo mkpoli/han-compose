@@ -33,8 +33,8 @@ function samePart(a, b) {
   if (typeof a === 'string' || a === null || typeof a !== 'object') return false
   if (typeof b === 'string' || b === null || typeof b !== 'object') return false
   if (operatorOf(a) !== operatorOf(b)) return false
-  const left = /** @type {{ marks?: string, note?: string }} */ (a), right = /** @type {{ marks?: string, note?: string }} */ (b)
-  if ((left.marks ?? '') !== (right.marks ?? '') || (left.note ?? '') !== (right.note ?? '')) return false
+  const left = /** @type {{ marks?: string, note?: string, ga?: string }} */ (a), right = /** @type {{ marks?: string, note?: string, ga?: string }} */ (b)
+  if ((left.marks ?? '') !== (right.marks ?? '') || (left.note ?? '') !== (right.note ?? '') || (left.ga ?? '') !== (right.ga ?? '')) return false
   const kids = childrenOf(a), others = childrenOf(b)
   return Boolean(kids && others && kids.length === others.length && kids.every((kid, i) => samePart(kid, others[i])))
 }

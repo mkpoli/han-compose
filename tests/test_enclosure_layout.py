@@ -655,15 +655,15 @@ def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_i
 
     c._node = node
     outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (500, 40, 960, 840)
-    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+    parts, held = c._described_sweep("⿺", outer, box, "頁", inner, box)
 
     assert drawn == [(("⿽", "𬼂", "丶"), stack[1]), ("日", (40, 420, 500 - compose.FACING[0], 840))]
     assert len(parts) == 3
     # 頁 keeps its box's sides and top and stands clear of the dot, not in the cup of the sweeping foot.
     assert held[0] >= inner[0] and held[2] == inner[2] and held[3] <= inner[3]
     assert held[1] >= 300
-    assert c._described_sweep("⿸", outer, box, inner, box) is None
-    assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, inner, box) is None
+    assert c._described_sweep("⿸", outer, box, "頁", inner, box) is None
+    assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, "頁", inner, box) is None
 
 
 def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_overlapping_stack():
@@ -689,7 +689,7 @@ def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_over
 
     c._node = node
     outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (450, 40, 960, 840)
-    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+    parts, held = c._described_sweep("⿺", outer, box, "頁", inner, box)
 
     sun = next(p for p in parts if p.origin == "glyph 日")
     sweep = next(p for p in parts if p.origin == "glyph 𬼂")
@@ -781,6 +781,31 @@ def test_two_listed_kin_cuts_tie_on_the_midpoint_and_take_the_even_split():
                           (0, 0, 1000, 900), (500, 0, 1000, 500))
 
     assert [p.origin for p in placed] == ["kin 麪"]
+
+
+@pytest.mark.parametrize("outer", ["⿳十日九", "⿱⿱十日九", "⿱日九"])
+def test_foot_of_a_stack_runs_under_the_held_part_as_a_character_draws_it(outer):
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
+    piece = compose.Part([rectangle((0, 0, 1000, 900))])
+    c.font.glyph = lambda _: piece
+    c._host = lambda op, index, node, siblings, box, placed=False: (
+        (compose.Host("旭", [piece], piece.box, 0), 0) if (op, index, node) == ("⿺", 0, "九") else None)
+    c._learned_boxes = lambda op, children, box: [(0, 400, 900, 900), (50, 0, 900, 420)]
+    c._node = lambda node, box: [compose.Placed(piece, piece.box, box, origin=compose.key(node))]
+    c._room = lambda op, parts, region: None
+    c._tuck_sweep_upper = lambda *_: None
+    c.ink = lambda *_: 1.0
+
+    parts, held = c._described_sweep("⿺", compose.parse(outer), (0, 0, 1000, 900), "见", (300, 0, 1000, 900), (0, 0, 1000, 900))
+
+    foot, upper = parts
+    assert foot.origin == "host 旭"
+    assert (foot.target[0], foot.target[2]) == (0, 1000)
+    assert upper.origin == ("日" if outer == "⿱日九" else "⿱十日")
+    assert upper.target[1] >= foot.target[3]
+    # The held part leaves the upper part its column.
+    assert held[0] == 440
+    assert upper.target[2] <= held[0]
 
 
 @pytest.mark.parametrize(("style", "sweep"), [("fangsong", "处"), ("regular", "麵")])

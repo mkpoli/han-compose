@@ -130,6 +130,10 @@
       "types": "./types/drawing-svg.d.ts",
       "default": "./src/drawing-svg.js"
     },
+    "./text": {
+      "types": "./types/text.d.ts",
+      "default": "./src/text.js"
+    },
     "./tokens": {
       "types": "./types/tokens.d.ts",
       "default": "./src/tokens.js"
@@ -309,6 +313,7 @@
     "./data/custom-forms.csv": "./data/custom-forms.csv"
   },
   "bin": {
+    "han-compose-text": "bin/han-compose-text.js",
     "han-compose-typst": "bin/han-compose-typst.js"
   },
   "files": [
