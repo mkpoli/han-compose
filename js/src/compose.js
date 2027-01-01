@@ -3064,9 +3064,9 @@ export class Composer {
       return null
     }
     let own = this.data.rec(key, true)
-    // 啇 U+E0102 has two bars above the dots. Zhuque supplies the body from 摘.
+    // 啇 U+E0102 has two bars above the dots: body from 啇 (摘 in Zhuque), top bar from 示.
     if (key === '啇\u{E0102}' && (!own?.G || own.G.bundled) && Object.hasOwn(diVariant, this.fontStyle) &&
-        !this.excluded('二') && !this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇'))
+        !this.excluded('示') && !this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇'))
       own = { G: diVariant[this.fontStyle] }
     const hooked = key === '負\u{E0102}'
     if (key === '卽\u{E0102}') {
@@ -3106,7 +3106,8 @@ export class Composer {
     }
     if (!own?.G || own.G.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
-    return { ...record, o: own.G.p.length, ...own }
+    const ink = record.ink ?? partInk(partOf(own.G))
+    return { ...record, ink, o: own.G.p.length, ...own }
   }
   /**
    * A description naming one UCV form (`ucv-glyph-forms.js`) whose character's glyph draws the other:

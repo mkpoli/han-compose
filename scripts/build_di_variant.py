@@ -46,12 +46,33 @@ def drawing(face, style):
         body_pen = RecordingPen()
         body.draw(body_pen)
         lower = [body_pen]
-    bar = max(read("二"), key=lambda c: bounds([c])[1])
+    # Take the native top bar of 示 (a 二-top character in each face) and scale
+    # width and vertical thickness independently instead of squashing its bbox,
+    # preserving native stroke weight, brush terminals, and top-vs-bottom tilt.
+    bar = max(read("示"), key=lambda c: bounds([c])[1])
+    bx0, by0, bx1, by1 = bounds([bar])
+    bw, bh = bx1 - bx0, by1 - by0
     left, _, right, top = bounds(lower)
-    inset = (right - left) * {"woodblock": 0.23, "fangsong": 0.215, "regular": 0.21, "pen-writing": 0.23}[style]
-    gap = {"woodblock": 42, "fangsong": 44, "regular": 44, "pen-writing": 46}[style]
-    height = {"woodblock": 56, "fangsong": 58, "regular": 58, "pen-writing": 60}[style]
-    return lower + fit([bar], (left + inset, top + gap, right - inset, top + gap + height))
+    lw = right - left
+    # Calibrated against native 二-top glyphs (示/元/云/亍) per face:
+    #   (target_width_ratio_of_lower, sy_for_native_thickness_ratio, center_gap_above_lower_top)
+    spec = {
+        "woodblock":   (0.71, 0.94, 30),
+        "fangsong":    (0.67, 0.91, 28),
+        "regular":     (0.58, 0.93, 36),
+        "pen-writing": (0.62, 0.89, 44),
+    }[style]
+    w_ratio, sy, y_lift = spec
+    target_w = lw * w_ratio
+    sx = target_w / bw
+    cx_lower = (left + right) / 2
+    cx_bar = (bx0 + bx1) / 2
+    # Place bar centered over lower's horizontal bar with edge clearance y_lift.
+    placed = RecordingPen()
+    for op, args in bar.value:
+        pts = tuple(((x - cx_bar) * sx + cx_lower, (y - by0) * sy + top + y_lift) for x, y in args)
+        getattr(placed, op)(*pts)
+    return lower + [placed]
 
 
 def record(style, cache=None):
