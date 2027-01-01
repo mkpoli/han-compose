@@ -9894,16 +9894,39 @@ export class Composer {
       const own = hosts.map(h => this.boxesOver(op, records[0], h.ok, places)).filter(Boolean)
       const shift = (/** @type {number} */ i, /** @type {number} */ edge) => own.length
         ? boxes[i][edge] - own.reduce((sum, pair) => sum + pair[i][edge], 0) / own.length : 0
-      // Move both edges upward only when the network raises both sides of the seam for a denser
-      // lower part, keeping at least 40% (min 80 units) of the cut top's height.
-      const foot = Math.max(0, shift(0, 1)), head = Math.max(0, shift(1, 3))
+      // Move both edges together when the network shifts the seam in one direction:
+      // upward for denser lower parts (retaining at least 40% and 80 units of the cut top),
+      // or bounded downward for sparser lower parts (at most 35% top growth, lower >= 25% / 180 units).
+      const rawFoot = shift(0, 1), rawHead = shift(1, 3)
+      const sameDir = (rawFoot > 0 && rawHead > 0) || (rawFoot < 0 && rawHead < 0)
       boxes[0] = records[0].u[places[0]][0].slice()
       const cutHeight = boxes[0][3] - boxes[0][1]
-      const minHeight = Math.min(cutHeight, Math.max(cutHeight * 0.4, 80))
-      const fits = foot > 0 && head > 0 && cutHeight - foot >= minHeight
-      if (fits) boxes[0][1] += foot
+      const bottom = mean(h => h.fr[1]), hostTop = mean(h => h.b[1] - h.g)
+      const [x0, y0, x1, y1] = boxes[1]
+      const frameH = boxes[0][3] - bottom
+      let foot = 0, head = 0
+      if (sameDir) {
+        const candTop = (hostTop + rawHead + y1) / 2
+        const hostOverlap = Math.max(0, hostTop - boxes[0][1])
+        if (rawFoot > 0) {
+          const minTop = Math.min(cutHeight, Math.max(cutHeight * 0.4, 80))
+          if (cutHeight - rawFoot >= minTop && candTop <= boxes[0][1] + rawFoot + hostOverlap + 25) {
+            foot = rawFoot
+            head = rawHead
+          }
+        } else {
+          const maxGrow = cutHeight * 0.35
+          const minLower = Math.max(frameH * 0.25, 180)
+          if (-rawFoot <= maxGrow && candTop - bottom >= minLower
+            && boxes[0][1] + rawFoot >= candTop - hostOverlap - 25) {
+            foot = rawFoot
+            head = rawHead
+          }
+        }
+      }
+      if (foot) boxes[0][1] += foot
       this.fromCuts.add(boxes[0])
-      const [x0, y0, x1, y1] = boxes[1], bottom = mean(h => h.fr[1]), top = (mean(h => h.b[1] - h.g) + (fits ? head : 0) + y1) / 2
+      const top = (hostTop + head + y1) / 2
       if (!(top > bottom)) return boxes
       const half = (x1 - x0) * Math.min(1, (top - bottom) / Math.max(y1 - y0, 1)) / 2, middle = (x0 + x1) / 2
       boxes[1] = [middle - half, bottom, middle + half, top]
@@ -11403,6 +11426,7 @@ export class Composer {
           : coveringRoom ? { room: coveringRoom, anchor: centre(this.held(coveringRoom, op, region)) }
           : op === '⿽' ? { room, bounds: fitBounds }
           : bottomBounds ? { room, anchor: centre(room), bounds: bottomBounds }
+          : op === '⿸' && room ? { room, anchor: centre(room), bounds: room }
           : undefined)
       if (!hu && op === '⿸' && (children[0] === '厂' || children[0] === '广')) {
         relaxEnclosureProtrusion(this, op, outer, inner, region)

@@ -74,9 +74,27 @@ test('such a top gives way as far as the network moves it from the parts its hos
   expect(dense[0][1]).toBeCloseTo(364 + raised, 3)
   // The head of the part below rises with the foot of the top.
   expect(dense[1][3] - over[1][3]).toBeCloseTo(raised, 3)
-  // A simpler lower part never drags the rare top downward past its cut foot.
-  expect(simple[0][1]).toBe(364)
-  expect(simple[1][3]).toBeLessThanOrEqual(over[1][3])
+  // A moderate sparse-bottom downward shift is allowed when top growth and lower height stay bounded;
+  // an extreme downward shift (e.g. a thin bar below) is rejected so the top never crushes the bottom.
+  expect(simple[0][1]).toBeLessThan(364)
+  expect(364 - simple[0][1]).toBeLessThanOrEqual((848 - 364) * 0.35)
+  expect(simple[1][3] - simple[1][1]).toBeGreaterThanOrEqual(180)
+  // Extreme downward shift (exceeding 35% top growth) is rejected and keeps cut box [364..848].
+  const crushData = data.slice()
+  crushData[lowerCount * 8 + 1] = 2.0
+  crushData[lowerCount * 8 + 7] = 2.0
+  const crushLayout = { ...layout, seeds: [[{ w: { rows, cols: 8, data: crushData }, b: new Float32Array(8) }]] }
+  const cCrush = new Composer({ manifest: { constants, spelled: [] }, layout: crushLayout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  expect(cCrush.predict('⿱', ['勹', '一'])[0][1]).toBe(364)
+  // Extreme upward head overshoot (pushing lower head far above lifted top foot) is rejected.
+  const overshootData = data.slice()
+  overshootData[lowerCount * 8 + 1] = 0.3
+  overshootData[lowerCount * 8 + 7] = 2.0
+  const overshootLayout = { ...layout, seeds: [[{ w: { rows, cols: 8, data: overshootData }, b: new Float32Array(8) }]] }
+  const cOver = new Composer({ manifest: { constants, spelled: [] }, layout: overshootLayout, rec: (/** @type {string} */ key) => records[key] ?? null,
+    hosts: (/** @type {string} */ written, /** @type {string} */ place) => written === '勹' && place === 'T' ? held : [], places: () => [] }, {})
+  expect(cOver.predict('⿱', ['勹', '背'])[0][1]).toBe(364)
   // A cut top that would be squeezed below its minimum retained height keeps its cut box.
   held[0].b[1] = 770
   const thin = c.predict('⿱', ['勹', '背'])
