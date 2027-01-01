@@ -98,6 +98,33 @@ _JI_VARIANT_PATH = Path(__file__).with_name("ji-variant.json")
 _JI_VARIANT: dict[str, dict] = json.loads(_JI_VARIANT_PATH.read_text(encoding="utf-8")) if _JI_VARIANT_PATH.exists() else {}
 
 
+_OPS_TOKEN_RE = re.compile(r"M|L|Q(\d+)(\*?)")
+
+
+def _decode_ops(spec: str) -> list[tuple[str, int, bool]]:
+    """Inverse of `web_export._ops`: decode compact command strings into `(op, count, implied)` tuples."""
+    out: list[tuple[str, int, bool]] = []
+    pos = 0
+    for match in _OPS_TOKEN_RE.finditer(spec):
+        if match.start() != pos:
+            raise ValueError(f"Invalid ops token at {pos} in {spec!r}")
+        tok = match.group(0)
+        if tok == "M":
+            out.append(("moveTo", 1, False))
+        elif tok == "L":
+            out.append(("lineTo", 1, False))
+        else:
+            out.append(("qCurveTo", int(match.group(1)), bool(match.group(2))))
+        pos = match.end()
+    if pos != len(spec):
+        raise ValueError(f"Invalid trailing ops token at {pos} in {spec!r}")
+    return out
+
+
+def _ji_variant_donors(style: str) -> str:
+    return "即白丨二" if style == "fangsong" else "卽丨二"
+
+
 def _decode_part_record(record: dict) -> Part:
     """Decode a quantized part record (`ji-variant.json`) into a native `Part` (zero foreign fallback)."""
     width = tuple(float(v) for v in record["w"]) if "w" in record else None
@@ -105,7 +132,7 @@ def _decode_part_record(record: dict) -> Part:
     for ops, light_b64, delta_b64 in record["p"]:
         lo = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2)
         d = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2)
-        contours.append(Contour(ops, lo / 4.0, (lo + d) / 4.0, width))
+        contours.append(Contour(_decode_ops(ops), lo / 4.0, (lo + d) / 4.0, width))
     return Part(contours)
 
 # Generated from the pinned BabelStone IDS catalog; see docs/pyramid-glyphs.md.
@@ -3343,6 +3370,11 @@ class Composer:
         entry stays while every character its computation asked about is excluded as it was."""
         if not isinstance(self.exclude, _Exclusion) or self.exclude.frames is not self._frames:
             self.exclude = _Exclusion(set.__iter__(self.exclude) if isinstance(self.exclude, _Exclusion) else self.exclude, self._frames)
+        if (
+            self.font._name(_JI_VARIANT_KEY) is None
+            and any(donor in self.exclude for donor in _ji_variant_donors(self.font.style.name))
+        ):
+            set.add(self.exclude, _JI_VARIANT_KEY)
         if not self._reference_exclude and not set.__len__(self.exclude):
             return
         excluded = frozenset(set.__iter__(self.exclude))

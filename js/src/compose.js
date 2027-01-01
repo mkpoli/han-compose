@@ -2882,7 +2882,7 @@ export class Composer {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
-    if (!own?.G || own.f || own.G.f) return null
+    if (!own?.G || own.f || own.G.f || (key === '卽\u{E0102}' && own.G.bundled)) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }
@@ -5227,7 +5227,8 @@ export class Composer {
       // cut names contours of the font's.
       let glyph = this.glyph(h.h)
       if (!glyph) {
-        const own = this.data.rec(h.h)?.G
+        const rec = this.data.rec(h.h)
+        const own = h.h === '卽\u{E0102}' && rec && (rec.f || rec.G?.f || rec.G?.bundled) ? null : rec?.G
         if (own) glyph = partOf(own)
       }
       if (!glyph) return makePart([], h.b.slice())

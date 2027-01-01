@@ -46,10 +46,15 @@ test('a supplied native outline wins; bundled or foreign fallbacks never win; ad
     expect(make(face, [], foreignRec).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
     const foreignGlyph = { G: { ...fish.G, f: 1, v: 0 } }
     expect(make(face, [], foreignGlyph).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
-    // When a donor is excluded, never fall back to a foreign or bundled record.
+    // When a donor is excluded, never fall back to a foreign or bundled record (including via pieceOf).
     expect(make(face, ['丨'], foreignRec).glyphRecord(ji)).toBeFalsy()
     expect(make(face, ['丨'], foreignGlyph).glyphRecord(ji)).toBeFalsy()
     expect(make(face, ['丨'], bundled).glyphRecord(ji)).toBeFalsy()
+    expect(make(face, ['丨'], foreignRec).pieceOf({ h: ji, k: [0], b: [50, 20, 230, 710] }).contours).toHaveLength(0)
+    expect(make(face, ['丨'], bundled).pieceOf({ h: ji, k: [0], b: [50, 20, 230, 710] }).contours).toHaveLength(0)
   }
+  // Unknown fontStyle also never falls back to a bundled or foreign outline.
+  expect(make('unknown-style', [], { G: { ...fish.G, bundled: true, v: 0 } }).glyphRecord(ji)).toBeFalsy()
+  expect(make('unknown-style', [], { ...fish, f: 1 }).glyphRecord(ji)).toBeFalsy()
   for (const key of ['卽', '卽\u{E0100}', '卽\u{E0101}']) expect(make('regular').glyph(key)).toBeFalsy()
 })
