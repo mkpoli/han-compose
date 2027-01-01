@@ -16,12 +16,12 @@ FILLED_FRAMES = {"両": True, "兩": False, "两": False, "㒼": False, "雨": F
 
 #: Shares of the height under the bar: the held part's, the hook's at most, and the least that the
 #: frame's own inside keeps of what they and the space round them leave.
-HELD, HOOK, INSIDE = 0.4, 0.14, 0.3
+HELD, HOOK, INSIDE = 0.46, 0.11, 0.36
 #: The stroke width of the held part, as a share of what a part of its size is drawn with, and how far
 #: it may be widened to fill the room.
-HELD_STROKE, WIDEN = 0.82, 1.3
+HELD_STROKE, WIDEN = 0.95, 1.24
 #: The space round the held part, in widths of the frame's leg, and its least share of the frame's width.
-CLEAR, LEAST_CLEAR = 0.55, 0.03
+CLEAR, LEAST_CLEAR = 0.42, 0.022
 #: How far from a leg's ink a point still belongs to the leg, as a share of the frame's width.
 LEG = 0.012
 
@@ -30,9 +30,9 @@ LEG = 0.012
 class Raised:
     """How the inside of a filled frame is raised."""
 
-    #: How far a point of the frame's outlines moves right and up; the last argument says the point's
-    #: outline is all inside.
-    move: Callable[[float, float, bool], tuple[float, float]]
+    #: How far a point of the frame's outlines moves right and up; `whole` says the point's outline is
+    #: all inside, and optional `span` is its `(y_min, y_max)` vertical extent.
+    move: Callable[..., tuple[float, float]]
     #: Whether an outline is all inside.
     within: Callable[[np.ndarray], bool]
     #: The box left for the held part, between the legs and above the hook.
@@ -92,23 +92,39 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
                        row[-1][0] if row and row[-1][1] > right[0] - 0.05 * w else right[0])
         return seen[y]
 
-    def under(side: tuple[float, float], x: float) -> float | None:
-        # The bar's underside beside a leg: the ink there that reaches nearest to the leg's top.
+    def bar_span(side: tuple[float, float], x: float) -> tuple[float, float] | None:
+        # The bar's span beside a leg: the ink there that reaches nearest to the leg's top.
         stem = next((run for run in _runs(rings, 1, (side[0] + side[1]) / 2) if run[0] <= y0 + 0.3 * h <= run[1]), None)
         bars = [run for run in _runs(rings, 1, x) if run[1] > y0 + 0.4 * h]
         if stem is None or not bars:
             return None
-        return min(bars, key=lambda run: abs(run[1] - stem[1]))[0]
+        return min(bars, key=lambda run: abs(run[1] - stem[1]))
 
     xl, xr = left[1] + 0.03 * w, right[0] - 0.03 * w
-    bar_l, bar_r = under(left, xl), under(right, xr)
-    if bar_l is None or bar_r is None:
+    span_l, span_r = bar_span(left, xl), bar_span(right, xr)
+    if span_l is None or span_r is None:
         return None
+    (bar_l, top_l), (bar_r, top_r) = span_l, span_r
 
     def bar(x: float) -> float:
         return bar_l + (bar_r - bar_l) * (x - xl) / (xr - xl)
 
+    def bar_top(x: float) -> float:
+        return top_l + (top_r - top_l) * (x - xl) / (xr - xl)
+
     floor, high = y0, (bar_l + bar_r) / 2 - y0
+    # Empty air between the crossbar's top and the stroke above it: lifting the crossbar into part of
+    # this gap gives both the frame's own inside and the held part room without crushing their shape.
+    above_gaps = []
+    for frac in (0.15, 0.25, 0.35, 0.65, 0.75, 0.85):
+        ax = left[1] + frac * (right[0] - left[1])
+        bt = bar_top(ax)
+        above_bar = next((run for run in _runs(rings, 1, ax) if run[0] > bt + 0.01 * h), None)
+        if above_bar is not None:
+            above_gaps.append(above_bar[0] - bt)
+    above_gap = min(above_gaps) if len(above_gaps) >= 2 else 0.0
+    min_gap = max(0.85 * leg, 0.055 * h)
+    lift = min(0.55 * above_gap, above_gap - min_gap) if above_gap > min_gap else 0.0
 
     def line(side: int) -> Callable[[float], float]:
         # The inner edge of each leg as a line through its narrowest place in the lower and the upper
@@ -154,39 +170,71 @@ def raised_inside(rings: list[np.ndarray], barred: bool) -> Raised | None:
         return float(outline[:, 1].max()) > floor + 0.4 * high
 
     deep = max((bar(x) - y for x, y in points.tolist() if inside(x, y)), default=0.0)
+    within_heights = [float(ring[:, 1].max() - ring[:, 1].min()) for ring in rings if within(ring)]
+    short_dots = not barred and bool(within_heights) and max(within_heights) <= 0.35 * deep
     clear, small = max(CLEAR * leg, LEAST_CLEAR * w), min(hook_top - floor, HOOK * high)
-    # A slanted bar takes half its slant from the room as well.
-    kept = max(high * (1 - HELD) - small - 2 * clear - abs(bar_l - bar_r) / 2, INSIDE * high)
-    if deep <= kept:
+    low = floor + small + 0.65 * clear
+    high_lifted, avail = high + lift, (bar_l + bar_r) / 2 + lift - low - clear
+    # A slanted bar takes a quarter of its slant from the room, matching the midpoint of the raised inside.
+    kept = max(avail * (1 - HELD) - abs(bar_l - bar_r) / 4, INSIDE * high_lifted)
+    if deep <= kept and not (lift > 0):
         return None
     foot = 0.0
-    if barred:
+    if barred and deep > kept:
         # The bar is met midway between the frame's middle stroke and the stroke beside it.
         for x in (left[1] + at * (right[0] - left[1]) for at in (0.4, 0.6)):
-            low = [run for run in _runs(rings, 1, x) if run[1] < bar(x) - 0.02 * h and bar(x) - run[1] < deep]
-            if low:
-                foot = max(foot, deep - (bar(x) - low[0][1]))
+            low_runs = [run for run in _runs(rings, 1, x) if run[1] < bar(x) - 0.02 * h and bar(x) - run[1] < deep]
+            if low_runs:
+                foot = max(foot, deep - (bar(x) - low_runs[0][1]))
         foot = min(foot, 0.6 * kept)
-    share = (kept - foot) / (deep - foot)
+    share = (kept - foot) / (deep - foot) if deep > kept else 1.0
 
     # The hook shrinks towards the leg's foot, and the leg is drawn out over it.
-    above, slim = max(hook_top, floor + 0.6 * high), max(small / (hook_top - floor), 0.65)
+    above, slim = max(hook_top, floor + 0.6 * high), max(small / (hook_top - floor), 0.75)
 
     def lowered(y: float) -> float:
         if y <= hook_top:
             return floor + (y - floor) * small / (hook_top - floor)
         return above - (above - y) * (above - floor - small) / (above - hook_top)
 
-    def move(x: float, y: float, whole: bool = False) -> tuple[float, float]:
-        if whole or inside(x, y):
-            down = max(0.0, bar(x) - y)
-            return 0.0, deep - kept if down > deep - foot else down * (1 - share)
-        if small >= hook_top - floor or x < hook_left or y >= above:
-            return 0.0, 0.0
-        to = y if y < floor else lowered(y)
-        past = x - leg_r(y)
-        return leg_r(to) + (past * slim if past < 0 and y <= hook_top else past) - x, to - y
+    def lift_dy(x: float, y: float) -> float:
+        if not (lift > 0):
+            return 0.0
+        bb, bt = bar(x), bar_top(x)
+        top_u = bt + above_gap
+        if y >= top_u or y <= above:
+            return 0.0
+        if y >= bt:
+            return lift * (top_u - y) / (top_u - bt)
+        if y >= bb:
+            return lift
+        return lift * (y - above) / (bb - above)
 
-    top, low = min(bar_l, bar_r) - kept - clear, floor + small + clear
+    def move(x: float, y: float, whole: bool = False, span: tuple[float, float] | None = None) -> tuple[float, float]:
+        if whole or inside(x, y):
+            if deep <= kept:
+                return 0.0, lift
+            if whole and short_dots and span is not None:
+                # Short standalone strokes (such as 雨's four dots) shift as a skeleton while keeping their own shape.
+                cy, bx, local = (span[0] + span[1]) / 2, bar(x), max(share, 0.85)
+                cy_new = cy + lift + max(0.0, bx - cy) * (1 - share)
+                limit = bx + lift - 0.25 * max(0.0, bx - span[1])
+                return 0.0, min(cy_new + (y - cy) * local, limit) - y
+            down = max(0.0, bar(x) - y)
+            return 0.0, lift + (deep - kept if down > deep - foot else down * (1 - share))
+        if small < hook_top - floor and x >= hook_left and y < above:
+            to = y if y < floor else lowered(y)
+            past = x - leg_r(y)
+            return leg_r(to) + (past * slim if past < 0 and y <= hook_top else past) - x, to - y
+        return 0.0, lift_dy(x, y)
+
+    ceiling = (bar_l + bar_r) / 2 + lift - kept
+    for ring in rings:
+        whole = within(ring)
+        span = (float(ring[:, 1].min()), float(ring[:, 1].max())) if whole else None
+        for x, y in ring.tolist():
+            if whole or inside(x, y):
+                ceiling = min(ceiling, y + move(x, y, whole, span)[1])
+    top = ceiling - clear
     room = (max(leg_l(low), leg_l(top)) + clear, low, min(leg_r(low), leg_r(top)) - clear, top)
     return Raised(move, within, room) if room[2] > room[0] and top > low else None

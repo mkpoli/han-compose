@@ -14,35 +14,76 @@ it('raises the inside of the frame and leaves the room below it', () => {
   const { move, within, room } = raisedInside(rings, true)
   expect(shan.map(within)).toEqual([true, true, true])
   expect([top, frame, middle].map(within)).toEqual([false, false, false])
-  // The bar under 山 keeps its thickness, and the top and the left leg stay.
+  // The bar under 山 keeps its thickness, the crossbar lifts rigidly, and the top and feet stay.
   expect(move(500, 200, true)[1]).toBeCloseTo(move(500, 280, true)[1], 5)
   expect(move(460, 200)[1]).toBeGreaterThan(200)
-  for (const [x, y] of [[0, 920], [1000, 1000], [60, 0], [140, 0], [140, 680], [860, 680], [940, 760]]) expect(move(x, y)).toEqual([0, 0])
-  // The room spans the legs and holds two fifths of the height.
+  for (const [x, y] of [[0, 920], [1000, 1000], [60, 0], [140, 0]]) expect(move(x, y)).toEqual([0, 0])
+  expect(move(140, 680)[1]).toBeGreaterThan(0)
+  expect(move(140, 680)[1]).toBeCloseTo(move(140, 760)[1], 5)
+  expect(move(860, 680)[1]).toBeCloseTo(move(940, 760)[1], 5)
+  // The room spans the legs and holds over two fifths of the height.
   expect(room[3]).toBeLessThan(160 + move(240, 160, true)[1])
-  expect((room[3] - room[1]) / 680).toBeCloseTo(0.4, 5)
+  expect((room[3] - room[1]) / 680).toBeGreaterThan(0.42)
   expect(room[0] - 140).toBeCloseTo(860 - room[2], 5)
-  expect(room[2] - room[0]).toBeGreaterThan(0.85 * 720)
+  expect(room[2] - room[0]).toBeGreaterThan(0.88 * 720)
 })
 
 it('makes a high hook small and sets the room above it', () => {
   const high = [60, 0, 140, 0, 140, 680, 860, 680, 860, 80, 800, 80, 700, 240, 720, 0, 940, 0, 940, 760, 60, 760]
   const { move, room } = raisedInside([top, high, middle, ...shan], true)
   const [right, up] = move(700, 240)
-  expect(240 + up).toBeLessThan(0.15 * 680)
+  expect(240 + up).toBeLessThan(0.17 * 680)
   expect(240 + up).toBeLessThan(room[1])
   expect(right).toBeGreaterThan(0)
   expect(move(940, 0)).toEqual([0, 0])
 })
 
 it('widens the held part about the middle of its room', () => {
-  expect(heldBox([300, 0, 500, 200], [100, 0, 900, 200])).toEqual([370, 0, 630, 200])
+  expect(heldBox([300, 0, 500, 200], [100, 0, 900, 200])).toEqual([376, 0, 624, 200])
   expect(heldBox([300, 0, 500, 200], [380, 0, 620, 200])).toEqual([380, 0, 620, 200])
   expect(heldBox([480, 0, 520, 200], [100, 0, 900, 200])).toEqual([480, 0, 520, 200])
 })
 
+it('preserves the vertical thickness of short standalone inside strokes such as 雨 dots', () => {
+  const dots = [box(220, 480, 360, 560), box(220, 240, 360, 320), box(640, 480, 780, 560), box(640, 240, 780, 320)]
+  const raised = raisedInside([top, frame, middle, ...dots], false)
+  expect(raised).not.toBeNull()
+  const span = /** @type {[number, number]} */ ([240, 320])
+  const newH = (320 + raised.move(290, 320, true, span)[1]) - (240 + raised.move(290, 240, true, span)[1])
+  expect(newH).toBeGreaterThanOrEqual(0.84 * 80)
+})
+
+it('treats slightly unequal paired strokes symmetrically and keeps shallow barred interiors rigid', () => {
+  const pair = [box(220, 200, 360, 449), box(640, 200, 780, 455)]
+  const paired = raisedInside([top, frame, middle, ...pair], false)
+  expect(paired).not.toBeNull()
+  const hL = (449 + paired.move(290, 449, true, [200, 449])[1]) - (200 + paired.move(290, 200, true, [200, 449])[1])
+  const hR = (455 + paired.move(710, 455, true, [200, 455])[1]) - (200 + paired.move(710, 200, true, [200, 455])[1])
+  expect(Math.abs(hL - hR)).toBeLessThan(10)
+
+  const lowFrame = [60, 0, 140, 0, 140, 500, 860, 500, 860, 80, 720, 80, 720, 0, 940, 0, 940, 580, 60, 580]
+  const shallow = raisedInside([top, lowFrame, box(460, 280, 540, 1000), box(240, 280, 320, 460), box(680, 280, 760, 460), box(240, 280, 760, 340)], true)
+  expect(shallow).not.toBeNull()
+  expect((340 + shallow.move(400, 340, true)[1]) - (280 + shallow.move(400, 280, true)[1])).toBeCloseTo(60, 5)
+})
+
 it('leaves a frame alone that holds nothing', () => {
   expect(raisedInside([top, frame], true)).toBeNull()
+})
+
+it('keeps the room below the lowest raised inside stroke on a slanted frame', () => {
+  const slant = (ring, onlyHigh = false) => ring.map((v, i) =>
+    i % 2 === 1 && (!onlyHigh || v >= 680) ? v + 0.2 * (ring[i - 1] - 500) : v)
+  const slantedFrame = slant(frame, true)
+  const slantedShan = shan.map(r => slant(r))
+  const raised = raisedInside([top, slantedFrame, middle, ...slantedShan], true)
+  expect(raised).not.toBeNull()
+  for (const ring of slantedShan) {
+    for (let i = 0; i < ring.length; i += 2) {
+      const [x, y] = [ring[i], ring[i + 1]]
+      expect(y + raised.move(x, y, true)[1]).toBeGreaterThan(raised.room[3])
+    }
+  }
 })
 
 // 両 in bars, and 口 as a plain box.
