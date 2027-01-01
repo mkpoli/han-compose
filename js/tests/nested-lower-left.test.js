@@ -732,18 +732,26 @@ it('never falls back to foreign v=0 glyphs or hosts in Fangsong and composes �
     '厶': { G: nativeBox(200, 100, 800, 700) },
     '口': { G: nativeBox(180, 120, 820, 760) },
     '刂': { G: nativeBox(300, 60, 760, 820) },
+    '㐅': { G: foreignJigmo, ink: 4188 },
+    '乂': { G: nativeBox(60, -80, 950, 750), ink: 3975 },
+    '夊': { G: foreignJigmo, ink: 5818 },
+    '夂': { G: nativeBox(80, -90, 920, 780), ink: 5397 },
     '가': { G: jujakHangul },
     '나': { G: bundledHangul },
   })
   // Jujak Batang Hangul companion remains allowed in Fangsong; bundled Sans Hangul is rejected.
   await compose(src, '가', { fontStyle: 'fangsong' })
   await compose(src, '나', { fontStyle: 'fangsong' }).catch(() => {})
+  await compose(src, '㐅', { fontStyle: 'fangsong' })
+  await compose(src, '夊', { fontStyle: 'fangsong' })
   for (const sequence of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
     await compose(src, sequence, { fontStyle: 'fangsong' })
     const c = new Composer(src.store(), { fontStyle: 'fangsong' })
     expect(c.glyphRecord('𰺿')).toBeNull()
     expect(c.glyphRecord('가')).not.toBeNull()
     expect(c.glyphRecord('나')).toBeNull()
+    expect(c.ink('㐅')).toBe(3975)
+    expect(c.ink('夊')).toBe(5397)
     expect(c.cutOf({ h: '仮', v: 0, k: [0], b: [40, -50, 960, 840] })).toBeNull()
     expect(c.pieceOf({ h: '仮', v: 0, k: [0], b: [40, -50, 960, 840] }).contours).toHaveLength(0)
     const parts = c.compose(sequence)
@@ -769,9 +777,16 @@ it.if(existsSync(join(f7FangsongDir, 'manifest.json')))('composes 𰺿, ⿺𰺿�
     if (seq !== '𰺿') {
       const inner = out.parts.at(-1)
       const frame = out.parts.slice(0, -1)
+      const zhuanRight = Math.max(...out.parts.slice(1, -1).map(p => p.box[0] + p.box[2]))
+      expect(inner.box[0]).toBeGreaterThanOrEqual(zhuanRight - 40)
+      expect(inner.box[2]).toBeGreaterThan(150)
+      expect(inner.box[3]).toBeGreaterThan(350)
       const innerMask = pathMask(inner.d, 256)
       const frameMask = pathMask(frame.map(p => p.d).join(''), 256)
       expect(innerMask.some((ink, i) => ink && frameMask[i])).toBe(false)
     }
   }
+  const wu = await compose(f7Src, '㐅', { fontStyle: 'fangsong', separate: true })
+  expect(wu.parts.map(p => p.origin)).toEqual(['glyph 㐅'])
+  expect(wu.parts[0].d).toBe((await compose(f7Src, '乂', { fontStyle: 'fangsong' })).d)
 })

@@ -5938,6 +5938,10 @@ class Composer:
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
+        if glyph is None and char == "㐅" and "㐅" not in self.exclude and "乂" not in self.exclude:
+            return self._leaf_glyph("乂")
+        if glyph is None and char == "夊" and "夊" not in self.exclude and "夂" not in self.exclude:
+            return self._leaf_glyph("夂")
         if stroke_donor(char, self._style_name) is None or char in self.exclude or (glyph is not None and self.font.own(char)):
             return glyph
         return self._cut_stroke(char) or glyph
