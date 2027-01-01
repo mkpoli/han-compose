@@ -2276,6 +2276,10 @@ WEIGHT_GROWTH = 3.0
 #: The smallest scale `Style.part_stems` is fitted on (`calibrate-parts`): a part drawn smaller
 #: still is weighted as one at this scale, and thins with it.
 PART_SCALE_LEAST = 0.2
+#: The two operands `_crossed_arms` draws, and its seats as shares of the region: how far a bracket reaches
+#: in along its arm, half its width across, and half the thickness given to the stem and the bar.
+CROSSED_ARMS = ("屮", "⿱⿻⿰コ匚一冂")
+ARM_DEEP, ARM_HALF, ARM_STEM = 0.30, 0.195, 0.065
 #: Fallback allocation for unreadable nested linear compounds: ink exponent, projected-crossing
 #: exponent, middle-operand multiplier, and inter-box gap as a fraction of the available axis.
 #: Negative gaps allow bounding boxes to overlap; `_space` checks their facing outlines afterwards.
@@ -7303,6 +7307,9 @@ class Composer:
         pierced = self._jiu_jiong_pierce(children, region) if plain else None
         if pierced is not None:
             return pierced
+        crossing = self._crossed_arms(children, region) if plain else None
+        if crossing is not None:
+            return crossing
         barred = self._barred_frames(children, region) if plain else None
         if barred is None and plain:
             barred = self._stems_between(children, region)
@@ -7494,6 +7501,20 @@ class Composer:
                     for p in inner
                 ]
         return (inner + outer) if jiu_idx == 0 else (outer + inner)
+
+    def _crossed_arms(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """⿻屮⿱⿻⿰コ匚一冂, the lower part of 𦮙 upright: a stem and a bar crossing in the middle, each of
+        their four arms through a bracket of its own. 屮 is drawn as its cup and a straight stem, since
+        the foot of its own stem bends away in most faces."""
+        if len(children) != 2 or tuple(key(c) for c in children) != CROSSED_ARMS:
+            return None
+        if set("丨一凵冂コ匚屮") & set(self.exclude) or any(self.font.glyph(ch) is None for ch in "丨一凵冂コ匚"):
+            return None
+        low, high = 0.5 - ARM_HALF, 0.5 + ARM_HALF
+        seats = (("凵", (low, 1 - ARM_DEEP, high, 1.0)), ("丨", (0.5 - ARM_STEM, 0.0, 0.5 + ARM_STEM, 1.0)),
+                 ("コ", (0.0, low, ARM_DEEP, high)), ("匚", (1 - ARM_DEEP, low, 1.0, high)),
+                 ("一", (0.0, 0.5 - ARM_STEM, 1.0, 0.5 + ARM_STEM)), ("冂", (low, 0.0, high, ARM_DEEP)))
+        return [p for ch, seat in seats for p in self._node(ch, mapped(seat, (0.0, 0.0, 1.0, 1.0), region))]
 
     def _barred_frame(self, ch: str, box: Box) -> list[Placed] | None:
         """One frame of a barred row drawn to fill `box`. A face with no ⺆ draws 冂 for it, and one

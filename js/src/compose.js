@@ -528,6 +528,10 @@ const CLOSED_SHARE = 0.15
 const CLOSED_SPAN = 0.6
 /** The share of a part's ink an arch may cover before the stroke that part leads with is trimmed. */
 const INTERLOCK_WELD = 0.007
+/** The two operands `crossedArms` draws, and its seats as shares of the region: how far a bracket reaches in
+ *  along its arm, half its width across, and half the thickness given to the stem and the bar. */
+const CROSSED_ARMS = '屮 ⿱⿻⿰コ匚一冂'
+const ARM = { deep: 0.30, half: 0.195, stem: 0.065 }
 /** Steps in which a part raised under another is let down again until their ink no longer meets. */
 const CLOSED_STEPS = 8
 /** The share of a part's ink a static face leaves within a raster cell of the arch over it. */
@@ -5124,6 +5128,13 @@ export class Composer {
       const yinBoxes = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && (this.yinPierceBoxes(kids, region) ?? this.shangPierceBoxes(kids, region) ?? this.jiuJiongPierceBoxes(kids, region))
       if (yinBoxes) {
         kids.forEach((kid, i) => walk(kid, yinBoxes[i], false))
+        return
+      }
+      const arms = op === '⿻' && !(node.note && !isTrivialOverlayModifier(parseOverlayModifier(node.note))) && this.crossedArmBoxes(kids, region)
+      if (arms) {
+        const [cup, stem, ...rest] = arms
+        walk(kids[0], union([cup, stem]), false)
+        for (const [i, leaf] of ['コ', '匚', '一', '冂'].entries()) walk(leaf, rest[i], false)
         return
       }
       const shangJiong = op === '⿵' && !node.note ? this.shangJiongPenetrateBoxes(kids, region) : null
@@ -13307,6 +13318,34 @@ export class Composer {
     return this.flatten(jiuIdx === 0 ? [inner, outer] : [outer, inner])
   }
 
+  /** The boxes of 凵, 丨, コ, 匚, 一 and 冂 in ⿻屮⿱⿻⿰コ匚一冂, the lower part of 𦮙 upright: a stem and a bar
+   *  crossing in the middle, each of their four arms through a bracket of its own. Shared by `overlay`
+   *  and `sketch`. @param {any[]} children @param {number[]} region @returns {number[][] | null} */
+  crossedArmBoxes(children, region) {
+    if (children.length !== 2 || children.map(keyOf).join(' ') !== CROSSED_ARMS) return null
+    const parts = ['凵', '丨', 'コ', '匚', '一', '冂']
+    if (this.excluded('屮') || parts.some(ch => this.excluded(ch) || !this.glyph(ch))) return null
+    const { deep, half, stem } = ARM, low = 0.5 - half, high = 0.5 + half
+    return [[low, 1 - deep, high, 1], [0.5 - stem, 0, 0.5 + stem, 1], [0, low, deep, high], [1 - deep, low, 1, high],
+      [0, 0.5 - stem, 1, 0.5 + stem], [low, 0, high, deep]].map(box => mapped(box, [0, 0, 1, 1], region))
+  }
+
+  /** ⿻屮⿱⿻⿰コ匚一冂 in its `crossedArmBoxes`. 屮 is drawn as its cup and a straight stem, since the foot of
+   *  its own stem bends away in most faces. @param {any[]} children @param {number[]} region */
+  crossedArms(children, region) {
+    const boxes = this.crossedArmBoxes(children, region), names = ['凵', '丨', 'コ', '匚', '一', '冂']
+    if (!boxes) return null
+    const groups = names.map((ch, i) => this.node(ch, boxes[i]))
+    // The cup and the stem are the one leaf 屮.
+    for (const p of groups[1]) p.sameLeaf = true
+    // Open brackets and single strokes have no closed counters to fill, so static faces (Woodblock)
+    // can grow past STATIC_WEIGHT to match the surrounding stroke weight.
+    if (this.fontStyle === 'woodblock') {
+      for (const g of groups) for (const p of g) p.weightLimit = [1.8, 1.8]
+    }
+    return this.flatten(groups)
+  }
+
   /** Target boxes for 乚 piercing vertically through the center of a body (⿻乚口, ⿻口乚,
    *  ⿻日乚, ⿻臼乚, ⿻吕乚, ⿻乚昌, ⿻二乚, ⿻木乚, etc.), shared by `overlay` and `sketch`. */
   yinPierceBoxes(children, region) {
@@ -13791,6 +13830,8 @@ export class Composer {
     if (whole) return [whole]
     const pierced = nonTrivialNote ? null : (this.yinPierce(children, region) ?? this.shangPierce(children, region) ?? this.jiuJiongPierce(children, region))
     if (pierced) return pierced
+    const crossing = nonTrivialNote ? null : this.crossedArms(children, region)
+    if (crossing) return crossing
     const barred = nonTrivialNote ? null : this.barredFrames(children, region) ?? this.stemsBetween(children, region)
     if (barred) return barred
     const seated = nonTrivialNote ? null : this.stemSeated(children, region)
