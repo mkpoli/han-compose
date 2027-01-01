@@ -20,11 +20,14 @@ def test_the_inside_is_raised_and_leaves_the_room_below_it() -> None:
     assert raised is not None
     assert [raised.within(ring) for ring in SHAN] == [True] * 3
     assert [raised.within(ring) for ring in (TOP, FRAME, MIDDLE)] == [False] * 3
-    # The bar under 山 keeps its thickness, and the top and the left leg stay.
+    # The bar under 山 keeps its thickness, the crossbar lifts rigidly, and the top and feet stay.
     assert abs(raised.move(500, 200, True)[1] - raised.move(500, 280, True)[1]) < 1e-6
     assert raised.move(460, 200, False)[1] > 200
-    for x, y in ((0, 920), (1000, 1000), (60, 0), (140, 0), (140, 680), (860, 680), (940, 760)):
+    for x, y in ((0, 920), (1000, 1000), (60, 0), (140, 0)):
         assert raised.move(x, y, False) == (0, 0)
+    assert raised.move(140, 680, False)[1] > 0
+    assert abs(raised.move(140, 680, False)[1] - raised.move(140, 760, False)[1]) < 1e-6
+    assert abs(raised.move(860, 680, False)[1] - raised.move(940, 760, False)[1]) < 1e-6
     # The room spans the legs and holds over two fifths of the height.
     x0, y0, x1, y1 = raised.room
     assert y1 < 160 + raised.move(240, 160, True)[1]
@@ -43,9 +46,32 @@ def test_a_high_hook_is_made_small_and_the_room_stands_above_it() -> None:
 
 
 def test_the_held_part_is_widened_about_the_middle_of_its_room() -> None:
-    assert held_box((300, 0, 500, 200), (100, 0, 900, 200)) == (348, 0, 652, 200)
+    assert held_box((300, 0, 500, 200), (100, 0, 900, 200)) == (376, 0, 624, 200)
     assert held_box((300, 0, 500, 200), (380, 0, 620, 200)) == (380, 0, 620, 200)
     assert held_box((480, 0, 520, 200), (100, 0, 900, 200)) == (480, 0, 520, 200)
+
+
+def test_short_standalone_inside_strokes_preserve_vertical_thickness() -> None:
+    dots = [box(220, 480, 360, 560), box(220, 240, 360, 320), box(640, 480, 780, 560), box(640, 240, 780, 320)]
+    raised = raised_inside([TOP, FRAME, MIDDLE, *dots], False)
+    assert raised is not None
+    span = (240.0, 320.0)
+    new_h = (320 + raised.move(290, 320, True, span)[1]) - (240 + raised.move(290, 240, True, span)[1])
+    assert new_h >= 0.84 * 80
+
+
+def test_paired_strokes_stay_symmetric_and_shallow_barred_interiors_stay_rigid() -> None:
+    pair = [box(220, 200, 360, 449), box(640, 200, 780, 455)]
+    paired = raised_inside([TOP, FRAME, MIDDLE, *pair], False)
+    assert paired is not None
+    h_l = (449 + paired.move(290, 449, True, (200.0, 449.0))[1]) - (200 + paired.move(290, 200, True, (200.0, 449.0))[1])
+    h_r = (455 + paired.move(710, 455, True, (200.0, 455.0))[1]) - (200 + paired.move(710, 200, True, (200.0, 455.0))[1])
+    assert abs(h_l - h_r) < 10
+
+    low_frame = np.array([(60, 0), (140, 0), (140, 500), (860, 500), (860, 80), (720, 80), (720, 0), (940, 0), (940, 580), (60, 580)], dtype=float)
+    shallow = raised_inside([TOP, low_frame, box(460, 280, 540, 1000), box(240, 280, 320, 460), box(680, 280, 760, 460), box(240, 280, 760, 340)], True)
+    assert shallow is not None
+    assert abs((340 + shallow.move(400, 340, True)[1]) - (280 + shallow.move(400, 280, True)[1]) - 60) < 1e-6
 
 
 def test_a_frame_that_holds_nothing_is_left_alone() -> None:

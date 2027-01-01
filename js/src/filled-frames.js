@@ -7,13 +7,13 @@ export const FILLED_FRAMES = new Map([['両', true], ['兩', false], ['两', fal
 
 /** Shares of the height under the bar: the held part's, the hook's at most, and the least that the
  *  frame's own inside keeps of what they and the space round them leave. */
-const HELD = 0.44, HOOK = 0.16, INSIDE = 0.34
+const HELD = 0.46, HOOK = 0.11, INSIDE = 0.36
 /** The stroke width of the held part, as a share of what a part of its size is drawn with, and how far
  *  it may be widened to fill the room. */
-export const HELD_STROKE = 0.84
-const WIDEN = 1.52
+export const HELD_STROKE = 0.95
+const WIDEN = 1.24
 /** The space round the held part, in widths of the frame's leg, and its least share of the frame's width. */
-const CLEAR = 0.45, LEAST_CLEAR = 0.025
+const CLEAR = 0.42, LEAST_CLEAR = 0.022
 /** How far from a leg's ink a point still belongs to the leg, as a share of the frame's width. */
 const LEG = 0.012
 
@@ -71,18 +71,31 @@ export function raisedInside(rings, barred) {
     const row = runs(rings, 0, y), first = row[0] ?? left, last = row[row.length - 1] ?? right
     return [first[0] < left[1] + 0.05 * w ? first[1] : left[1], last[1] > right[0] - 0.05 * w ? last[0] : right[0]]
   }
-  // The bar's underside beside each leg: the ink there that reaches nearest to the leg's top.
-  const under = (/** @type {number[]} */ side, /** @type {number} */ x) => {
+  // The bar's span beside each leg: the ink there that reaches nearest to the leg's top.
+  const barSpan = (/** @type {number[]} */ side, /** @type {number} */ x) => {
     const stem = runs(rings, 1, (side[0] + side[1]) / 2).find(([a, b]) => a <= y0 + 0.3 * h && b >= y0 + 0.3 * h)
     if (!stem) return null
     const bars = runs(rings, 1, x).filter(run => run[1] > y0 + 0.4 * h)
     if (!bars.length) return null
-    return bars.reduce((best, run) => Math.abs(run[1] - stem[1]) < Math.abs(best[1] - stem[1]) ? run : best)[0]
+    return bars.reduce((best, run) => Math.abs(run[1] - stem[1]) < Math.abs(best[1] - stem[1]) ? run : best)
   }
-  const xl = left[1] + 0.03 * w, xr = right[0] - 0.03 * w, barL = under(left, xl), barR = under(right, xr)
-  if (barL === null || barR === null) return null
+  const xl = left[1] + 0.03 * w, xr = right[0] - 0.03 * w, spanL = barSpan(left, xl), spanR = barSpan(right, xr)
+  if (spanL === null || spanR === null) return null
+  const [barL, topL] = spanL, [barR, topR] = spanR
   const bar = (/** @type {number} */ x) => barL + (barR - barL) * (x - xl) / (xr - xl)
+  const barTop = (/** @type {number} */ x) => topL + (topR - topL) * (x - xl) / (xr - xl)
   const floor = y0, high = (barL + barR) / 2 - floor
+  // Empty air between the crossbar's top and the stroke above it: lifting the crossbar into part of
+  // this gap gives both the frame's own inside and the held part room without crushing their shape.
+  const aboveGaps = []
+  for (const frac of [0.15, 0.25, 0.35, 0.65, 0.75, 0.85]) {
+    const x = left[1] + frac * (right[0] - left[1]), bt = barTop(x)
+    const aboveBar = runs(rings, 1, x).find(run => run[0] > bt + 0.01 * h)
+    if (aboveBar) aboveGaps.push(aboveBar[0] - bt)
+  }
+  const aboveGap = aboveGaps.length >= 2 ? Math.min(...aboveGaps) : 0
+  const minGap = Math.max(0.85 * leg, 0.055 * h)
+  const lift = aboveGap > minGap ? Math.min(0.55 * aboveGap, aboveGap - minGap) : 0
   // The inner edge of each leg as a line through its narrowest place in the lower and the upper half:
   // a stroke of the inside that touches a leg does not count as part of it.
   const line = (/** @type {number} */ side) => {
@@ -127,15 +140,27 @@ export function raisedInside(rings, barred) {
     }
     return top > floor + 0.4 * high
   }
-  let deep = 0
-  for (const ring of rings) for (let i = 0; i < ring.length; i += 2)
-    if (inside(ring[i], ring[i + 1])) deep = Math.max(deep, bar(ring[i]) - ring[i + 1])
+  let deep = 0, maxWithinH = 0, hasWithin = false
+  for (const ring of rings) {
+    const whole = within(ring)
+    if (whole) {
+      let yMin = Infinity, yMax = -Infinity
+      for (let i = 1; i < ring.length; i += 2) { yMin = Math.min(yMin, ring[i]); yMax = Math.max(yMax, ring[i]) }
+      hasWithin = true
+      maxWithinH = Math.max(maxWithinH, yMax - yMin)
+    }
+    for (let i = 0; i < ring.length; i += 2)
+      if (inside(ring[i], ring[i + 1])) deep = Math.max(deep, bar(ring[i]) - ring[i + 1])
+  }
+  const shortDots = !barred && hasWithin && maxWithinH <= 0.35 * deep
   const clear = Math.max(CLEAR * leg, LEAST_CLEAR * w), small = Math.min(hookTop - floor, HOOK * high)
+  const low = floor + small + 0.65 * clear
+  const highLifted = high + lift, avail = (barL + barR) / 2 + lift - low - clear
   // A slanted bar takes a quarter of its slant from the room, matching the midpoint of the raised inside.
-  const kept = Math.max(high * (1 - HELD) - small - 2 * clear - Math.abs(barL - barR) / 4, INSIDE * high)
-  if (deep <= kept) return null
+  const kept = Math.max(avail * (1 - HELD) - Math.abs(barL - barR) / 4, INSIDE * highLifted)
+  if (deep <= kept && !(lift > 0)) return null
   let foot = 0
-  if (barred) {
+  if (barred && deep > kept) {
     // The bar is met midway between the frame's middle stroke and the stroke beside it.
     for (const x of [0.4, 0.6].map(at => left[1] + at * (right[0] - left[1]))) {
       const low = runs(rings, 1, x).filter(run => run[1] < bar(x) - 0.02 * h && bar(x) - run[1] < deep)
@@ -143,30 +168,54 @@ export function raisedInside(rings, barred) {
     }
     foot = Math.min(foot, 0.6 * kept)
   }
-  const share = (kept - foot) / (deep - foot)
+  const share = deep > kept ? (kept - foot) / (deep - foot) : 1
   // The hook shrinks towards the leg's foot, and the leg is drawn out over it.
   const above = Math.max(hookTop, floor + 0.6 * high), slim = Math.max(small / (hookTop - floor), 0.75)
   const lowered = (/** @type {number} */ y) => y <= hookTop
     ? floor + (y - floor) * small / (hookTop - floor) : above - (above - y) * (above - floor - small) / (above - hookTop)
-  /** @returns {[number, number]} */
-  const move = (/** @type {number} */ x, /** @type {number} */ y, whole = false) => {
-    if (whole || inside(x, y)) {
-      const down = Math.max(0, bar(x) - y)
-      return [0, down > deep - foot ? deep - kept : down * (1 - share)]
-    }
-    if (small >= hookTop - floor || x < hookLeft || y >= above) return [0, 0]
-    const to = y < floor ? y : lowered(y), edge = legR(y), past = x - edge
-    return [legR(to) + (past < 0 && y <= hookTop ? past * slim : past) - x, to - y]
+  const liftDy = (/** @type {number} */ x, /** @type {number} */ y) => {
+    if (!(lift > 0)) return 0
+    const bb = bar(x), bt = barTop(x), topU = bt + aboveGap
+    if (y >= topU || y <= above) return 0
+    if (y >= bt) return lift * (topU - y) / (topU - bt)
+    if (y >= bb) return lift
+    return lift * (y - above) / (bb - above)
   }
-  let ceiling = (barL + barR) / 2 - kept
+  /** @param {number} x @param {number} y @param {boolean} [whole] @param {[number, number] | null} [span] @returns {[number, number]} */
+  const move = (x, y, whole = false, span = null) => {
+    if (whole || inside(x, y)) {
+      if (deep <= kept) return [0, lift]
+      if (whole && shortDots && span) {
+        // Short standalone strokes (such as 雨's four dots) shift as a skeleton while keeping their own shape.
+        const cy = (span[0] + span[1]) / 2, bx = bar(x), local = Math.max(share, 0.85)
+        const cyNew = cy + lift + Math.max(0, bx - cy) * (1 - share)
+        const limit = bx + lift - 0.25 * Math.max(0, bx - span[1])
+        return [0, Math.min(cyNew + (y - cy) * local, limit) - y]
+      }
+      const down = Math.max(0, bar(x) - y)
+      return [0, lift + (down > deep - foot ? deep - kept : down * (1 - share))]
+    }
+    if (small < hookTop - floor && x >= hookLeft && y < above) {
+      const to = y < floor ? y : lowered(y), edge = legR(y), past = x - edge
+      return [legR(to) + (past < 0 && y <= hookTop ? past * slim : past) - x, to - y]
+    }
+    return [0, liftDy(x, y)]
+  }
+  let ceiling = (barL + barR) / 2 + lift - kept
   for (const ring of rings) {
     const whole = within(ring)
+    let span = null
+    if (whole) {
+      let yMin = Infinity, yMax = -Infinity
+      for (let i = 1; i < ring.length; i += 2) { yMin = Math.min(yMin, ring[i]); yMax = Math.max(yMax, ring[i]) }
+      span = /** @type {[number, number]} */ ([yMin, yMax])
+    }
     for (let i = 0; i < ring.length; i += 2) {
       const x = ring[i], y = ring[i + 1]
-      if (whole || inside(x, y)) ceiling = Math.min(ceiling, y + move(x, y, whole)[1])
+      if (whole || inside(x, y)) ceiling = Math.min(ceiling, y + move(x, y, whole, span)[1])
     }
   }
-  const top = ceiling - clear, low = floor + small + clear
+  const top = ceiling - clear
   const room = [Math.max(legL(low), legL(top)) + clear, low, Math.min(legR(low), legR(top)) - clear, top]
   return room[2] > room[0] && top > low ? { move, within, room } : null
 }

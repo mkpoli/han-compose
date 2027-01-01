@@ -9616,7 +9616,8 @@ class Composer:
             contours = []
             for contour, points in zip(part.part.contours, outlines):
                 whole = raised.within(points)
-                moved = np.array([raised.move(x, y, whole) for x, y in points.tolist()]) / part.scale
+                span = (float(points[:, 1].min()), float(points[:, 1].max())) if whole else None
+                moved = np.array([raised.move(x, y, whole, span) for x, y in points.tolist()]) / part.scale
                 contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
             part.part = Part(contours)
         inner = self._node(children[1], raised.room)

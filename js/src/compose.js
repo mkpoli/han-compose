@@ -11313,8 +11313,15 @@ export class Composer {
       const across = (part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1)
       part.part = derived(part.part, part.part.contours.map((contour, k) => {
         const light = contour.light.slice(), heavy = contour.heavy.slice(), whole = raised.within(drawn[k])
+        /** @type {[number, number] | null} */
+        let span = null
+        if (whole) {
+          let yMin = Infinity, yMax = -Infinity
+          for (let i = 1; i < drawn[k].length; i += 2) { yMin = Math.min(yMin, drawn[k][i]); yMax = Math.max(yMax, drawn[k][i]) }
+          span = [yMin, yMax]
+        }
         for (let i = 1; i < light.length; i += 2) {
-          const [right, up] = raised.move(drawn[k][i - 1], drawn[k][i], whole)
+          const [right, up] = raised.move(drawn[k][i - 1], drawn[k][i], whole, span)
           light[i - 1] += right / across; heavy[i - 1] += right / across
           light[i] += up / scale; heavy[i] += up / scale
         }
