@@ -39,7 +39,7 @@ class _StubFont:
         return ch in self._glyphs
 
 
-def test_roof_outer_under_surround_stacks_at_root_and_nested() -> None:
+def test_roof_outer_under_surround_stacks_at_root_and_arches_when_nested() -> None:
     font = _StubFont()
     c_root_roof = compose.Composer(font, {}, hosted=False)
     c_root_stack = compose.Composer(font, {}, hosted=False)
@@ -47,13 +47,16 @@ def test_roof_outer_under_surround_stacks_at_root_and_nested() -> None:
     r_stack = c_root_stack.compose("⿱人十")
     assert [p.target for p in r_roof] == [p.target for p in r_stack]
 
-    c_nest_roof = compose.Composer(font, {}, hosted=False)
-    c_nest_stack = compose.Composer(font, {}, hosted=False)
-    n_roof = c_nest_roof.compose("⿳一⿵人十口")
-    n_stack = c_nest_stack.compose("⿳一⿱人十口")
-    assert [p.target for p in n_roof] == [p.target for p in n_stack]
-    # 十 sits cleanly below 人 rather than crushed between its legs.
-    assert n_roof[2].target[3] <= n_roof[1].target[1] + 5
+    # Flat bar under a nested chevron roof stacks cleanly below the roof.
+    n_bar = compose.Composer(font, {}, hosted=False).compose("⿳一⿵人一口")
+    assert n_bar[2].target[3] <= n_bar[1].target[1] + 5
+
+    # Non-flat inner (十) under a nested chevron roof sits nestled inside 人's arch:
+    # narrower than 人 and rising into its open triangle, not a wide flat bar below 人.
+    n_arch = compose.Composer(font, {}, hosted=False).compose("⿳一⿵人十口")
+    ren, shi = n_arch[1].target, n_arch[2].target
+    assert (shi[2] - shi[0]) < 0.7 * (ren[2] - ren[0])
+    assert shi[3] > ren[1] and shi[3] < ren[3]
 
 
 def test_true_enclosure_frame_remains_enclosure() -> None:
