@@ -5437,6 +5437,11 @@ class Composer:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
+        elif (encoded is None and isinstance(tree, tuple) and len(placed) > 1 and not spec
+              and self.weighted and self.hosted and not self.exclude and self.guide is None and self._beside is None):
+            from .dense_strokes import dense_layout
+
+            placed = dense_layout(self, tree, placed) or placed
         if not marks and any(p.origin.endswith(", pen") for p in placed):
             self._keep_bent_extent(sequence, placed)
         if dot_pairs and len(placed) == len(_leaves(tree)):
@@ -5599,12 +5604,13 @@ class Composer:
                 out.extend(drawn)
         return out
 
-    def _balance(self, placed: list[Placed]) -> None:
+    def _balance(self, placed: list[Placed], *, dense: bool = False) -> None:
         """Each part's strokes brought to the width the font gives a part of its scale
         (`Style.part_stems`): one squeezed along an axis is thickened along it, short of its
         glyph's width. A font without that law brings every part to the width the whole character's
         density calls for. A part no thicker than a stroke along an axis keeps its weight there.
-        A part squeezed into a narrow box may grow past the heavy master, up to `WEIGHT_GROWTH`."""
+        A part squeezed into a narrow box may grow past the heavy master, up to `WEIGHT_GROWTH`.
+        Dense cells limit that growth before finding the stroke width the parts share."""
         density = sum(self.ink("", p.part) * (p.scale[0] + p.scale[1]) / 2 for p in placed)
         ratio = [self.font.stem[axis][1] / self.font.stem[axis][0] - 1 for axis in (0, 1)]
         powers = getattr(getattr(self.font, "style", None), "part_stems", None)
@@ -5659,8 +5665,12 @@ class Composer:
                 weight.append(float(np.clip((self.font.width(density, axis) / (s * own) - 1) / ratio[axis], -0.6, WEIGHT_GROWTH)))
             p.target = tuple(target)
             p.weight = (weight[0], weight[1])
+        if dense:
+            from .dense_strokes import limit_growth
+
+            limit_growth(drawn)
         if spread is not None:
-            self._even(drawn, spread)
+            self._even(drawn, spread, thin_only=dense)
         for axis in (0, 1):
             for p, _, grown in drawn[axis]:
                 if p.lighter != 1:
@@ -5668,7 +5678,7 @@ class Composer:
                     weight[axis] = max(-0.6, ((1 + weight[axis] * grown) * p.lighter - 1) / grown)
                     p.weight = (weight[0], weight[1])
 
-    def _even(self, drawn: tuple[list, list], spread: tuple[float, float]) -> None:
+    def _even(self, drawn: tuple[list, list], spread: tuple[float, float], *, thin_only: bool = False) -> None:
         """Parts of one character held within the font's own spread of a common stroke width. A
         character's parts are drawn with one stroke width in the font, whatever their sizes; parts
         cut from hosts of unlike weight (雲 from 霻, 龍龍 from the crowded 龘) come out further
@@ -5687,9 +5697,11 @@ class Composer:
             edge = math.sqrt(spread[axis])
             for (p, base, grown), width in zip(parts, widths):
                 held = float(np.clip(width, common / edge, common * edge))
-                if held != width:
+                # Once counters have been opened, match only the heavier parts to their
+                # neighbours, stopping at the light master to preserve hairlines.
+                if held != width and (not thin_only or held < width):
                     weight = list(p.weight)
-                    weight[axis] = float(np.clip((held / base - 1) / grown, -0.6, WEIGHT_GROWTH))
+                    weight[axis] = float(np.clip((held / base - 1) / grown, 0 if thin_only else -0.6, WEIGHT_GROWTH))
                     p.weight = (weight[0], weight[1])
 
     def _excludes_leaf(self, node: Node) -> bool:
