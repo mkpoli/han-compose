@@ -7434,14 +7434,21 @@ export class Composer {
       drawn = []
       letters.forEach((letter, i) => {
         const tall = kinds[i] === 'V', slot = tall ? unit * VOWEL : unit
-        // A dot needs a square of its own. In the same column the single bar ㅡ
-        // needs clear space on both sides even when its font has heavy terminals.
+        // A dot needs a square of its own. A single bar ㅡ has its entire glyph height as its
+        // stroke thickness, so size it to match the column's balanced horizontal stroke weight
+        // rather than stretching it to the slot height.
         const dot = letter === '\u119e', bar = hasDot && letter === '\u1173'
-        const height = dot ? Math.min(fw * 0.11, slot * 0.56) : bar ? slot * 0.55 : slot * (1 + OVERLAP)
+        const barBox = bar ? this.glyph(letter)?.box : null
+        const barHeight = barBox ? (barBox[3] - barBox[1]) * 0.68 : 0
+        const height = dot ? Math.min(fw * 0.11, slot * 0.56)
+          : bar ? (barHeight ? Math.min(slot * 0.55, barHeight) : slot * 0.55)
+          : slot * (1 + OVERLAP)
         const width = dot ? height : fw * (tall ? 0.9 : 0.72)
         const cx = fx0 + fw / 2, cy = top - slot / 2
         const pieces = this.runLeaf(letter, [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2])
         if (dot || bar) for (const piece of pieces) piece.fixed = true
+        // Cap vertical over-bolding on dense stacked consonants (especially static faces like Fangsong).
+        else if (letters.length >= 4 && kinds[i] !== 'V') for (const piece of pieces) piece.weightLimit = [0.45, 0.55]
         drawn.push(...pieces)
         top -= slot
       })
