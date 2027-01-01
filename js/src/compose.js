@@ -941,6 +941,63 @@ const BARRED_BODIES = Object.freeze({
   三: { at: [0.32, 0.68], over: 0.14, under: 0.14 },
   𠄠: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
 })
+/** Measure the horizontal span `[left, right]` of a vertical stem's clean mid-shaft. */
+function stemShaftSpan(part) {
+  const c = part.contours[0], flat = rings([c], [c.light], 12)[0]
+  const [x0, y0, x1, y1] = part.box
+  if (!flat || flat.length < 6 || !(y1 > y0)) return [x0, x1]
+  const yMid = (y0 + y1) / 2
+  let mn = Infinity, mx = -Infinity
+  for (let i = 0; i < flat.length; i += 2) {
+    const j = (i + 2) % flat.length
+    const ay = flat[i + 1], by = flat[j + 1]
+    if ((ay - yMid) * (by - yMid) <= 0 && ay !== by) {
+      const x = flat[i] + (yMid - ay) * (flat[j] - flat[i]) / (by - ay)
+      if (x < mn) mn = x
+      if (x > mx) mx = x
+    }
+  }
+  return mx > mn ? [mn, mx] : [x0, x1]
+}
+/** Trim seated terminal flare(s) off a vertical stem (丨) while keeping free ends and both masters intact. */
+function trimStemEnds(part, trimBottom, trimTop) {
+  if ((!trimBottom && !trimTop) || part.contours.length !== 1) return part
+  const c = part.contours[0]
+  const [flatL] = rings([c], [c.light], 12), [flatH] = rings([c], [c.heavy], 12)
+  if (!flatL || !flatH || flatL.length < 6 || flatL.length !== flatH.length) return part
+  const [, y0, , y1] = part.box, h = y1 - y0
+  if (!(h > 1)) return part
+  const clip = (ptsL, ptsH, yCut, keepAbove) => {
+    const outL = [], outH = [], n = ptsL.length / 2
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n
+      const axL = ptsL[2 * i], ayL = ptsL[2 * i + 1], bxL = ptsL[2 * j], byL = ptsL[2 * j + 1]
+      const axH = ptsH[2 * i], ayH = ptsH[2 * i + 1], bxH = ptsH[2 * j], byH = ptsH[2 * j + 1]
+      const aIn = keepAbove ? ayL >= yCut : ayL <= yCut
+      const bIn = keepAbove ? byL >= yCut : byL <= yCut
+      const clampH = y => (keepAbove ? Math.max(y, yCut) : Math.min(y, yCut))
+      if (aIn && bIn) {
+        outL.push(bxL, byL); outH.push(bxH, clampH(byH))
+      } else if (aIn && !bIn) {
+        const t = (yCut - ayL) / (byL - ayL)
+        outL.push(axL + t * (bxL - axL), yCut); outH.push(axH + t * (bxH - axH), yCut)
+      } else if (!aIn && bIn) {
+        const t = (yCut - ayL) / (byL - ayL)
+        outL.push(axL + t * (bxL - axL), yCut, bxL, byL)
+        outH.push(axH + t * (bxH - axH), yCut, bxH, clampH(byH))
+      }
+    }
+    return [outL, outH]
+  }
+  let ptsL = Array.from(flatL), ptsH = Array.from(flatH)
+  if (trimBottom) [ptsL, ptsH] = clip(ptsL, ptsH, y0 + 0.28 * h, true)
+  if (trimTop && ptsL.length >= 6) [ptsL, ptsH] = clip(ptsL, ptsH, y1 - 0.25 * h, false)
+  if (ptsL.length < 6) return part
+  const light = Float64Array.from(ptsL), heavy = Float64Array.from(ptsH)
+  const ops = [['M', 1, false], ...Array.from({ length: ptsL.length / 2 - 1 }, () => ['L', 1, false])]
+  const contour = { ...c, ops, light, heavy }
+  return { ...derived(part, [contour], pointsBox(light)), rigid: part.rigid }
+}
 /** Follow the inner wall and stop each stem in its local bar, even where the bar slopes. */
 function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) {
   if (!(x1 > x0 && y1 > y0)) return
@@ -983,7 +1040,7 @@ function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) 
     }
     return true
   }
-  const seat = (col, top, fallback) => {
+  const seat = (col, top) => {
     const index = r => (top ? r : n - r - 1) * n + col
     let start = 0
     while (start < 38) {
@@ -1000,11 +1057,16 @@ function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) 
       }
       start = end
     }
-    return fallback
+    return null
   }
   stems.forEach((p, i) => {
     const [left, foot, right, top] = p.target, half = (right - left) / 2
-    let width = half * 2 / (x1 - x0), share = shares[i] * scale
+    const hasPart = p.part?.contours?.length === 1 && p.source
+    const origW = hasPart ? p.source[2] - p.source[0] : 0
+    const scaleX = origW > 0 ? (right - left) / origW : 0
+    const [shaftL, shaftR] = hasPart && scaleX > 0 ? stemShaftSpan(p.part) : [0, 0]
+    let width = shaftR > shaftL ? (shaftR - shaftL) * scaleX / (x1 - x0) : half * 2 / (x1 - x0)
+    let share = shares[i] * scale
     if (room) {
       const span = room[1] - room[0]
       width = Math.min(width, 0.24 * span)
@@ -1015,8 +1077,20 @@ function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) 
       share -= Math.min(0.035, (width - 0.05) / 2)
     }
     const x = x0 + share * (x1 - x0), col = Math.floor(share * n)
-    const radius = width * (x1 - x0) / 2
-    p.target = [x - radius, seat(col, false, foot), x + radius, closeTop ? seat(col, true, top) : top]
+    const seatedFoot = seat(col, false)
+    const seatedTop = closeTop ? seat(col, true) : null
+    const newFoot = seatedFoot ?? foot, newTop = seatedTop ?? top
+    if (hasPart && scaleX > 0 && shaftR > shaftL) {
+      const trimmed = trimStemEnds(p.part, seatedFoot !== null, seatedTop !== null)
+      const [tL, tR] = stemShaftSpan(trimmed), tW = tR - tL, tCX = (tL + tR) / 2
+      const finalScaleX = tW > 0 ? (width * (x1 - x0)) / tW : scaleX
+      p.part = trimmed
+      p.source = trimmed.box
+      p.target = [x - (tCX - trimmed.box[0]) * finalScaleX, newFoot, x + (trimmed.box[2] - tCX) * finalScaleX, newTop]
+    } else {
+      const radius = width * (x1 - x0) / 2
+      p.target = [x - radius, newFoot, x + radius, newTop]
+    }
   })
 }
 

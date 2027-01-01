@@ -161,4 +161,38 @@ it('follows a sloping bar at each stem and shifts the pair off an inset right wa
     expect(Math.abs(foot - (5 + rise))).toBeLessThan(0.6)
     expect(Math.abs(top - (89 + rise))).toBeLessThan(0.6)
   }
+
+  // Flared stem: seated ends trim flares to the mid-shaft [4, 8]; free ends keep them.
+  const flaredPts = Float64Array.of(5, 0, 7, 0, 8, 24, 8, 108, 14, 128, 4, 128, 4, 24)
+  const flaredPart = {
+    box: [4, 0, 14, 128],
+    rigid: true,
+    contours: [{
+      light: flaredPts,
+      heavy: flaredPts.slice(),
+      ops: [['M', 1, false], ...Array.from({ length: 6 }, () => ['L', 1, false])],
+    }],
+  }
+  const flaredFont = {
+    excluded: () => false,
+    node: () => [{ part: { contours: [strip(0, 128, 4, 12), strip(0, 128, 100, 108)] }, weight: [0, 0], source: frame, target: frame }],
+    innerStems: (at, box, foot, top) => at.map(f => ({
+      part: flaredPart,
+      source: flaredPart.box,
+      target: [128 * f - 5, foot, 128 * f + 5, top],
+    })),
+  }
+  for (const p of Composer.prototype.stemsBetween.call(flaredFont, ['口', '〢'], frame).slice(1)) {
+    expect(p.part.box[0]).toBeCloseTo(4, 1)
+    expect(p.part.box[2]).toBeCloseTo(8, 1)
+    expect(p.part.contours[0].light.length).toBe(p.part.contours[0].heavy.length)
+  }
+  for (const p of Composer.prototype.stemsBetween.call(flaredFont, ['𫜹', '〢'], frame).slice(1)) {
+    expect(p.part.box[0]).toBeCloseTo(4, 1)
+    expect(p.part.box[2]).toBeCloseTo(14, 1)
+    expect(p.part.box[1]).toBeGreaterThan(24)
+  }
+  for (const p of Composer.prototype.stemsBetween.call(flaredFont, ['二', '〢'], frame).slice(1)) {
+    expect(p.part.box).toEqual([4, 0, 14, 128])
+  }
 })

@@ -79,3 +79,51 @@ def test_stems_share_the_narrower_opening_of_stacked_boxes():
     left, right = [x for x, _, _ in stems("吕", body)]
     assert (left + right) / 2 == pytest.approx(74 / 128, abs=0.005)
     assert 44 / 128 < left < right < 104 / 128
+
+
+def test_seated_ends_trim_flares_while_free_ends_keep_them():
+    # Asymmetric stem: mid-shaft x=[4, 8], wide top-right serif x=[4, 14], tapered bottom x=[5, 7].
+    pts = np.array([
+        (5, 0), (7, 0), (8, 24), (8, 108), (14, 128), (4, 128), (4, 24),
+    ], float)
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts) - 1)
+    flared = Part([Contour(ops, pts, pts.copy())])
+
+    def run(name):
+        composer = Composer(SimpleNamespace(glyph={"丨": flared}.get), {}, hosted=False)
+        composer.ink = lambda char: 1
+        composer.__dict__["face"] = (0, 0, 128, 128)
+        composer._node = lambda char, box: [Placed(Part(BARS), (0, 0, 128, 128), (30, 40, 286, 168))]
+        _, *pair = composer._stems_between([name, "〢"], (0, 0, 320, 220))
+        return pair
+
+    # Closed top and bottom (口): both flares trimmed to the clean mid-shaft [4, 8].
+    for p in run("口"):
+        assert p.part.box[0] == pytest.approx(4.0, abs=0.1)
+        assert p.part.box[2] == pytest.approx(8.0, abs=0.1)
+        assert len(p.part.contours[0].light) == len(p.part.contours[0].heavy)
+
+    # Free top, seated bottom (𫜹): bottom taper trimmed, free top serif [4, 14] preserved.
+    for p in run("𫜹"):
+        assert p.part.box[0] == pytest.approx(4.0, abs=0.1)
+        assert p.part.box[2] == pytest.approx(14.0, abs=0.1)
+        assert p.part.box[1] > 24.0
+        assert len(p.part.contours[0].light) == len(p.part.contours[0].heavy)
+
+    # Both ends free (二): full outline preserved untouched.
+    for p in run("二"):
+        assert p.part.box == pytest.approx((4.0, 0.0, 14.0, 128.0))
+
+
+def test_trim_clamps_heavy_master_and_preserves_metadata():
+    from han_compose.compose import _trim_stem_ends
+
+    light = np.array([(4, 0), (8, 0), (8, 40), (8, 100), (4, 100), (4, 40)], float)
+    heavy = np.array([(0, -10), (12, -10), (16, 20), (12, 100), (0, 100), (-4, 20)], float)
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 5
+    c = Contour(ops, light, heavy, width=(4.0, 5.0), foreign=True)
+    trimmed = _trim_stem_ends(Part([c]), trim_bottom=True, trim_top=False)
+    tc = trimmed.contours[0]
+    assert tc.foreign is True
+    assert tc.width == (4.0, 5.0)
+    assert float(tc.heavy[:, 1].min()) >= 28.0 - 1e-6

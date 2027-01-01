@@ -10270,6 +10270,85 @@ BARRED_BODIES = {
 }
 
 
+def _stem_shaft_span(part: Part) -> tuple[float, float]:
+    """Measure the horizontal span `(left, right)` of a vertical stem's clean mid-shaft."""
+    x0, y0, x1, y1 = part.box
+    if len(part.contours) != 1 or not (y1 > y0):
+        return x0, x1
+    c = part.contours[0]
+    rings_l = _rings([c], [c.light], steps=12)
+    if not rings_l or len(rings_l[0]) < 3:
+        return x0, x1
+    flat = rings_l[0]
+    y_mid = (y0 + y1) / 2.0
+    xs: list[float] = []
+    n = len(flat)
+    for i in range(n):
+        ax, ay = float(flat[i, 0]), float(flat[i, 1])
+        bx, by = float(flat[(i + 1) % n, 0]), float(flat[(i + 1) % n, 1])
+        if (ay - y_mid) * (by - y_mid) <= 0 and ay != by:
+            xs.append(ax + (y_mid - ay) * (bx - ax) / (by - ay))
+    return (min(xs), max(xs)) if len(xs) >= 2 and max(xs) > min(xs) else (x0, x1)
+
+
+def _trim_stem_ends(part: Part, trim_bottom: bool, trim_top: bool) -> Part:
+    """Trim seated terminal flare(s) off a vertical stem (丨) while keeping free ends and both masters intact."""
+    if (not trim_bottom and not trim_top) or len(part.contours) != 1:
+        return part
+    c = part.contours[0]
+    rings_l = _rings([c], [c.light], steps=12)
+    rings_h = _rings([c], [c.heavy], steps=12)
+    if not rings_l or not rings_h:
+        return part
+    flat_l, flat_h = rings_l[0], rings_h[0]
+    if len(flat_l) < 3 or len(flat_l) != len(flat_h):
+        return part
+    _, y0, _, y1 = part.box
+    h = y1 - y0
+    if not (h > 1.0):
+        return part
+
+    def clip(pts_l: list[tuple[float, float]], pts_h: list[tuple[float, float]], y_cut: float, keep_above: bool) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+        out_l: list[tuple[float, float]] = []
+        out_h: list[tuple[float, float]] = []
+        n = len(pts_l)
+        for i in range(n):
+            j = (i + 1) % n
+            ax_l, ay_l = pts_l[i]
+            bx_l, by_l = pts_l[j]
+            ax_h, ay_h = pts_h[i]
+            bx_h, by_h = pts_h[j]
+            a_in = ay_l >= y_cut if keep_above else ay_l <= y_cut
+            b_in = by_l >= y_cut if keep_above else by_l <= y_cut
+            clamp_h = (max(by_h, y_cut) if keep_above else min(by_h, y_cut))
+            if a_in and b_in:
+                out_l.append((bx_l, by_l))
+                out_h.append((bx_h, clamp_h))
+            elif a_in and not b_in:
+                t = (y_cut - ay_l) / (by_l - ay_l)
+                out_l.append((ax_l + t * (bx_l - ax_l), y_cut))
+                out_h.append((ax_h + t * (bx_h - ax_h), y_cut))
+            elif not a_in and b_in:
+                t = (y_cut - ay_l) / (by_l - ay_l)
+                out_l.append((ax_l + t * (bx_l - ax_l), y_cut))
+                out_l.append((bx_l, by_l))
+                out_h.append((ax_h + t * (bx_h - ax_h), y_cut))
+                out_h.append((bx_h, clamp_h))
+        return out_l, out_h
+
+    pts_l = [(float(p[0]), float(p[1])) for p in flat_l]
+    pts_h = [(float(p[0]), float(p[1])) for p in flat_h]
+    if trim_bottom:
+        pts_l, pts_h = clip(pts_l, pts_h, y0 + 0.28 * h, keep_above=True)
+    if trim_top and len(pts_l) >= 3:
+        pts_l, pts_h = clip(pts_l, pts_h, y1 - 0.25 * h, keep_above=False)
+    if len(pts_l) < 3:
+        return part
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts_l) - 1)
+    contour = replace(c, ops=ops, light=np.array(pts_l, dtype=float), heavy=np.array(pts_h, dtype=float))
+    return Part([contour])
+
+
 def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares: tuple[float, float], close_top: bool, boxed: bool) -> None:
     """Divide a shared opening into three counters and seat each end in its local bar."""
     x0, y0, x1, y1 = box
@@ -10315,7 +10394,7 @@ def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares:
                 return False
         return True
 
-    def seat(rows: np.ndarray, col: int, edge: float, direction: int, fallback: float) -> float:
+    def seat(rows: np.ndarray, col: int, edge: float, direction: int) -> float | None:
         # Scan inward through the outer 30%. A bar crosses the stem on both
         # sides and has a visible inner edge within the band.
         start = 0
@@ -10332,16 +10411,19 @@ def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares:
             if any(spans(i, col, -1) and spans(i, col, 1) for i in indices):
                 return edge + direction * (start + end) * (y1 - y0) / (2 * n)
             start = end
-        return fallback
+        return None
 
     for i, (stem, share) in enumerate(zip(stems, shares, strict=True)):
         left, foot, right_edge, top = stem.target
         half = (right_edge - left) / 2
-        width = 2 * half / (x1 - x0)
+        has_part = len(stem.part.contours) == 1
+        orig_w = stem.source[2] - stem.source[0] if has_part else 0.0
+        scale_x = (right_edge - left) / orig_w if orig_w > 0 else 0.0
+        shaft_l, shaft_r = _stem_shaft_span(stem.part) if has_part and scale_x > 0 else (0.0, 0.0)
+        width = (shaft_r - shaft_l) * scale_x / (x1 - x0) if shaft_r > shaft_l else 2 * half / (x1 - x0)
         if room:
             span = room[1] - room[0]
             width = min(width, 0.24 * span)
-            half = width * (x1 - x0) / 2
             share = room[i] + (1 if not i else -1) * (span / 3 - width / 6)
         else:
             share *= scale
@@ -10350,10 +10432,27 @@ def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares:
                 share -= min(0.035, (width - 0.05) / 2)
         x = x0 + share * (x1 - x0)
         col = int(share * n)
-        foot = seat(ink[::-1], col, y0, 1, foot)
-        if close_top:
-            top = seat(ink, col, y1, -1, top)
-        stem.target = (x - half, foot, x + half, top)
+        seated_foot = seat(ink[::-1], col, y0, 1)
+        seated_top = seat(ink, col, y1, -1) if close_top else None
+        new_foot = seated_foot if seated_foot is not None else foot
+        new_top = seated_top if seated_top is not None else top
+        if has_part and scale_x > 0 and shaft_r > shaft_l:
+            trimmed = _trim_stem_ends(stem.part, seated_foot is not None, seated_top is not None)
+            t_l, t_r = _stem_shaft_span(trimmed)
+            t_w = t_r - t_l
+            t_cx = (t_l + t_r) / 2.0
+            final_scale_x = (width * (x1 - x0)) / t_w if t_w > 0 else scale_x
+            stem.part = trimmed
+            stem.source = trimmed.box
+            stem.target = (
+                x - (t_cx - trimmed.box[0]) * final_scale_x,
+                new_foot,
+                x + (trimmed.box[2] - t_cx) * final_scale_x,
+                new_top,
+            )
+        else:
+            half = width * (x1 - x0) / 2
+            stem.target = (x - half, new_foot, x + half, new_top)
 
 
 def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
