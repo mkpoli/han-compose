@@ -28,6 +28,7 @@ import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
 import jianVariants from './jian-variants.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
+import maoVariants from './mao-variants.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
@@ -2950,7 +2951,8 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const isMaoIvs = mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (isMaoIvs ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -3047,11 +3049,19 @@ export class Composer {
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
       if (G) own = { G }
     }
+    // The bars inside 冒 meet the left edge in E0101 and float free in E0103.
+    if ((key === '冒\u{E0101}' || key === '冒\u{E0103}') && (!own?.G || own.G.bundled || own.G.f)) {
+      if (Object.hasOwn(maoVariants, this.fontStyle) && !this.excluded(base) &&
+          !(this.fontStyle === 'pen-writing' && this.excluded('二')))
+        own = { G: maoVariants[this.fontStyle][key === '冒\u{E0101}' ? 0 : 1] }
+      else
+        own = null
+    }
     if (!own?.G && key === '羽\u{E0100}' && !this.excluded(base)) {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
-    if ((key === '幵\u{E0102}' || key === '幵\u{E0103}') && (!own?.G || own.G.bundled || own.G.f || own.f) &&
+    if ((key === '幵\u{E0102}' || key === '幵\u{E0103}') && (!own?.G || own.G.bundled || own.G.f) &&
         Object.hasOwn(jianVariants, this.fontStyle)) {
       const rising = key === '幵\u{E0102}'
       const takesFoot = this.fontStyle !== 'woodblock' || !rising
@@ -3060,7 +3070,7 @@ export class Composer {
       else
         own = null
     }
-    if (!own?.G || own.f) return null
+    if (!own?.G || own.G.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }
