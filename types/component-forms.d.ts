@@ -57,6 +57,7 @@ export declare function componentParts(text: any, region?: number[], style?: str
     native: any;
     origin: any;
     fixed: boolean;
+    dotMaster?: any;
 }[] | null;
 export declare function tianPair(op: any, children: any, region: any, style: any, exclude: any): {
     part: any;
@@ -66,6 +67,7 @@ export declare function tianPair(op: any, children: any, region: any, style: any
     native: any;
     origin: any;
     fixed: boolean;
+    dotMaster?: any;
 }[][] | null;
 export declare function componentDrawing(text: any, style?: string): {
     d: string;

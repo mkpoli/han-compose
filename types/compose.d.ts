@@ -997,6 +997,7 @@ export declare class Composer {
             native: any;
             origin: any;
             fixed: boolean;
+            dotMaster?: any;
         };
         room: any[];
     } | null;
@@ -1024,6 +1025,7 @@ export declare class Composer {
         native: any;
         origin: any;
         fixed: boolean;
+        dotMaster?: any;
     } | {
         part: any;
         source: any;

@@ -12,6 +12,7 @@ export declare const repetitionParts: (text: any, region: any, style: any) => {
     native: any;
     origin: any;
     fixed: boolean;
+    dotMaster?: any;
 }[] | null;
 export declare const repetitionDrawing: (text: any, style: any) => {
     d: string;

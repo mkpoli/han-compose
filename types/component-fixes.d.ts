@@ -1,4 +1,10 @@
 import { penGrassKu } from './grass-ku.js';
+/** Half and flesh-top forms share a drawing across two selectors. Use the native
+ * weight axis only where the export draws the same form as the reviewed outline. */
+export declare function weightDotForms(composer: any, parts: any): void;
+/** Map a contour's light and heavy points linearly into `target`. @param {any} c @param {number[]} target */
+export declare function mapContourToBox(c: any, target: number[]): any;
+export declare function fitDotPairs(composer: any, tree: any, parts: any, cells?: boolean): void;
 /** Close the gap after 忄 without stretching its dots or the neighbouring glyph. */
 declare function heartColumnSpacing(parts: any, composer: any): any;
 /** `part` with the named contours' top (y above `yTarget`) cut off at that height. */
