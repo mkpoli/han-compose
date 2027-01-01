@@ -4658,6 +4658,21 @@ class Composer:
                 best, most = (host, i), share
         return best
 
+    def _clearing_frame(self, op: str, children: list[Node], box: Box, held: Box, region: Box, placed: bool,
+                        cur_room: Box) -> tuple[Host, int] | None:
+        """For a non-`left` top-enclosing surround (`⿸`/`⿹`/`⿵`) whose room ceiling clips the held
+        box, pick the highest-ranked fellow host whose room clears the held box's top without losing
+        room share."""
+        cur_share = _within(held, cur_room)
+        for _, host, i in self._ranked(op, 0, children[0], children[1:], box, placed):
+            piece = host.pieces[i]
+            if self._stretch(piece.box, box) > STRETCH:
+                continue
+            room = self._room(op, [Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"learned {host.char}")], region)
+            if room is not None and room[3] >= held[3] and _within(held, room) >= cur_share:
+                return host, i
+        return None
+
     def _stacked_frames(self, op: str, written: str) -> list[tuple[str, str]]:
         """The hosts that write a frame's head over the rest of it, each with the part it holds: 屵 is 山
         over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓) draw it round 干 and 圭. They come before the hosts listed
@@ -6831,8 +6846,15 @@ class Composer:
                     _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], size=256, room=seat)
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
-            if i == 0 and part is not None and part[0].left and len(boxes) > 1:
-                part = self._open_frame(op, children, box, boxes[1], region or self.face, region is None) or part
+            if i == 0 and part is not None and len(boxes) > 1:
+                if part[0].left:
+                    part = self._open_frame(op, children, box, boxes[1], region or self.face, region is None) or part
+                elif op in ("⿸", "⿹", "⿵"):
+                    frame_of = region or self.face
+                    piece = part[0].pieces[part[1]]
+                    cur_room = self._room(op, [Placed(piece, piece.box, box, native=self.ink(part[0].char), origin=f"learned {part[0].char}")], frame_of)
+                    if cur_room is not None and boxes[1][3] > cur_room[3]:
+                        part = self._clearing_frame(op, children, box, boxes[1], frame_of, region is None, cur_room) or part
             if part is not None and child == "円" and self._yen_fits(box):
                 part = None
             if (part is None and child == "円" and op == "⿱" and i == 1 and region is None and self.font.own("靑")

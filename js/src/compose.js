@@ -5433,16 +5433,28 @@ export class Composer {
 
   /** Of the frames hosts leave (`leftFrames`), the closest that opens as far as the box the part it holds
    *  is given: Fangsong 虎 leaves 虍 low over its 几, and 膚 leaves it open for a tall part like 言. */
-  openFrame(op, children, box, held, region, isPlaced, requireLeft = true) {
+  openFrame(op, children, box, held, region, isPlaced) {
     let best = null, most = 0
     for (const [, found] of this.ranked(op, 0, children[0], children.slice(1), box, isPlaced)) {
-      if ((requireLeft && !found.record.left) || stretchOf(found.piece.box, box) > this.C.STRETCH) continue
+      if (!found.record.left || stretchOf(found.piece.box, box) > this.C.STRETCH) continue
       const room = this.room(op, [placed(found.piece, found.piece.box, box, this.ink(found.record.h), `learned ${found.record.h}`)], region)
       const share = room ? within(held, room) : 0
       if (share >= FRAME_OPEN) return found
       if (share > most) [best, most] = [found, share]
     }
     return best
+  }
+
+  /** For a non-`left` top-enclosing surround (`⿸`/`⿹`/`⿵`) whose room ceiling clips the held box,
+   *  pick the highest-ranked fellow host whose room clears the held box's top without losing room share. */
+  clearingFrame(op, children, box, held, region, isPlaced, curRoom) {
+    const curShare = curRoom ? within(held, curRoom) : 0
+    for (const [, found] of this.ranked(op, 0, children[0], children.slice(1), box, isPlaced)) {
+      if (stretchOf(found.piece.box, box) > this.C.STRETCH) continue
+      const room = this.room(op, [placed(found.piece, found.piece.box, box, this.ink(found.record.h), `learned ${found.record.h}`)], region)
+      if (room && room[3] >= held[3] && within(held, room) >= curShare) return found
+    }
+    return null
   }
 
   /** The hosts that write a frame's head over the rest of it: 屵 is 山 over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓)
@@ -10194,11 +10206,11 @@ export class Composer {
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       if (i === 0 && part && boxes[1]) {
-        if (part.record.left) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null, true) ?? part
-        else if (op in this.ENCLOSE && op !== '⿺') {
+        if (part.record.left) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
+        else if (op === '⿸' || op === '⿹' || op === '⿵') {
           const curRoom = this.room(op, [placed(part.piece, part.piece.box, box, this.ink(part.record.h), `learned ${part.record.h}`)], frameOf)
-          if (!curRoom || within(boxes[1], curRoom) < FRAME_OPEN) {
-            part = this.openFrame(op, children, box, boxes[1], frameOf, region === null, false) ?? part
+          if (curRoom && boxes[1][3] > curRoom[3]) {
+            part = this.clearingFrame(op, children, box, boxes[1], frameOf, region === null, curRoom) ?? part
           }
         }
       }

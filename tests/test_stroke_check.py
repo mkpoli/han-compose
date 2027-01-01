@@ -168,6 +168,24 @@ def test_a_surround_that_lost_its_dot_is_not_taken_for_one_with_a_flat_head():
     assert not surround_kept(compose.Part([roof, leg]), others)
 
 
+def test_hollow_keeps_valid_opening_over_narrow_larger_strip():
+    m = np.zeros((64, 64), bool)
+    m[:16, :] = True
+    m[16:56, :54] = True
+    m[56:, :1] = True
+    assert stroke_check.hollow(m, (2, 2)) == (54 / 64, 16 / 64, 1.0, 1.0)
+
+
+def test_folded_splits_diagonal_edges_at_fold_knots():
+    ring_a = np.array([(100.0, 100.0), (200.0, 100.0), (900.0, 900.0), (800.0, 900.0)])
+    ring_b = np.array([(100.0, 100.0), (200.0, 100.0), (550.0, 500.0), (900.0, 900.0), (800.0, 900.0), (450.0, 500.0)])
+    box = (100.0, 100.0, 900.0, 900.0)
+    moves = (([0.0, 0.4, 1.0], [0.0, 0.55, 1.0]), ([0.0, 0.4, 1.0], [0.0, 0.55, 1.0]))
+    mask_a = stroke_check.framed(stroke_check.folded([ring_a], box, moves), box, 1.0, fill)
+    mask_b = stroke_check.framed(stroke_check.folded([ring_b], box, moves), box, 1.0, fill)
+    assert np.array_equal(mask_a, mask_b)
+
+
 def test_the_hollow_of_a_surround():
     mask = drawing(cover(500), 0).mask
     left, top, right, bottom = stroke_check.hollow(mask, stroke_check.HOLLOWS["⿸0"])

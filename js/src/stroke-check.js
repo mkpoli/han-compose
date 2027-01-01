@@ -121,6 +121,7 @@ export function hollow(mask, cell, size = SIZE) {
       right = Math.min(right, rights[end - 1])
       if (cell[0] === 1 && left > middle) break
       if ((cell[1] === 2 && end < h) || (cell[1] === 1 && end <= half)) continue
+      if (right - left < HOLLOW * w || end - top < HOLLOW * h) continue
       const area = (right - left) * (end - top)
       if (area > best) {
         best = area
@@ -128,7 +129,7 @@ export function hollow(mask, cell, size = SIZE) {
       }
     }
   }
-  return found && found[2] - found[0] >= HOLLOW && found[3] - found[1] >= HOLLOW ? found : null
+  return found
 }
 
 /** What brings the edges of the hollow `theirs` to `mine`, across x and down y: the shares of the box
@@ -165,18 +166,43 @@ function moved(v, source, target) {
   return 1
 }
 
-/** Rings (y up) with the edges of their hollow moved as `folds` says.
+/** Rings (y up) with the edges of their hollow moved as `folds` says; edges crossing an interior
+ *  fold line are split there first so diagonal strokes stay invariant to collinear vertices.
  *  @param {any[]} drawn @param {number[]} box @param {Moves} moves */
 function folded(drawn, [x0, y0, x1, y1], [[xs, xt], [ys, yt]]) {
   const w = Math.max(x1 - x0, 1e-6),
     h = Math.max(y1 - y0, 1e-6)
+  const xKnots = xs.slice(1, -1),
+    yKnots = ys.slice(1, -1)
   return drawn.map((ring) => {
-    const out = ring.slice()
-    for (let i = 0; i < out.length; i += 2) {
-      out[i] = x0 + w * moved((out[i] - x0) / w, xs, xt)
-      out[i + 1] = y1 - h * moved((y1 - out[i + 1]) / h, ys, yt)
+    const n = ring.length
+    if (n < 4) return ring.slice()
+    /** @type {number[]} */
+    const out = []
+    for (let i = 0; i < n; i += 2) {
+      const j = (i + 2) % n
+      const u0 = (ring[i] - x0) / w,
+        v0 = (y1 - ring[i + 1]) / h
+      const u1 = (ring[j] - x0) / w,
+        v1 = (y1 - ring[j + 1]) / h
+      const ts = [0]
+      for (const k of xKnots) {
+        if ((u0 < k && u1 > k) || (u0 > k && u1 < k)) ts.push((k - u0) / (u1 - u0))
+      }
+      for (const k of yKnots) {
+        if ((v0 < k && v1 > k) || (v0 > k && v1 < k)) ts.push((k - v0) / (v1 - v0))
+      }
+      ts.sort((a, b) => a - b)
+      let prev = -1
+      for (const t of ts) {
+        if (t - prev < 1e-9) continue
+        prev = t
+        const u = u0 + t * (u1 - u0),
+          v = v0 + t * (v1 - v0)
+        out.push(x0 + w * moved(u, xs, xt), y1 - h * moved(v, ys, yt))
+      }
     }
-    return out
+    return new Float64Array(out)
   })
 }
 

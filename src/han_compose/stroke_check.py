@@ -97,11 +97,11 @@ def hollow(mask: np.ndarray, cell: tuple[int, int]) -> tuple[float, float, float
                 right = int(after[0]) if len(after) else w
                 if left > middle:
                     continue
+            if right - left < HOLLOW * w or end - top < HOLLOW * h:
+                continue
             area = (right - left) * (end - top)
             if area > best:
                 best, found = area, (left / w, top / h, right / w, end / h)
-    if found is None or found[2] - found[0] < HOLLOW or found[3] - found[1] < HOLLOW:
-        return None
     return found
 
 
@@ -127,12 +127,42 @@ def folds(mine: tuple[float, float, float, float], theirs: tuple[float, float, f
 
 
 def folded(rings: list[np.ndarray], box: tuple[float, float, float, float], moves) -> list[np.ndarray]:
-    """`rings` (y up) with the edges of their hollow moved as `folds` says."""
+    """`rings` (y up) with the edges of their hollow moved as `folds` says; edges crossing an
+    interior fold line are split there first so diagonal strokes stay invariant to collinear vertices."""
     x0, y0, x1, y1 = box
     w, h = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
     (xs, xt), (ys, yt) = moves
-    return [np.column_stack((x0 + w * np.interp((ring[:, 0] - x0) / w, xs, xt),
-                             y1 - h * np.interp((y1 - ring[:, 1]) / h, ys, yt))) for ring in rings]
+    x_knots, y_knots = xs[1:-1], ys[1:-1]
+    out_rings: list[np.ndarray] = []
+    for ring in rings:
+        n = len(ring)
+        if n < 2:
+            out_rings.append(ring.copy())
+            continue
+        us = (ring[:, 0] - x0) / w
+        vs = (y1 - ring[:, 1]) / h
+        pts: list[tuple[float, float]] = []
+        for i in range(n):
+            j = (i + 1) % n
+            u0, v0, u1, v1 = float(us[i]), float(vs[i]), float(us[j]), float(vs[j])
+            ts = [0.0]
+            for k in x_knots:
+                if (u0 < k < u1) or (u0 > k > u1):
+                    ts.append((k - u0) / (u1 - u0))
+            for k in y_knots:
+                if (v0 < k < v1) or (v0 > k > v1):
+                    ts.append((k - v0) / (v1 - v0))
+            ts.sort()
+            prev = -1.0
+            for t in ts:
+                if t - prev < 1e-9:
+                    continue
+                prev = t
+                pts.append((u0 + t * (u1 - u0), v0 + t * (v1 - v0)))
+        arr = np.array(pts, dtype=float)
+        out_rings.append(np.column_stack((x0 + w * np.interp(arr[:, 0], xs, xt),
+                                          y1 - h * np.interp(arr[:, 1], ys, yt))))
+    return out_rings
 
 
 def shrunk(mask: np.ndarray, by: int) -> np.ndarray:

@@ -188,5 +188,20 @@ describe('a surround', () => {
     expect([right, bottom]).toEqual([1, 1])
     expect(hollow(new Uint8Array(4096).fill(1), [2, 2])).toBeNull()
     expect(hollow(new Uint8Array(4096), [2, 2])).toBeNull()
+    // A wide thin bottom strip must not shadow a valid >= HOLLOW x HOLLOW opening above it.
+    const m = new Uint8Array(4096)
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 64; c++) m[r * 64 + c] = 1
+    for (let r = 16; r < 56; r++) for (let c = 0; c < 54; c++) m[r * 64 + c] = 1
+    for (let r = 56; r < 64; r++) m[r * 64] = 1
+    expect(hollow(m, [2, 2])).toEqual([54 / 64, 16 / 64, 1, 1])
+  })
+  it('splits diagonal edges at fold knots so collinear vertices refold identically', () => {
+    const poly = pts => ({ ops: [['M', 1], ...Array(pts.length / 2 - 1).fill(['L', 1])], light: Float64Array.from(pts), heavy: Float64Array.from(pts) })
+    const diagA = poly([100, 100, 200, 100, 900, 900, 800, 900])
+    const diagB = poly([100, 100, 200, 100, 550, 500, 900, 900, 800, 900, 450, 500])
+    const moves = [[[0, 0.4, 1], [0, 0.55, 1]], [[0, 0.4, 1], [0, 0.55, 1]]]
+    const a = refoldedDrawing(makePart([diagA]), 0, moves).mask
+    const b = refoldedDrawing(makePart([diagB]), 0, moves).mask
+    expect(Array.from(a)).toEqual(Array.from(b))
   })
 })
