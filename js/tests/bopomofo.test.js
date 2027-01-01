@@ -99,6 +99,14 @@ it('weighs the letters of a face by its own strokes without an export', async ()
   }
 })
 
+it('matches Python on a constructed Serif letter and a Pen Writing letter with a tiny loop', async () => {
+  for (const [style, sequence, stroke] of [['serif', '⿳ㆽㄧㄇ', 29.25], ['pen-writing', '⿳ㄬㄧㄇ', 35.05]]) {
+    const local = bopomofoSource({ load: async () => outlines, style })
+    const { parts } = await compose(local, sequence, { fontStyle: style })
+    expect(strokeOf(parts[0])).toBeCloseTo(stroke, 0)
+  }
+})
+
 it('sets a Bopomofo syllable as a centered stack of letters', async () => {
   const local = source()
   const drawn = await compose(local, '⿳ㄙㄨㄥ')

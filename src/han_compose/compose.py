@@ -1791,7 +1791,9 @@ def _drawn_stroke(part: Placed) -> tuple[float, float, float]:
         areas.append(float((ring[:, 0] * after[:, 1] - after[:, 0] * ring[:, 1]).sum()) / 2)
         half += float(np.hypot(*(after - ring).T).sum()) / 2
     outer = np.sign(max(areas, key=abs))
-    ends, area = int(sum(np.sign(a) * outer for a in areas)), abs(sum(areas))
+    # Tiny loops can reverse winding when packed for the browser. They are not stroke ends.
+    ends = int(sum(np.sign(a) * outer for a in areas if abs(a) >= 1))
+    area = abs(sum(areas))
     if not ends:
         return area / half, half, area
     return (half - math.sqrt(max(0.0, half * half - 4 * ends * area))) / (2 * ends), half, area
@@ -1833,11 +1835,15 @@ def _letter_edge(group: list[Placed], sign: int) -> np.ndarray:
     for p in group:
         for ring in _rings(p.part.contours, p.contours(), steps=12):
             x = sign * ring[:, 0]
-            y = np.clip(np.rint(ring[:, 1] + EM - ASCENT), 0, 1000).astype(int)
-            np.maximum.at(edge, y, x)
-            for i in np.flatnonzero(np.abs(y - np.roll(y, 1)) > 1):
+            # Project a tip between rows onto both. Rounding it to one row can
+            # move the seam a whole unit when the browser unpacks the outline.
+            y = np.clip(ring[:, 1] + EM - ASCENT, 0, 1000)
+            lo, hi = np.floor(y).astype(int), np.ceil(y).astype(int)
+            np.maximum.at(edge, lo, x - (y - lo))
+            np.maximum.at(edge, hi, x - (hi - y))
+            for i in np.flatnonzero(lo != np.roll(lo, 1)):
                 a, b = (i - 1, i) if y[i - 1] < y[i] else (i, i - 1)
-                rows = np.arange(y[a] + 1, y[b])
+                rows = np.arange(lo[a] + 1, hi[b])
                 edge[rows] = np.maximum(edge[rows], x[a] + (x[b] - x[a]) * (rows - y[a]) / (y[b] - y[a]))
     rows = np.arange(len(edge))
     up = np.maximum.accumulate(edge + rows) - rows

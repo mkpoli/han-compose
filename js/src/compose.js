@@ -262,6 +262,7 @@ const isHangulSyllable = part => {
 
 /** Whether `part` is one Bopomofo letter. @param {string | any[]} part */
 const isBopomofoLetter = part => typeof part === 'string' && /^[\u3105-\u312F\u31A0-\u31BF]$/u.test(part)
+const isBopomofoPart = p => p.origin?.startsWith('glyph ') && isBopomofoLetter(p.origin.slice(6))
 /** How near a letter's stroke comes to the stroke of the Han parts beside it, and the power of the
  *  face's own contrast (its 一 over its 丨) it follows: a letter has one stroke width, and beside Han
  *  parts with thin horizontals it is drawn lighter than their uprights. */
@@ -284,7 +285,8 @@ export function drawnStroke(part) {
     return sum
   })
   const outer = Math.sign(areas.reduce((most, a) => Math.abs(a) > Math.abs(most) ? a : most, 0))
-  const ends = areas.reduce((sum, a) => sum + Math.sign(a) * outer, 0)
+  // Ignore sub-unit loops when counting ends. Packing can reverse their winding.
+  const ends = areas.reduce((sum, a) => Math.abs(a) < 1 ? sum : sum + Math.sign(a) * outer, 0)
   area = Math.abs(area)
   const width = ends ? (half - Math.sqrt(Math.max(0, half * half - 4 * ends * area))) / (2 * ends) : area / half
   return { width, length: half, area }
@@ -294,10 +296,9 @@ export function drawnStroke(part) {
  *  or heavy, so its weight is worked out from the stroke it is drawn with. */
 export function matchLetters(group, C, stem) {
   const inked = group.filter(p => p.empty === undefined && !p.cut && p.part?.contours?.length)
-  const isLetter = p => /^glyph [\u3105-\u312F\u31A0-\u31BF]$/u.test(p.origin ?? '')
-  const letters = inked.filter(p => isLetter(p) && !p.fixed)
+  const letters = inked.filter(p => isBopomofoPart(p) && !p.fixed)
   if (!letters.length) return
-  const han = inked.filter(p => !isLetter(p))
+  const han = inked.filter(p => !isBopomofoPart(p))
   const strokes = (han.length ? han : letters).map(drawnStroke)
   const total = strokes.reduce((sum, s) => sum + s.length, 0)
   const common = strokes.reduce((sum, s) => sum + s.width * s.length, 0) / total
@@ -329,12 +330,15 @@ export function matchLetters(group, C, stem) {
 /** Outermost x on each em row, with a 45° allowance around the tips. */
 function letterEdge(group, sign) {
   const edge = new Float64Array(1001).fill(-Infinity)
-  const row = y => Math.max(0, Math.min(1000, pyRound(y - EM_BOX[1])))
+  const row = y => Math.max(0, Math.min(1000, y - EM_BOX[1]))
   for (const ring of groupRings(group, 12)) {
     for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
       const x = sign * ring[i], y = row(ring[i + 1]), u = sign * ring[j], v = row(ring[j + 1])
-      edge[y] = Math.max(edge[y], x)
-      for (let r = Math.min(y, v) + 1; r < Math.max(y, v); r++) {
+      // Project each tip onto both neighbouring rows before extending the edges.
+      const lo = Math.floor(y), hi = Math.ceil(y)
+      edge[lo] = Math.max(edge[lo], x - (y - lo))
+      edge[hi] = Math.max(edge[hi], x - (hi - y))
+      for (let r = Math.floor(Math.min(y, v)) + 1; r < Math.max(y, v); r++) {
         edge[r] = Math.max(edge[r], x + (u - x) * (r - y) / (v - y))
       }
     }
@@ -16924,8 +16928,8 @@ export class Composer {
         if (powers) {
           // The stem the font gives a part at this scale, over the stem plain scaling leaves. A
           // glyph of another design starts from the stem the font draws at its density. A glyph
-          // of the variable font states no width unless a sweep set one on it.
-          const stated = measured && (C.STATIC || first.kindred || first.foreign) ? measured[axis] / baked[axis] : null
+          // of the variable font can carry a measured width for a constructed letter.
+          const stated = measured && (C.STATIC || first.kindred || first.foreign || isBopomofoPart(p)) ? measured[axis] / baked[axis] : null
           const lift = stated !== null && first.foreign ? curve(p.native, axis) / stated : 1
           let grownBy = ratio[axis]
           if (flat) grownBy = (stem[axis][1] - stem[axis][0]) / stated
