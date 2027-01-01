@@ -1018,30 +1018,112 @@ function contourSignedArea(pts) {
   return area / 2
 }
 
+/** Drop a fused lower inner-dot peninsula hanging from the underside of `舟`'s crossing bar
+ *  (as in pen-writing where the lower dot merges into the outer hull contour). */
+function stripBoatPeninsula(contour, hole, h) {
+  const [hx0, hy0, hx1] = hole, hw = hx1 - hx0
+  const xMin = hx0 + 0.15 * hw, xMax = hx1 - 0.15 * hw
+  const barBand = hy0 - 0.12 * h, deepY = hy0 - 0.20 * h
+  const nOps = contour.ops.length, spans = []
+  let idx = 0
+  for (let k = 0; k < nOps; k++) {
+    const count = contour.ops[k][1]
+    spans.push([idx, idx + count])
+    idx += count
+  }
+  const inBay = k => {
+    const [s, e] = spans[k]
+    for (let j = s; j < e; j++) {
+      const x = contour.light[2 * j], y = contour.light[2 * j + 1]
+      if (x < xMin || x > xMax || y >= hy0) return false
+    }
+    return e > s
+  }
+  const endY = k => contour.light[2 * (spans[k][1] - 1) + 1]
+  let drop = null
+  for (let k = 1; k < nOps; k++) {
+    if (!inBay(k)) continue
+    let end = k
+    while (end + 1 < nOps && inBay(end + 1)) end++
+    const prevY = endY(k - 1), nextY = endY(end + 1 < nOps ? end + 1 : 0)
+    let minY = Infinity, px0 = Infinity, py0 = Infinity, px1 = -Infinity, py1 = -Infinity
+    for (let j = spans[k][0]; j < spans[end][1]; j++) {
+      const x = contour.light[2 * j], y = contour.light[2 * j + 1]
+      if (y < minY) minY = y
+      if (x < px0) px0 = x; if (x > px1) px1 = x
+      if (y < py0) py0 = y; if (y > py1) py1 = y
+    }
+    if (prevY >= barBand && nextY >= barBand && minY < deepY) {
+      drop = { start: k, end, box: [px0, py0, px1, py1] }
+      break
+    }
+    k = end
+  }
+  if (!drop) return null
+  const cutStart = spans[drop.start][0], cutEnd = spans[drop.end][1]
+  const totalPts = contour.light.length / 2, keepPts = totalPts - (cutEnd - cutStart)
+  const light = new Float64Array(keepPts * 2), heavy = new Float64Array(keepPts * 2)
+  light.set(contour.light.subarray(0, cutStart * 2), 0)
+  light.set(contour.light.subarray(cutEnd * 2), cutStart * 2)
+  heavy.set(contour.heavy.subarray(0, cutStart * 2), 0)
+  heavy.set(contour.heavy.subarray(cutEnd * 2), cutStart * 2)
+  const ops = [...contour.ops.slice(0, drop.start), ...contour.ops.slice(drop.end + 1)]
+  return { contour: { ...contour, ops, light, heavy }, box: drop.box }
+}
+
 /** Extract the native outer frame (head tick, curved left wall, right hook wall, crossing bar,
- *  and any counter holes) from a font's own `舟` outline by dropping only its small inner dots. */
+ *  and any counter holes) from a font's own `舟` outline by dropping only its small inner dots,
+ *  excising any fused lower inner-dot peninsula, and centering the cavity between the inner walls. */
 function boatFrame(donor) {
   if (!donor?.contours?.length) return null
   const [l, b, r, t] = donor.box, w = r - l, h = t - b
   if (!(w > 0 && h > 0)) return null
-  let maxAbs = 0, hullSign = 0
-  const areas = donor.contours.map(c => {
+  let maxAbs = 0, hullSign = 0, hullIdx = -1
+  const areas = donor.contours.map((c, i) => {
     const a = contourSignedArea(c.light)
-    if (Math.abs(a) > maxAbs) { maxAbs = Math.abs(a); hullSign = Math.sign(a) }
+    if (Math.abs(a) > maxAbs) { maxAbs = Math.abs(a); hullSign = Math.sign(a); hullIdx = i }
     return a
   })
   if (!hullSign) return null
   const kept = [], innerBoxes = []
+  let keptHullIdx = -1, hole = null, holeAbs = 0
   for (let i = 0; i < donor.contours.length; i++) {
     const c = donor.contours[i], cb = pointsBox(c.light)
     const cx = ((cb[0] + cb[2]) / 2 - l) / w, cy = ((cb[1] + cb[3]) / 2 - b) / h
     const cw = (cb[2] - cb[0]) / w, ch = (cb[3] - cb[1]) / h
     const isInnerDot = Math.sign(areas[i]) === hullSign && cx >= 0.35 && cx <= 0.65 && cy < 0.78 && cw < 0.30 && ch < 0.42
     if (isInnerDot) innerBoxes.push(cb)
-    else kept.push(c)
+    else {
+      if (i === hullIdx) keptHullIdx = kept.length
+      if (Math.sign(areas[i]) === -hullSign && Math.abs(areas[i]) > holeAbs) { holeAbs = Math.abs(areas[i]); hole = cb }
+      kept.push(c)
+    }
   }
   if (!kept.length || !innerBoxes.length) return null
-  const cavity = innerBoxes.reduce((acc, box) => union([acc, box]), [Infinity, Infinity, -Infinity, -Infinity])
+  if (hole && keptHullIdx >= 0 && !innerBoxes.some(ib => ib[3] < hole[1])) {
+    const stripped = stripBoatPeninsula(kept[keptHullIdx], hole, h)
+    if (stripped) { kept[keptHullIdx] = stripped.contour; innerBoxes.push(stripped.box) }
+  }
+  let cavity = innerBoxes.reduce((acc, box) => union([acc, box]), [Infinity, Infinity, -Infinity, -Infinity])
+  let bayLeft = null, bayRight = null
+  if (hole) { bayLeft = hole[0]; bayRight = hole[2] }
+  else {
+    const y = b + 0.62 * h, xs = []
+    for (const c of kept) {
+      const pts = c.light, n = pts.length / 2
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, x1 = pts[2 * i], y1 = pts[2 * i + 1], x2 = pts[2 * j], y2 = pts[2 * j + 1]
+        if ((y1 <= y && y < y2) || (y2 <= y && y < y1)) xs.push(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+      }
+    }
+    xs.sort((a, b) => a - b)
+    if (xs.length >= 4) { bayLeft = xs[1]; bayRight = xs[xs.length - 2] }
+  }
+  if (bayLeft !== null && bayRight !== null && bayRight > bayLeft) {
+    const bayMid = (bayLeft + bayRight) / 2, bayW = bayRight - bayLeft
+    const half = Math.min((cavity[2] - cavity[0]) / 2, bayW * 0.36)
+    cavity = [bayMid - half, cavity[1], bayMid + half, cavity[3]]
+  }
   return { frame: derived(donor, kept), cavity }
 }
 
@@ -14441,7 +14523,7 @@ export class Composer {
     // A frame drawn only to find the room in it no longer holds what was drawn there.
     else {
       recordRuleFired(this.ruleTrace, 'crossed-parts')
-      parts[0].sharedFrame = 'crossed-parts'
+      if (parts[0].origin !== 'glyph 舟') parts[0].sharedFrame = 'crossed-parts'
       this.sweeps.push(...this.sweeps.splice(marks[4]).filter(pair => pair.flat().every(p => parts.includes(p))))
     }
     return parts

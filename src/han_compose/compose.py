@@ -2556,9 +2556,65 @@ def _contour_signed_area(pts: np.ndarray) -> float:
     return 0.5 * float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]))
 
 
+def _strip_boat_peninsula(contour: Contour, hole: Box, h: float) -> tuple[Contour, Box] | None:
+    """Drop a fused lower inner-dot peninsula hanging from the underside of `舟`'s crossing bar
+    (as in pen-writing where the lower dot merges into the outer hull contour)."""
+    hx0, hy0, hx1, _ = hole
+    hw = hx1 - hx0
+    x_min, x_max = hx0 + 0.15 * hw, hx1 - 0.15 * hw
+    bar_band, deep_y = hy0 - 0.12 * h, hy0 - 0.20 * h
+    spans: list[tuple[int, int]] = []
+    idx = 0
+    for _, count, _ in contour.ops:
+        spans.append((idx, idx + count))
+        idx += count
+    n_ops = len(contour.ops)
+
+    def in_bay(k: int) -> bool:
+        s, e = spans[k]
+        if e <= s:
+            return False
+        seg = contour.light[s:e]
+        return bool(np.all((seg[:, 0] >= x_min) & (seg[:, 0] <= x_max) & (seg[:, 1] < hy0)))
+
+    def end_y(k: int) -> float:
+        return float(contour.light[spans[k][1] - 1, 1])
+
+    drop: tuple[int, int, Box] | None = None
+    k = 1
+    while k < n_ops:
+        if not in_bay(k):
+            k += 1
+            continue
+        end = k
+        while end + 1 < n_ops and in_bay(end + 1):
+            end += 1
+        prev_y = end_y(k - 1)
+        next_y = end_y(end + 1 if end + 1 < n_ops else 0)
+        seg = contour.light[spans[k][0]:spans[end][1]]
+        min_y = float(np.min(seg[:, 1]))
+        if prev_y >= bar_band and next_y >= bar_band and min_y < deep_y:
+            box: Box = (float(np.min(seg[:, 0])), min_y, float(np.max(seg[:, 0])), float(np.max(seg[:, 1])))
+            drop = (k, end, box)
+            break
+        k = end + 1
+    if drop is None:
+        return None
+    start_op, end_op, box = drop
+    cut_s, cut_e = spans[start_op][0], spans[end_op][1]
+    light = np.concatenate([contour.light[:cut_s], contour.light[cut_e:]], axis=0)
+    heavy = np.concatenate([contour.heavy[:cut_s], contour.heavy[cut_e:]], axis=0)
+    ops = [*contour.ops[:start_op], *contour.ops[end_op + 1:]]
+    return Contour(
+        ops=ops, light=light, heavy=heavy, width=contour.width,
+        foreign=contour.foreign, scaled=contour.scaled, kindred=contour.kindred,
+    ), box
+
+
 def _boat_frame(donor: Part) -> tuple[Part, Box] | None:
     """Extract the native outer frame (head tick, curved left wall, right hook wall, crossing bar,
-    and counter holes) from a font's own `舟` outline by dropping only its small inner dots."""
+    and counter holes) from a font's own `舟` outline by dropping only its small inner dots,
+    excising any fused lower inner-dot peninsula, and centering the cavity between the inner walls."""
     if not donor.contours:
         return None
     left, bottom, right, top = donor.box
@@ -2566,13 +2622,17 @@ def _boat_frame(donor: Part) -> tuple[Part, Box] | None:
     if not (w > 0 and h > 0):
         return None
     areas = [_contour_signed_area(c.light) for c in donor.contours]
-    hull_area = max(areas, key=abs, default=0.0)
+    hull_idx = max(range(len(areas)), key=lambda i: abs(areas[i]))
+    hull_area = areas[hull_idx]
     if hull_area == 0.0:
         return None
     hull_sign = 1 if hull_area > 0 else -1
     kept: list[Contour] = []
     inner_boxes: list[Box] = []
-    for c, area in zip(donor.contours, areas):
+    kept_hull_idx = -1
+    hole: Box | None = None
+    hole_abs = 0.0
+    for i, (c, area) in enumerate(zip(donor.contours, areas)):
         cb = c.box
         cx = ((cb[0] + cb[2]) / 2 - left) / w
         cy = ((cb[1] + cb[3]) / 2 - bottom) / h
@@ -2582,15 +2642,48 @@ def _boat_frame(donor: Part) -> tuple[Part, Box] | None:
         if same_sign and 0.35 <= cx <= 0.65 and cy < 0.78 and cw < 0.30 and ch < 0.42:
             inner_boxes.append(cb)
         else:
+            if i == hull_idx:
+                kept_hull_idx = len(kept)
+            if not same_sign and abs(area) > hole_abs:
+                hole_abs = abs(area)
+                hole = cb
             kept.append(c)
     if not kept or not inner_boxes:
         return None
-    cavity = (
+    if hole is not None and kept_hull_idx >= 0 and not any(ib[3] < hole[1] for ib in inner_boxes):
+        stripped = _strip_boat_peninsula(kept[kept_hull_idx], hole, h)
+        if stripped is not None:
+            kept[kept_hull_idx], pen_box = stripped
+            inner_boxes.append(pen_box)
+    cavity: Box = (
         min(b[0] for b in inner_boxes),
         min(b[1] for b in inner_boxes),
         max(b[2] for b in inner_boxes),
         max(b[3] for b in inner_boxes),
     )
+    bay_left: float | None = None
+    bay_right: float | None = None
+    if hole is not None:
+        bay_left, bay_right = hole[0], hole[2]
+    else:
+        y = bottom + 0.62 * h
+        xs: list[float] = []
+        for c in kept:
+            pts = c.light
+            n = len(pts)
+            for i in range(n):
+                x1, y1 = float(pts[i, 0]), float(pts[i, 1])
+                x2, y2 = float(pts[(i + 1) % n, 0]), float(pts[(i + 1) % n, 1])
+                if (y1 <= y < y2) or (y2 <= y < y1):
+                    xs.append(x1 + (y - y1) * (x2 - x1) / (y2 - y1))
+        xs.sort()
+        if len(xs) >= 4:
+            bay_left, bay_right = xs[1], xs[-2]
+    if bay_left is not None and bay_right is not None and bay_right > bay_left:
+        bay_mid = (bay_left + bay_right) / 2
+        bay_w = bay_right - bay_left
+        half = min((cavity[2] - cavity[0]) / 2, bay_w * 0.36)
+        cavity = (bay_mid - half, cavity[1], bay_mid + half, cavity[3])
     return Part(kept), cavity
 
 
@@ -7998,8 +8091,9 @@ class Composer:
         if parts is None:
             del self._columns[columns:], self._spaced[spaced:], self._sweeps[sweeps:]
         else:
-            self._shared_frames.add(id(parts[0]))
-            parts[0].crossed_frame = True
+            if parts[0].origin != "glyph 舟":
+                self._shared_frames.add(id(parts[0]))
+                parts[0].crossed_frame = True
             live = {id(p) for p in parts}
             self._sweeps[sweeps:] = [pair for pair in self._sweeps[sweeps:] if
                                      all(id(p) in live for group in pair for p in group)]

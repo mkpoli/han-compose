@@ -54,8 +54,10 @@ def _exported(char):
 
 
 def test_boat_frame_uses_native_outline_and_drops_only_inner_dots():
-    def rect(x0, y0, x1, y1):
+    def rect(x0, y0, x1, y1, reverse=False):
         pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
+        if reverse:
+            pts = pts[::-1].copy()
         ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)]
         return C.Contour(ops, pts, pts.copy(), (80.0, 80.0))
 
@@ -72,7 +74,52 @@ def test_boat_frame_uses_native_outline_and_drops_only_inner_dots():
     assert res is not None
     frame, cavity = res
     assert len(frame.contours) == 5
-    assert cavity == (420.0, 50.0, 560.0, 600.0)
+    # Centered horizontally between inner walls [280, 580] -> mid 430.
+    assert cavity == (360.0, 50.0, 500.0, 600.0)
+
+    # Fused lower inner-dot peninsula on a counter-hole hull (pen-writing pattern) is excised cleanly.
+    hull_pts = np.array([
+        [674, 343], [750, -88], [950, 343], [950, 816], [42, 816], [42, -88], [341, 327],
+        [466, 333], [475, 90], [520, 90], [521, 318], [499, 335],
+    ], dtype=float)
+    hull_ops = [("moveTo", 1, False), *[("lineTo", 1, False) for _ in range(len(hull_pts) - 1)]]
+    pen_donor = C.Part([
+        C.Contour(hull_ops, hull_pts, hull_pts.copy(), (80.0, 80.0), foreign=True),
+        rect(343, 372, 676, 621, reverse=True),  # upper counter hole (opposite sign)
+        rect(413, 414, 599, 565),                # upper inner dot (dropped)
+    ])
+    pen_res = C._boat_frame(pen_donor)
+    assert pen_res is not None
+    pen_frame, pen_cav = pen_res
+    assert len(pen_frame.contours) == 2
+    assert len(pen_frame.contours[0].ops) == 7
+    assert pen_frame.contours[0].foreign is True
+    assert abs((pen_cav[0] + pen_cav[2]) / 2 - (343 + 676) / 2) < 1e-6
+    assert pen_cav[1] == 90.0
+
+
+def test_boat_frame_keeps_native_extent_without_shared_frame_squash():
+    def rect(x0, y0, x1, y1):
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
+        ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)]
+        return C.Contour(ops, pts, pts.copy(), (80.0, 80.0))
+
+    boat_donor = C.Part([
+        rect(240, 650, 780, 720), rect(50, 330, 950, 400),
+        rect(40, -80, 280, 720), rect(580, -80, 820, 720),
+        rect(410, 690, 550, 840), rect(420, 430, 560, 600), rect(450, 50, 540, 290),
+    ])
+    c = _fixture("fangsong")
+    c._shared_off = False
+    c._shared_frames = set()
+    c._columns, c._spaced, c._sweeps = [], [], []
+    base_glyph = c.font.glyph
+    c.font.glyph = lambda ch: boat_donor if ch == "舟" else base_glyph(ch)
+    parts = c._crossed_parts("⿱", ["丿", ("⿻", ("⿵", "冂", "丿"), "一")], (0.0, 0.0, 1000.0, 1000.0))
+    assert parts is not None
+    assert parts[0].origin == "glyph 舟"
+    assert id(parts[0]) not in c._shared_frames
+    assert not parts[0].crossed_frame
 
 
 def test_woodblock_free_fall_keeps_tip_and_other_outlines():

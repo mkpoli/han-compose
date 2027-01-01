@@ -111,9 +111,33 @@ test('the part in 乃 leaves room at the knee and hook in every face', () => {
 })
 
 test('舟 keeps outer frame contours and counter holes while dropping only inner dots', () => {
-  const [frame] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
+  const [frame, inner] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
   expect(frame.part.contours).toHaveLength(5)
+  expect(frame.sharedFrame).toBeUndefined()
+  // Inner cavity is centered horizontally between the inner walls [280, 580] -> mid 430 mapped from [40, 950] to [0, 1000].
+  const expectedMid = (430 - 40) / (950 - 40) * 1000
+  expect((inner.target[0] + inner.target[2]) / 2).toBeCloseTo(expectedMid, 1)
   expect(crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']], { exclude: ['舟'] })).toBeNull()
+})
+
+test('舟 excises a fused lower inner-dot peninsula from a counter-hole hull', () => {
+  const poly = pts => {
+    const flat = Float64Array.from(pts.flat())
+    return { ops: pts.map((_, i) => [i === 0 ? 'M' : 'L', 1, false]), light: flat, heavy: Float64Array.from(flat), width: [80, 80] }
+  }
+  const c = composer({ fontStyle: 'pen-writing' }), glyph = c.glyph.bind(c)
+  const hull = poly([
+    [674, 343], [750, -88], [950, 343], [950, 816], [42, 816], [42, -88], [341, 327],
+    [466, 333], [475, 90], [520, 90], [521, 318], [499, 335],
+  ])
+  const hole = poly([[343, 621], [676, 621], [676, 372], [343, 372]])
+  const upperDot = poly([[413, 414], [599, 414], [599, 565], [413, 565]])
+  c.glyph = ch => ch === '舟' ? { contours: [hull, hole, upperDot], box: [42, -88, 950, 816] } : glyph(ch)
+  const [frame, inner] = c.crossedParts(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']], ['丿', ['⿻', ['⿵', '冂', '丿'], '一']], [0, 0, 1000, 1000])
+  expect(frame.part.contours).toHaveLength(2)
+  expect(frame.part.contours[0].ops).toHaveLength(7)
+  const expectedMid = ((343 + 676) / 2 - 42) / (950 - 42) * 1000
+  expect((inner.target[0] + inner.target[2]) / 2).toBeCloseTo(expectedMid, 1)
 })
 
 test('the Woodblock stroke keeps its tip and loses only the left entry tick', () => {
