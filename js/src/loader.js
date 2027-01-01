@@ -13,6 +13,7 @@ import { rateRenderChoice } from './rate-forms.js'
 import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { IVD_FORMS } from './constructs.js'
+import { notoVariantSequence } from './noto-variants.js'
 import { yuanReference } from './yuan-pyramid.js'
 import { gongReference, qiReference } from './qi-family.js'
 import { splitDescription } from './tree.js'
@@ -317,6 +318,11 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
   if (resolveSilkBottomForm(keyOf(tree)) || resolveShiTopForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
+  const notoSeq = typeof tree === 'string' ? notoVariantSequence(tree, fontStyle) : null
+  if (notoSeq) {
+    const arity = ch => (ch === '⿲' || ch === '⿳' ? 3 : /^[⿰-⿿]$/.test(ch) ? 2 : 0)
+    keysOf(parseTree(notoSeq, arity), out, separate, fontStyle, false)
+  }
   const designed = leafCutChar(keyOf(tree))
   if (designed) out.push(designed)
   const bird = !separate && birdChainChar(tree)
