@@ -49,6 +49,7 @@ import json
 import random
 import subprocess
 import zlib
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -1222,7 +1223,7 @@ PATHS = {
     "records": "g/{hh}/{hhhh}.json: {key: record}, the records of every key (a character with any variation selector, or a whole sequence) whose SHA-256 (of its UTF-8, in hex) starts with hhhh; hh is that hash's first two digits",
     "hosts": "p/{hhh}.json: {place + TAB + operand: host list}, the host lists of every operand (a character or a whole sequence) in a place whose SHA-256 of UTF-8 place + TAB + operand starts with hhh",
     "shards": "a record shard is named by the hash's first four hex digits (at most 65,536, a few records each: a drawing reads a few dozen records, each from another shard), a host-list shard by its first three (at most 4,096)",
-    "identity": "identity.json: {characters, sequences, e, plain}. characters and sequences are two lists joined by newlines, in step: each character and its sequence (s in its record). A sequence describes the last character listed with it, except where e says otherwise: {sequence: the character it describes, or null for none}. plain lists, joined by newlines, every other key with a record: one with no s and no e. It holds every key of the records with its s and e, so what a description names, and whether a key has a record at all, is found without reading one",
+    "identity": "identity.json: {characters, sequences, e, plain}. characters and sequences are two lists joined by newlines, in step: each character and its sequence (s in its record). A sequence describes the character listed with it, except where e says otherwise: {sequence: the character it describes, or null for none}; e names the character of every sequence that several share. plain lists, joined by newlines, every other key with a record: one with no s and no e. It holds every key of the records with its s and e, so what a description names, and whether a key has a record at all, is found without reading one",
     "encoding": "every file under g/ and p/ is gzip-compressed JSON (mtime 0, keys sorted); serve it with Content-Encoding: gzip or decompress it",
     "missing": "a key or (place, operand) absent from its shard, or whose shard is absent, has no record or no host the composer cuts cleanly",
     "work": ".work/g/{hh}/{sha256}.json and .work/p/{hh}/{sha256}.json are the per-key files the export's workers write and pack builds the shards and identity.json from: a record with its key (k), a host list as {place, operand, hosts}. .work/ must never be uploaded: each of its files is one more object written (rclone copy --exclude '.work/**')",
@@ -1876,15 +1877,17 @@ def identity(sequences: dict[str, str], described: dict[str, str], plain: Iterab
     """The identity table of an export: every character with its sequence (`sequences`) as two
     lists in step, joined by newlines, what each sequence describes (`described`), and the keys
     that have a record and neither (`plain`), joined by newlines. A reader takes a sequence to
-    describe the last drawn character listed with it (skipping any listed in `undrawn`, whose font
-    lacks a glyph); `e` holds only what differs from that, a sequence's own character or null for
-    none."""
+    describe the drawn character listed with it (skipping any listed in `undrawn`, whose font
+    lacks a glyph); `e` holds what differs from that, a sequence's own character or null for none,
+    and the character of every sequence that several share."""
     characters = sorted(sequences)
     undrawn = [c for c in characters if sequences[c] not in described]
     undrawn_set = set(undrawn)
     implied = {sequences[character]: character for character in characters if character not in undrawn_set}
+    drawn = [sequences[character] for character in characters if character not in undrawn_set]
+    shared = {sequence for sequence, count in Counter(drawn).items() if count > 1}
     differs = {sequence: described.get(sequence) for sequence in sorted(set(implied) | set(described))
-               if implied.get(sequence) != described.get(sequence)}
+               if sequence in shared or implied.get(sequence) != described.get(sequence)}
     out = {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
            "plain": "\n".join(sorted(plain))}
     if undrawn:
@@ -1897,7 +1900,11 @@ def read_identity(table: dict) -> tuple[dict[str, str], dict[str, str], set[str]
     characters = table["characters"].split("\n") if table["characters"] else []
     sequences = dict(zip(characters, table["sequences"].split("\n")))
     undrawn = set(table["undrawn"].split("\n")) if table.get("undrawn") else set()
-    described = {sequence: character for character, sequence in sequences.items() if character not in undrawn}
+    described: dict[str, str] = {}
+    for character, sequence in sequences.items():
+        if character not in undrawn and (sequence not in described
+                                         or C.common_rank(character) < C.common_rank(described[sequence])):
+            described[sequence] = character
     for sequence, character in table["e"].items():
         if character is None:
             described.pop(sequence, None)

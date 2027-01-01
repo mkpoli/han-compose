@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { commoner } from './common-character.js'
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
 import { resolveShiTopForm } from './shi-forms.js'
@@ -100,8 +101,8 @@ const NEITHER = Object.freeze({})
 /** The identity table as a lookup: a key's `{ e, s }` as its record holds them, `NEITHER` for a
  *  record with neither, and null for a key that has no record, which is what reading the record
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
- *  sequence describes the last character listed with it, except where `e` names another, or none
- *  (null); `plain` lists the keys that have a record with neither. */
+ *  sequence that several characters share describes the most common one (`commoner`), except where
+ *  `e` names another, or none (null); `plain` lists the keys that have a record with neither. */
 function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const sequenceOf = new Map(), described = new Map()
   const skip = new Set(undrawn ? undrawn.split('\n') : [])
@@ -109,7 +110,9 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
     const written = sequences.split('\n')
     characters.split('\n').forEach((character, i) => {
       sequenceOf.set(character, written[i])
-      if (!skip.has(character)) described.set(written[i], character)
+      if (skip.has(character)) return
+      const other = described.get(written[i])
+      if (other === undefined || commoner(character, other)) described.set(written[i], character)
     })
   }
   for (const [sequence, character] of Object.entries(e)) {
@@ -356,6 +359,7 @@ const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layo
 // with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
   const cuts = new Map()
+  if (donors.includes('古')) cuts.set('古', ['designed-cuts'])
   if (donors.includes('禺')) cuts.set('禺', ['rou-overlay'])
   if (donors.includes('㇉')) {
     if (donors.includes('与')) cuts.set('与', ['yu-stroke-frame', 'yu-specimen'])
@@ -382,7 +386,8 @@ export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
 
 /**
  * Where each leaf of `sequence` goes before it is drawn (`Composer.sketch`), once the manifest and the
- * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them.
+ * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them. A drawing whose weighted strokes run
+ * over the edge of the picture is brought back inside after this, so its parts may end a few units from their boxes.
  */
 /** Whether `text` holds an Emoji wrapped in `#(...)`. @param {string} text */
 const hasEmojiChain = text => {
@@ -458,9 +463,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * rejects loose marks, while auto uses cells for a description of eight or more leaves that names no
  * character as a whole, since the composer's host cuts then overlap its parts. A cell drawing has
  * `cells: true` and its parts' `origin` reads `cells <char>`. `plain` draws every part at its own weight.
+ * `fillLetters` lets stacked Bopomofo letters fill their cell as other parts do.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false } = {},
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false, fillLetters = false } = {},
   captureHeavy = /** @type {((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
@@ -482,12 +488,14 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
   const keys = [...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description)]
-  const disableRules = await loadDrawing(source, tree, keys, [...designedSources(tree, fontStyle)], exclude)
+  const donors = [...designedSources(tree, fontStyle)]
+  if (separate && layout !== 'cells' && description === '⿱十口') donors.push('古')
+  const disableRules = await loadDrawing(source, tree, keys, donors, exclude)
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain, fillLetters })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -495,7 +503,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain, fillLetters }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing

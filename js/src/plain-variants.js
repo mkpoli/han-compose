@@ -35,6 +35,13 @@ export const hasPlainVariants = style => plainStyle(style) !== null
 /** The base character `key` draws as in `style`, or null where the face registers no plain glyph
  *  for it. @param {string} key @param {string} style */
 export function plainBase(key, style) {
+  // Nôm Na Tống draws the two dots of 消 outward. The other five faces
+  // draw them inward. TW-Kai also needs the horizontal bars in the lower half.
+  if (style !== 'kaisho' && plainStyle(style) && /^消[\u{E0100}-\u{E0103}]$/u.test(key)) {
+    if (style === 'regular') return null
+    const outward = key === '消\u{E0101}' || key === '消\u{E0103}'
+    return outward === (style === 'woodblock') ? '消' : null
+  }
   const points = [...key]
   return points.length === 2 && plainIn(style)?.has(key) ? points[0] : null
 }
@@ -49,7 +56,8 @@ export const hasVariationSelector = sequence => /[︀-️]|\uDB40[\uDD00-\uDDEF]
  */
 export function plainVariantSource({ fallback, style }) {
   /** @param {string} key */
-  const plain = key => plainBase(key, style)
+  const plain = key => key === '消\u{E0103}' && (style === 'sans' || style === 'serif')
+    ? '消\u{E0101}' : plainBase(key, style)
   return {
     get manifest() { return fallback.manifest },
     get layout() { return fallback.layout },
