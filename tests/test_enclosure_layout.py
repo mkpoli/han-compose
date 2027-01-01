@@ -701,6 +701,23 @@ def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_over
     assert held[1] < 120
 
 
+@pytest.mark.parametrize("style,share", [("sans", 1), ("serif", .88), ("woodblock", .82)])
+def test_described_sweep_compacts_sun_and_aligns_its_crown(style, share):
+    font = SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80)), style=SimpleNamespace(name=style))
+    c = compose.Composer(font, {})
+    stack = [(40, 420, 960, 900), (40, -80, 960, 380)]
+    c.layout = SimpleNamespace(predict=lambda *_: list(stack))
+    c._node = lambda tree, box: [compose.Placed(compose.Part([rectangle(box)]), box, box, origin=str(tree))]
+    c._tuck_sweep_upper = lambda *_: None
+    c._room = lambda *_: None
+    outer = ("⿱", "日", ("⿽", "𬼂", "丶"))
+    parts, _ = c._described_sweep("⿺", outer, (40, -80, 960, 900), (500, 40, 960, 840), (40, -80, 960, 900))
+    sun = next(p for p in parts if p.origin == "日")
+    assert sun.target[3] == 840
+    assert sun.target[3] - sun.target[1] == pytest.approx(480 * share)
+    assert sun.target[2] < 500
+
+
 def test_an_upper_part_in_a_kin_room_is_lowered_to_stand_as_close_as_the_kin_upper():
     # 𡗗's 人 ends 100 units above the sweep where 來's legs come within 50 of it in 麥.
     c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
