@@ -4473,6 +4473,9 @@ class Composer:
         door = self._door_form(op, node) if self.hosted and index == 0 else None
         if door is not None:
             return Host(node, [door], door.box, 0.0, whole=True, op=op), 0
+        if isinstance(node, str) and (pos_fn := getattr(self.font, "positional_glyph", None)) is not None:
+            if (pos := pos_fn(node, op, index)) is not None:
+                return Host(node, [pos], pos.box, 0.0, whole=True, op=op), 0
         if self.hosted and isinstance(node, str) and (yu_forms.is_kangxi_yu(node) or yu_forms.is_plain_yu(node)):
             handled, cut = self._yu_host_cut(op, index, node, siblings, box, placed)
             if handled:
@@ -9506,9 +9509,15 @@ class Composer:
                     ten_target = mapped(ten.box, donor.box, region)
                     return designed + [Placed(ten, ten.box, ten_target, native=self.ink("𢦏"), origin="十 from 𢦏")]
             door = self._door_form(op, children[0]) if self.hosted else None
+            pos_outer = (
+                pos_fn(children[0], op, 0)
+                if isinstance(children[0], str) and (pos_fn := getattr(self.font, "positional_glyph", None)) is not None
+                else None
+            )
+            outer_form = door or pos_outer
             outer = designed or (
-                [Placed(door, door.box, region, native=self.ink(children[0]), origin=f"host {children[0]}")]
-                if door is not None else self._node(children[0], region))
+                [Placed(outer_form, outer_form.box, region, native=self.ink(children[0]), origin=f"host {children[0]}")]
+                if outer_form is not None else self._node(children[0], region))
             if op == "⿵":
                 jiong_inner = self._jiong_bar_inner(children, outer, region)
                 if jiong_inner is not None:
