@@ -96,3 +96,47 @@ test('𳅀 left 率 matches 遺 vertical height across all six faces without 1.6
     }
   }
 })
+
+/** Contour `index` of the woodblock drawings as points along its outline. */
+const outline = index => {
+  const [ops, coords] = woodblock.contours[index]
+  const values = coords.split(' ').map(Number)
+  const points = []
+  let at = 0, last
+  for (const [, count] of commands(ops)) {
+    const hull = Array.from({ length: count }, (_, k) => [values[at + 2 * k], values[at + 2 * k + 1]])
+    at += 2 * count
+    if (!last) points.push(hull[0])
+    else for (let step = 1; step <= 24; step++) {
+      let curve = [last, ...hull]
+      const t = step / 24
+      while (curve.length > 1) curve = curve.slice(1).map((q, k) => curve[k].map((v, axis) => v + (q[axis] - v) * t))
+      points.push(curve[0])
+    }
+    last = hull.at(-1)
+  }
+  return points
+}
+const apart = (a, b) => Math.min(...a.flatMap(p => b.map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))))
+
+test('woodblock doubled dots stand as far from 幺 on the right as on the left', () => {
+  for (const [host, forms] of Object.entries(woodblock.forms)) {
+    // 𫧦 draws its dots between other strokes, and its folded 幺 in one outline with 十.
+    const [yao, left, right] = host === '𫧦'
+      ? [504, [501, 499], [503, 502]]
+      : [forms[1].at(-5), forms[1].slice(-4, -2), forms[1].slice(-2)]
+    const middle = outline(yao)
+    const gap = dots => dots.reduce((sum, dot) => sum + apart(outline(dot), middle), 0) / dots.length
+    expect(Math.abs(gap(right) - gap(left)), host).toBeLessThan(4)
+    for (const dot of right) expect(apart(outline(dot), middle), host).toBeGreaterThan(15)
+  }
+})
+
+test('every woodblock 率 contour stays within the em across', () => {
+  for (const [host, forms] of Object.entries(woodblock.forms))
+    for (const index of new Set(forms.flat()))
+      for (const [x] of outline(index)) {
+        expect(x, host).toBeGreaterThan(-30)
+        expect(x, host).toBeLessThan(1030)
+      }
+})
