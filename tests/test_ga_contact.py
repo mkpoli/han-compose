@@ -203,3 +203,94 @@ def test_python_native_satisfies_ga_contact() -> None:
     c._apply_contact("⿵", [[p_outer], [p_inner]], (0.0, 0.0, 1000.0, 1000.0), parse_contact_modifier("ct"))
     assert p_inner.target[3] < 800.0
 
+
+
+def _outline(points, heavy=None) -> compose.Contour:
+    import numpy as np
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(points) - 1)
+    return compose.Contour(ops, np.array(points, dtype=float), np.array(heavy or points, dtype=float))
+
+
+@pytest.fixture
+def stem_composer():
+    from types import SimpleNamespace
+    entry = _outline([(460, 0), (460, 800), (580, 780), (540, 740), (540, 0)])
+    c = compose.Composer.__new__(compose.Composer)
+    c.exclude = set()
+    c.font = SimpleNamespace(stem=((60, 60), (60, 60)), style=SimpleNamespace(name="regular"),
+                             glyph=lambda _: compose.Part([entry]))
+    return c
+
+
+def test_stem_joins_sloping_crossbar_in_both_masters(stem_composer):
+    bar = [(300, 340), (300, 380), (470, 385), (478, 386), (443, 460), (559, 438),
+           (522, 390), (530, 391), (700, 400), (700, 340)]
+    contours = [_outline(bar, [(x - 10 if x < 500 else x + 10, y) for x, y in bar])]
+    assert stem_composer._replace_stem_top(contours, [0], 525, 60, True)
+    assert contours[0].light.tolist() == [[530, 391], [700, 400], [700, 340], [300, 340],
+                                          [300, 380], [470, 385], [470, 525], [530, 525]]
+    assert contours[0].heavy[-2:].tolist() == [[460, 525], [540, 525]]
+    assert not stem_composer._replace_stem_top(contours * 2, [0, 1], 550, 60, True)
+
+
+def test_asymmetric_entry_matches_both_walls(stem_composer):
+    contours = [_outline([(470, 520), (530, 520), (530, 200), (470, 200)])]
+    assert stem_composer._replace_stem_top(contours, [0], 440, 60, False)
+    assert len(contours) == 1
+    assert contours[0].light.tolist() == [[530, 200], [470, 200], [470, 356], [470, 440],
+                                          [560, 425], [530, 395], [530, 356]]
+
+
+def test_merged_ceiling_closes_at_original_corners(stem_composer):
+    merged = _outline([(140, 0), (140, 560), (860, 560), (860, 0), (800, 0), (800, 510),
+                       (530, 504), (556, 470), (530, 390), (700, 390), (700, 330), (530, 330), (530, 120),
+                       (470, 120), (470, 330), (300, 330), (300, 390), (470, 390), (470, 500), (200, 496), (200, 0)])
+    part = stem_composer._adjust_native_ga(compose.Part([merged]), compose.parse("⿵[@c0]冂古"))
+    assert part is not None and len(part.contours) == 2
+    assert part.contours[0].light.tolist() == [[470, 500], [200, 496], [200, 0], [140, 0], [140, 560],
+                                               [860, 560], [860, 0], [800, 0], [800, 510], [530, 504]]
+    assert part.contours[1].box[3] < 460
+    stem_composer.exclude.add("丨")
+    plain = stem_composer._adjust_native_ga(compose.Part([merged]), compose.parse("⿵[@c0]冂古"))
+    assert plain.contours[1].box[3] == plain.contours[1].light[:, 1].max() < 460
+
+
+def test_wrapped_arc_preserves_first_quadratic(stem_composer):
+    import numpy as np
+    points = np.array([[80, 30], [100, 50], [50, 100], [0, 50]], dtype=float)
+    ops = [("qCurveTo", 2, False), ("lineTo", 1, False), ("lineTo", 1, False)]
+    arc = stem_composer._contour_arc(compose.Contour(ops, points, points.copy()), 2, 1)
+    assert arc.ops[1] == ("qCurveTo", 2, False)
+    assert arc.light.tolist() == [[0, 50], [80, 30], [100, 50], [50, 100]]
+
+
+def test_stem_rejects_folded_master_and_excluded_entry(stem_composer):
+    bar = [(300, 340), (300, 380), (470, 380), (470, 460), (530, 460), (530, 380), (700, 380), (700, 340)]
+    contours = [_outline(bar, [(x, y + 120) for x, y in bar])]
+    assert not stem_composer._replace_stem_top(contours, [0], 490, 60, True)
+    stem_composer.exclude.add("丨")
+    assert not stem_composer._replace_stem_top(contours, [0], 565, 60, False)
+    assert contours[0].light.tolist() == [list(p) for p in bar]
+
+
+def test_separate_flared_serif_stem_keeps_other_contours(stem_composer):
+    stem = _outline([(464, 836), (568, 826), (567, 815), (550, 800), (531, 797), (531, 334), (464, 334)])
+    stem.ops[2:5] = [("qCurveTo", 3, False)]
+    bar = _rect_part([(120, 500, 800, 550)]).contours[0]
+    contours = [bar, stem]
+    assert stem_composer._replace_stem_top(contours, [0, 1], 950, 105, True)
+    assert contours[0] is bar
+    assert contours[1].light.tolist() == [[531, 334], [464, 334], [464, 950], [531, 950]]
+
+
+def test_roof_attachment_respects_clear_side_bearing(stem_composer):
+    frame = _rect_part([(140, 0, 200, 560), (800, 0, 860, 560), (140, 500, 860, 560)])
+    tree = compose.parse("⿵[@ct]冂古")
+    for end in (780, 800):
+        inner = _rect_part([(470, 120, 530, 450), (300, 310, end, 360)])
+        part = stem_composer._adjust_native_ga(compose.Part(frame.contours + inner.contours), tree)
+        assert part.contours[3].box[3] > 500
+        if end == 780:
+            assert part.contours[4].box == inner.contours[1].box
+        else:
+            assert part.contours[4].box[2] < 780

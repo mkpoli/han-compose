@@ -10084,97 +10084,30 @@ class Composer:
                 for idx, c in enumerate(contours):
                     cx0, cy0 = float(c.light[:, 0].min()), float(c.light[:, 1].min())
                     cx1, cy1 = float(c.light[:, 0].max()), float(c.light[:, 1].max())
-                    if cx0 < leg_lx and cx1 > leg_rx and cy1 > wall_top_outer_y:
+                    if cx0 < leg_lx and cx1 > leg_rx and cy1 >= wall_top_outer_y:
                         merged_idx = idx
                         break
                 if merged_idx < 0:
                     return None
-                flat_rings = _rings([contours[merged_idx]], [contours[merged_idx].light])
-                if not flat_rings or len(flat_rings[0]) < 6:
-                    return None
-                flat = flat_rings[0]
-                n = len(flat)
-                split_pair = None
-                y_cut = wall_top_inner_y
-                for step_k in range(6):
-                    y_cut = wall_top_inner_y - 0.25 * step_k * stem
-                    hits: list[tuple[int, float, float, int]] = []
-                    for i in range(n):
-                        j = (i + 1) % n
-                        x0, y0 = float(flat[i, 0]), float(flat[i, 1])
-                        x1, y1 = float(flat[j, 0]), float(flat[j, 1])
-                        if (y0 - y_cut) * (y1 - y_cut) < 0:
-                            t = (y_cut - y0) / (y1 - y0)
-                            x = x0 + t * (x1 - x0)
-                            if leg_lx + 0.08 * open_w < x < leg_rx - 0.08 * open_w:
-                                hits.append((i, x, y_cut, -1 if y1 < y0 else 1))
-                    for h_idx in range(len(hits)):
-                        enter = hits[h_idx]
-                        exit_ = hits[(h_idx + 1) % len(hits)]
-                        if enter[3] != -1 or exit_[3] != 1:
-                            continue
-                        sub_pts = [(enter[1], enter[2])]
-                        k = (enter[0] + 1) % n
-                        sx_min = sx_max = enter[1]
-                        sy_min = sy_max = enter[2]
-                        valid = True
-                        while True:
-                            vx, vy = float(flat[k, 0]), float(flat[k, 1])
-                            if vx < leg_lx - 0.15 * stem or vx > leg_rx + 0.15 * stem or vy > y_cut + 0.25 * stem or vy < wall_bot_outer_y - 0.15 * stem:
-                                valid = False
-                                break
-                            sub_pts.append((vx, vy))
-                            sx_min, sx_max = min(sx_min, vx), max(sx_max, vx)
-                            sy_min, sy_max = min(sy_min, vy), max(sy_max, vy)
-                            if k == exit_[0]:
-                                break
-                            k = (k + 1) % n
-                        sub_pts.append((exit_[1], exit_[2]))
-                        if valid and sx_max - sx_min >= 0.25 * open_w and sy_max - sy_min >= 0.30 * open_h:
-                            split_pair = (enter, exit_, sub_pts, (sx_min, sy_min, sx_max, sy_max))
-                            break
-                    if split_pair is not None:
-                        break
-                if split_pair is None:
-                    return None
-                enter, exit_, sub_pts, ib = split_pair
-                outer_pts = [(exit_[1], exit_[2])]
-                k = (exit_[0] + 1) % n
-                while True:
-                    outer_pts.append((float(flat[k, 0]), float(flat[k, 1])))
-                    if k == enter[0]:
-                        break
-                    k = (k + 1) % n
-                outer_pts.append((enter[1], enter[2]))
-                gap_y = max(0.09 * sh, 1.0 * stem)
-                ny1, ny0 = wall_top_inner_y - gap_y, ib[1]
-                if not (ny1 - ny0 > 0.15 * open_h):
-                    return None
-                style_name = getattr(getattr(self.font, "style", None), "name", None)
-                cap = self._top_stroke_cap(min(enter[1], exit_[1]), max(enter[1], exit_[1]), ny1, stem) if style_name not in (None, "sans") else None
-                stem_top = max(ny0 + 0.2 * open_h, ny1 - 0.55 * cap[1]) if cap is not None else ny1
-                sy = (stem_top - ny0) / max(y_cut - ib[1], 1.0)
-                outer_arr = np.array(outer_pts, dtype=float)
-                inner_arr = np.array(sub_pts, dtype=float)
-                inner_arr[:, 1] = ny0 + (inner_arr[:, 1] - ib[1]) * sy
-                base_c = contours[merged_idx]
-                def _make_poly(arr: np.ndarray) -> Contour:
-                    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(arr) - 1)
-                    return Contour(ops, arr, arr.copy(), base_c.width)
-                for idx, c in enumerate(contours):
-                    if idx == merged_idx:
+                # Split the merged stem at the ends of the ceiling underside.
+                merged = contours[merged_idx]
+                for a, b in self._bar_gaps(merged, stem):
+                    inner = self._contour_arc(merged, a, b)
+                    l, bottom = inner.light.min(axis=0)
+                    r, top = inner.light.max(axis=0)
+                    if (wall_top_inner_y - top >= detach_tol or top - wall_top_inner_y > 0.5 * stem
+                            or min(inner.light[0, 1], inner.light[-1, 1]) < top - 0.45 * stem
+                            or l < leg_lx or r > leg_rx or bottom < wall_bot_outer_y - 0.15 * stem
+                            or r - l < 0.25 * open_w or top - bottom < 0.30 * open_h):
                         continue
-                    cx0, cy0 = float(c.light[:, 0].min()), float(c.light[:, 1].min())
-                    cx1, cy1 = float(c.light[:, 0].max()), float(c.light[:, 1].max())
-                    if cx0 >= ib[0] - 0.1 * stem and cx1 <= ib[2] + 0.1 * stem and cy0 >= ib[1] - 0.1 * stem and cy1 <= y_cut + 0.1 * stem:
-                        for arr in (c.light, c.heavy):
-                            arr[:, 1] = ny0 + (arr[:, 1] - ib[1]) * sy
-                added = [_make_poly(outer_arr), _make_poly(inner_arr)]
-                if cap is not None:
-                    added.append(_make_poly(cap[0]))
-                contours[merged_idx:merged_idx + 1] = added
-                changed = True
-                continue
+                    contours[merged_idx] = self._contour_arc(merged, b, a)
+                    inner_idx.append(len(contours))
+                    contours.append(inner)
+                    ix0, ix1 = min(ix0, l), max(ix1, r)
+                    iy0, iy1 = min(iy0, bottom), max(iy1, top)
+                    break
+                else:
+                    return None
 
             ib = (ix0, iy0, ix1, iy1)
             style_name = getattr(getattr(self.font, "style", None), "name", None)
@@ -10184,25 +10117,19 @@ class Composer:
                     and not ("L" in closed and sides.left is True)
                     and not ("R" in closed and sides.right is True)):
                 target_top_y = min(wall_top_outer_y - 0.15 * stem, wall_top_inner_y + 0.45 * stem)
-                if self._extend_attached_top_stem(contours, inner_idx, ib, target_top_y, stem):
+                if self._replace_stem_top(contours, inner_idx, target_top_y, stem, True):
                     changed = True
-                    continue
+                    ib = (*ib[:3], target_top_y)
             nx0, ny0, nx1, ny1 = ib
             gap_y, gap_x = max(0.09 * sh, 1.0 * stem), max(0.07 * sw, 0.9 * stem)
-            detach_top_cap: tuple[np.ndarray, float] | None = None
+            detach_top_cap = False
             if "T" in closed and sides.top is not None:
                 if sides.top:
                     if ib[3] < wall_top_inner_y - touch_tol or ib[3] > wall_top_outer_y:
                         ny1 = min(wall_top_outer_y - 0.15 * stem, wall_top_inner_y + 0.50 * stem)
                 elif wall_top_inner_y - ib[3] < detach_tol:
                     ny1 = wall_top_inner_y - gap_y
-                    if style_name not in (None, "sans"):
-                        top_shaft = self._measure_top_stem(contours, inner_idx, ib, stem)
-                        if top_shaft is not None:
-                            cap = self._top_stroke_cap(top_shaft[0], top_shaft[1], ny1, stem)
-                            if cap is not None:
-                                detach_top_cap = cap
-                                ny1 = max(ny0 + 0.2 * open_h, ny1 - 0.55 * cap[1])
+                    detach_top_cap = style_name not in (None, "sans")
             if "B" in closed and sides.bottom is not None:
                 if sides.bottom:
                     if ib[1] > wall_bot_inner_y + touch_tol:
@@ -10213,13 +10140,13 @@ class Composer:
                 if sides.left:
                     if ib[0] > leg_lx + touch_tol:
                         nx0 = max(sx0 + 0.15 * stem, leg_lx - 0.50 * stem)
-                elif ib[0] - leg_lx < detach_tol:
+                elif ib[0] - leg_lx < touch_tol:
                     nx0 = max(nx0, leg_lx + gap_x)
             if "R" in closed and sides.right is not None:
                 if sides.right:
                     if ib[2] < leg_rx - touch_tol:
                         nx1 = min(sx1 - 0.15 * stem, leg_rx + 0.50 * stem)
-                elif leg_rx - ib[2] < detach_tol:
+                elif leg_rx - ib[2] < touch_tol:
                     nx1 = min(nx1, leg_rx - gap_x)
             if (nx0, ny0, nx1, ny1) == ib:
                 continue
@@ -10227,109 +10154,144 @@ class Composer:
                 return None
             sx = (nx1 - nx0) / max(ib[2] - ib[0], 1.0)
             sy = (ny1 - ny0) / max(ib[3] - ib[1], 1.0)
+            # Find shoulders before compression so the cap follows both side corrections.
+            if detach_top_cap:
+                self._replace_stem_top(contours, inner_idx, ib[3], stem, False, sx / sy)
             for idx in inner_idx:
                 c = contours[idx]
                 for arr in (c.light, c.heavy):
                     arr[:, 0] = nx0 + (arr[:, 0] - ib[0]) * sx
                     arr[:, 1] = ny0 + (arr[:, 1] - ib[1]) * sy
-            if detach_top_cap is not None:
-                cap_arr = detach_top_cap[0]
-                ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(cap_arr) - 1)
-                contours.append(Contour(ops, cap_arr, cap_arr.copy(), contours[inner_idx[0]].width))
             changed = True
         return Part(contours) if changed else None
 
-    def _top_stroke_cap(self, stem_x0: float, stem_x1: float, top_y: float, stem: float) -> tuple[np.ndarray, float] | None:
-        """Slice the face-native top stroke-entry head (起筆 / serif / brush entry) from standalone 丨
-        and scale/position it onto a detached vertical stem ending at `[stem_x0, stem_x1]` and `top_y`."""
-        glyph_fn = getattr(self.font, "glyph", None)
-        shu = glyph_fn("丨") if glyph_fn is not None else None
-        if shu is None or not shu.contours:
-            return None
-        flat_rings = _rings([shu.contours[0]], [shu.contours[0].light])
-        if not flat_rings or len(flat_rings[0]) < 6:
-            return None
-        flat = flat_rings[0]
-        _, sy0, _, sy1 = shu.box
-        shu_h = sy1 - sy0
-        if not (shu_h > 0):
-            return None
-        cap_h = min(0.28 * shu_h, 2.2 * stem)
-        y_slice = sy1 - cap_h
-        clipped: list[tuple[float, float]] = []
-        n = len(flat)
-        for i in range(n):
-            j = (i + 1) % n
-            ax, ay = float(flat[i, 0]), float(flat[i, 1])
-            bx, by = float(flat[j, 0]), float(flat[j, 1])
-            a_in, b_in = ay >= y_slice, by >= y_slice
-            if a_in and b_in:
-                clipped.append((bx, by))
-            elif a_in and not b_in:
-                t = (y_slice - ay) / (by - ay)
-                clipped.append((ax + t * (bx - ax), y_slice))
-            elif not a_in and b_in:
-                t = (y_slice - ay) / (by - ay)
-                clipped.append((ax + t * (bx - ax), y_slice))
-                clipped.append((bx, by))
-        if len(clipped) < 3:
-            return None
-        xs = [x for x, y in clipped if y <= y_slice + 1.5]
-        if not xs:
-            return None
-        shaft_l, shaft_r = min(xs), max(xs)
-        shu_shaft_w = shaft_r - shaft_l
-        stem_w = stem_x1 - stem_x0
-        if not (shu_shaft_w > 1.0 and stem_w > 1.0):
-            return None
-        shu_shaft_cx = (shaft_l + shaft_r) / 2.0
-        stem_cx = (stem_x0 + stem_x1) / 2.0
-        scale = max(0.65, min(1.25, stem_w / shu_shaft_w))
-        out = np.array([(stem_cx + (x - shu_shaft_cx) * scale, top_y + (y - sy1) * scale) for x, y in clipped], dtype=float)
-        return out, cap_h * scale
+    @staticmethod
+    def _bar_gaps(c: Contour, stem: float) -> Iterator[tuple[int, int]]:
+        """Pairs of nearly level corners where a stem interrupts a horizontal stroke.
+        Leave short bevels on the discarded head. Use the same indices in both masters."""
+        points = [pts[-1] for _, pts in _segments(c.ops, c.light)]
+        n = len(points)
+        arms = {}
+        for i, p in enumerate(points):
+            dx, dy = points[(i + 1) % n] - p
+            if abs(dx) >= 0.45 * stem and abs(dy) <= 0.4 * abs(dx):
+                arms[i] = dx
+        for i, incoming in arms.items():
+            a = (i + 1) % n
+            for b, outgoing in arms.items():
+                dx, dy = points[b] - points[a]
+                if (incoming * outgoing > 0 and dx * incoming > 0
+                        and 0.3 * stem <= abs(dx) <= 1.8 * stem and abs(dy) < 0.45 * stem):
+                    yield a, b
 
-    def _measure_top_stem(self, contours: list[Contour], inner_idx: list[int], ib: Box, stem: float) -> tuple[float, float, float] | None:
-        """Measure `[shaft_l, shaft_r, y_neck]` of a top-protruding vertical stem inside `inner_idx`."""
-        x0, y0, x1, y1 = ib
-        w, h = x1 - x0, y1 - y0
-        if not (w > 0 and h > 0):
-            return None
-        size = 96
-        subset = [contours[i] for i in inner_idx]
-        ink = fill(_rings(subset, [c.light for c in subset]), size, ib)
-        dx, dy = w / size, h / size
-        best: tuple[float, float, float] | None = None
-        for r in range(2, int(size * 0.35)):
-            cols = np.flatnonzero(ink[r])
-            if not len(cols):
+    @staticmethod
+    def _contour_arc(c: Contour, start: int, end: int) -> Contour:
+        """Keep the original curves along a directed arc, including across closePath."""
+        def arc(points: np.ndarray) -> list[tuple[str, list[np.ndarray]]]:
+            path = _segments(c.ops, points)
+            out = [("M", [path[start][1][-1]])]
+            i = start
+            while i != end:
+                i = (i + 1) % len(path)
+                out.append(("L", path[i][1]) if path[i][0] == "M" else path[i])
+            return out
+
+        light = arc(c.light)
+        names = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
+        return replace(c, ops=[(names[op], len(pts), False) for op, pts in light],
+                       light=np.vstack([pts for _, pts in light]), heavy=np.vstack([pts for _, pts in arc(c.heavy)]))
+
+    def _stem_body(self, c: Contour, stem: float) -> Contour | None:
+        """The open body runs between the two shoulders, or the foot of a separate vertical."""
+        x0, y0 = c.light.min(axis=0)
+        x1, y1 = c.light.max(axis=0)
+        # A separate upright can have a flared entry (Serif 古). Find the foot
+        # between its two long vertical sides independently of the head.
+        if x1 - x0 <= 2.4 * stem and y1 - y0 > 2 * (x1 - x0):
+            path = _segments(c.ops, c.light)
+            p = [pts[-1] for _, pts in path]
+            n = len(p)
+            for i in range(n):
+                j = (i + 1) % n
+                prev, after = p[i - 1], p[(j + 1) % n]
+                if (p[i][1] == p[j][1] == y0 and p[i][0] != p[j][0]
+                        and p[i][0] == prev[0] and p[j][0] == after[0] and min(prev[1], after[1]) > (y0 + y1) / 2
+                        and all(path[k][0] in ("M", "L") for k in (i, j, (j + 1) % n))):
+                    return self._contour_arc(c, i, j)
+        for a, b in self._bar_gaps(c, stem):
+            head = self._contour_arc(c, a, b).light
+            l, bottom = head.min(axis=0)
+            r, top = head.max(axis=0)
+            if (top != y1 or r - l > 2.4 * stem or top - bottom < 0.5 * stem
+                    or bottom < min(head[0, 1], head[-1, 1]) - 0.15 * stem):
                 continue
-            c_min, c_max = int(cols[0]), int(cols[-1])
-            row_w = (c_max - c_min + 1) * dx
-            if row_w > 2.4 * stem:
-                break
-            if r >= 4 and row_w <= 1.85 * stem:
-                best = (x0 + c_min * dx, x0 + (c_max + 1) * dx, y1 - (r + 0.5) * dy)
-        return best
+            body = self._contour_arc(c, b, a)
+            if body.light[:, 1].max() <= top - 0.2 * stem:
+                return body
+        return None
 
-    def _extend_attached_top_stem(self, contours: list[Contour], inner_idx: list[int], ib: Box, target_top_y: float, stem: float) -> bool:
-        """Trim the flared top serif/brush head above `y_neck` and extend only that shaft to `target_top_y`."""
-        shaft = self._measure_top_stem(contours, inner_idx, ib, stem)
-        if shaft is None:
+    @staticmethod
+    def _stroke_entry(shu: Contour, body: np.ndarray, top: float, aspect: float) -> np.ndarray | None:
+        """Map the two intersections of 丨 with a shaft cut to the body's two walls."""
+        rings = _rings([shu], [shu.light], 12)
+        if not rings:
+            return None
+        flat = rings[0]
+        low, high = flat[:, 1].min(), flat[:, 1].max()
+        cut = high - 0.14 * (high - low)
+        above = flat[:, 1] > cut
+        starts = np.flatnonzero(above & ~np.roll(above, 1))
+        if len(starts) != 1:
+            return None
+        pts = np.roll(flat, -int(starts[0]), axis=0)
+        n = int(above.sum())
+
+        def hit(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
+            return a[0] + (cut - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), cut
+
+        arc = np.vstack([hit(pts[-1], pts[0]), pts[:n], hit(pts[n - 1], pts[n])])
+        left, right = sorted((arc[0, 0], arc[-1, 0]))
+        start, end = body[-1, 0], body[0, 0]
+        room = top - max(body[-1, 1], body[0, 1])
+        if right - left <= 1 or abs(end - start) <= 1 or room <= 1:
+            return None
+        if (end - start) * (arc[-1, 0] - arc[0, 0]) < 0:
+            arc = arc[::-1]
+        sx = abs(end - start) / (right - left)
+        arc[:, 0] = min(start, end) + (arc[:, 0] - left) * sx
+        # Fit each side to its shoulder on a sloping crossbar.
+        t = np.clip((arc[:, 0] - start) / (end - start), 0, 1)
+        base = body[-1, 1] + t * (body[0, 1] - body[-1, 1])
+        arc[:, 1] = top + (arc[:, 1] - high) * np.minimum(sx * aspect, (top - base) / (high - cut))
+        return arc
+
+    def _replace_stem_top(self, contours: list[Contour], indices: list[int], top: float, stem: float, attach: bool,
+                          aspect: float = 1.0) -> bool:
+        if not indices:
             return False
-        shaft_l, shaft_r, y_neck = shaft
-        if not (ib[3] > y_neck + 2.0):
+        highest = max(contours[i].light[:, 1].max() for i in indices)
+        candidates = [i for i in indices if contours[i].light[:, 1].max() == highest]
+        if len(candidates) != 1:
             return False
-        span = ib[3] - y_neck
-        new_span = target_top_y - y_neck
-        if not (new_span > 0.3 * span):
+        idx = candidates[0]
+        body = self._stem_body(contours[idx], stem)
+        if body is None or top <= max(body.light[0, 1], body.light[-1, 1], body.heavy[0, 1], body.heavy[-1, 1]):
             return False
-        for idx in inner_idx:
-            c = contours[idx]
-            for arr in (c.light, c.heavy):
-                mask = (arr[:, 1] > y_neck) & (arr[:, 0] >= shaft_l - 1.5 * stem) & (arr[:, 0] <= shaft_r + 1.5 * stem)
-                if mask.any():
-                    arr[mask, 0] = np.clip(arr[mask, 0], shaft_l, shaft_r)
-                    arr[mask, 1] = y_neck + (arr[mask, 1] - y_neck) * (new_span / span)
+        if attach:
+            light = np.array([[body.light[-1, 0], top], [body.light[0, 0], top]])
+            heavy = np.array([[body.heavy[-1, 0], top], [body.heavy[0, 0], top]])
+        else:
+            if "丨" in self.exclude:
+                return False
+            shu = self.font.glyph("丨")
+            if shu is None or not shu.contours:
+                return False
+            light = self._stroke_entry(shu.contours[0], body.light, top, aspect)
+            heavy = self._stroke_entry(shu.contours[0], body.heavy, top, aspect)
+            if light is None or heavy is None:
+                return False
+        contours[idx] = replace(body, ops=body.ops + [("lineTo", 1, False)] * len(light),
+                                light=np.vstack([body.light, light]), heavy=np.vstack([body.heavy, heavy]))
         return True
 
     def _apply_contact(self, op: str, groups: list[list[Placed]], frame_of: Box, contact: ContactSpec) -> None:
@@ -10403,7 +10365,7 @@ class Composer:
                             local_target_y = sy0 + (target_top_y - ty0) / max(scale_y, 1e-6)
                             local_stem = stem / max(scale_x, 1e-6)
                             next_contours = [replace(c, light=c.light.copy(), heavy=c.heavy.copy()) for c in part.part.contours]
-                            if self._extend_attached_top_stem(next_contours, list(range(len(next_contours))), part.part.box, local_target_y, local_stem):
+                            if self._replace_stem_top(next_contours, list(range(len(next_contours))), local_target_y, local_stem, True):
                                 part.part = Part(next_contours)
                                 extended = True
                         if not extended:

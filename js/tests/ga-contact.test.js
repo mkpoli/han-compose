@@ -1,4 +1,4 @@
-import { expect, describe, it } from 'bun:test'
+import { beforeAll, expect, describe, it } from 'bun:test'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -11,7 +11,8 @@ import {
 } from '../src/tree.js'
 import { Composer, hasGA, keyOf, stripGA } from '../src/compose.js'
 import { compose, createSource } from '../src/loader.js'
-import { pathRings, pointsBox, union } from '../src/geometry.js'
+import { partOf, pathRings, pointsBox, union } from '../src/geometry.js'
+import gu from './fixtures/gu.json' with { type: 'json' }
 import { character, files, shards } from './fixtures/small-export.js'
 
 const box = parts => union(parts.flatMap(p => pathRings(p.d, 8)).map(pointsBox))
@@ -215,5 +216,94 @@ describe('GA-IDS contact geometry', () => {
     expect(c0OnD.d).toBe(bareD.d)
     expect(ctOnD.origins).toEqual(['glyph 啇'])
     expect(ctOnD.d).not.toBe(bareD.d)
+  })
+})
+
+describe('stem joins inside 冂', () => {
+  const outline = (points, heavy = points) => ({
+    ops: points.map((_, i) => [i ? 'L' : 'M', 1, false]),
+    light: Float64Array.from(points.flat()), heavy: Float64Array.from(heavy.flat()),
+  })
+  const entry = outline([[460, 0], [460, 800], [580, 780], [540, 740], [540, 0]])
+  let c
+  beforeAll(async () => {
+    const src = source()
+    await compose(src, '⿵冂古')
+    c = new Composer(src.store(), { fontStyle: 'regular' })
+    c.stem0 = [[60, 60], [60, 60]]
+    c.drawnGlyph = () => ({ contours: [entry] })
+  })
+
+  it('replaces the entire flare up to the sloping crossbar in both masters', () => {
+    const bar = [[300, 340], [300, 380], [470, 385], [478, 386], [443, 460], [559, 438],
+      [522, 390], [530, 391], [700, 400], [700, 340]]
+    const contours = [outline(bar, bar.map(([x, y]) => [x < 500 ? x - 10 : x + 10, y]))]
+    expect(c.replaceStemTop(contours, [0], 525, 60, true)).toBe(true)
+    expect([...contours[0].light]).toEqual([530, 391, 700, 400, 700, 340, 300, 340, 300, 380, 470, 385, 470, 525, 530, 525])
+    expect([...contours[0].heavy.slice(-4)]).toEqual([460, 525, 540, 525])
+    expect(c.replaceStemTop([...contours, ...contours], [0, 1], 550, 60, true)).toBe(false)
+  })
+
+  it('splices an asymmetric 丨 into the upright with exactly matching walls', () => {
+    const contours = [outline([[470, 520], [530, 520], [530, 200], [470, 200]])]
+    expect(c.replaceStemTop(contours, [0], 440, 60, false)).toBe(true)
+    expect(contours).toHaveLength(1)
+    expect([...contours[0].light]).toEqual([530, 200, 470, 200, 470, 356, 470, 440, 560, 425, 530, 395, 530, 356])
+  })
+
+  it('closes a merged ceiling at its original corners with no stem stub', () => {
+    const merged = outline([[140, 0], [140, 560], [860, 560], [860, 0], [800, 0], [800, 510],
+      [530, 504], [556, 470], [530, 390], [700, 390], [700, 330], [530, 330], [530, 120],
+      [470, 120], [470, 330], [300, 330], [300, 390], [470, 390], [470, 500], [200, 496], [200, 0]])
+    const part = c.adjustNativeGA({ contours: [merged], box: [140, 0, 860, 560] }, c.parse('⿵[@c0]冂古'))
+    expect(part.contours).toHaveLength(2)
+    expect([...part.contours[0].light]).toEqual([470, 500, 200, 496, 200, 0, 140, 0, 140, 560, 860, 560, 860, 0, 800, 0, 800, 510, 530, 504])
+    expect(pointsBox(part.contours[1].light)[3]).toBeLessThan(460)
+  })
+
+  it('retains the first quadratic when an arc wraps around', () => {
+    const q = outline([[80, 30], [100, 50], [50, 100], [0, 50]])
+    q.ops.splice(0, 2, ['Q', 2, false])
+    const arc = c.contourArc(q, 2, 1)
+    expect(arc.ops[1]).toEqual(['Q', 2, false])
+    expect([...arc.light]).toEqual([0, 50, 80, 30, 100, 50, 50, 100])
+  })
+
+  it('rejects a folded heavy master or an excluded entry donor', () => {
+    const bar = [[300, 340], [300, 380], [470, 380], [470, 460], [530, 460], [530, 380], [700, 380], [700, 340]]
+    const contours = [outline(bar, bar.map(([x, y]) => [x, y + 120]))]
+    expect(c.replaceStemTop(contours, [0], 490, 60, true)).toBe(false)
+    c.exclude.add('丨')
+    try {
+      expect(c.replaceStemTop(contours, [0], 565, 60, false)).toBe(false)
+      expect([...contours[0].light]).toEqual(bar.flat())
+    } finally {
+      c.exclude.delete('丨')
+    }
+  })
+
+  it('extends only the native 古 stem, including the separate Serif brush head', () => {
+    for (const [face, record] of Object.entries(gu)) {
+      if (face === 'sans') continue
+      const native = partOf(record).contours, contours = native.slice()
+      expect(c.replaceStemTop(contours, contours.map((_, i) => i), 950, 105, true)).toBe(true)
+      const modified = contours.filter((outline, i) => outline !== native[i])
+      expect(modified).toHaveLength(1)
+      const p = modified[0].light
+      expect([...p.slice(-4)]).toEqual([p.at(-6), 950, p[0], 950])
+      if (face === 'serif') expect([...p]).toEqual([531.25, 334.25, 463.75, 334.25, 463.75, 950, 531.25, 950])
+    }
+  })
+
+  it('corrects a side collision while preserving a clear bearing on attachment', () => {
+    const rect = (l, b, r, t) => outline([[l, b], [r, b], [r, t], [l, t]])
+    for (const end of [780, 800]) {
+      const contours = [rect(140, 0, 200, 560), rect(800, 0, 860, 560), rect(140, 500, 860, 560),
+        rect(470, 120, 530, 450), rect(300, 310, end, 360)]
+      const part = c.adjustNativeGA({ contours, box: [140, 0, 860, 560] }, c.parse('⿵[@ct]冂古'))
+      expect(pointsBox(part.contours[3].light)[3]).toBeGreaterThan(500)
+      if (end === 780) expect(part.contours[4].light).toEqual(contours[4].light)
+      else expect(pointsBox(part.contours[4].light)[2]).toBeLessThan(780)
+    }
   })
 })

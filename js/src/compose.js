@@ -12159,7 +12159,7 @@ export class Composer {
 
   /** Adjust only the separable inner contours of a native glyph to satisfy GA-IDS enclosure contact
    *  constraints, keeping the outer frame and surrounding components (e.g. 亠 + 丷 + 冂 of 啇)
-   *  bit-for-bit identical to the bare glyph. Returns null when contours are merged or unsupported. */
+   *  bit-for-bit identical to the bare glyph. A single narrow stem may share the ceiling outline. */
   adjustNativeGA(glyph, node) {
     const items = this.collectGANodes(node, glyph.box)
     if (!items.length) return null
@@ -12243,7 +12243,7 @@ export class Composer {
       const openW = legRX - legLX, openH = wallTopInnerY - wallBotInnerY
       if (!innerIdx.length || innerIdx.length === contours.length || ix1 - ix0 < 0.30 * openW || iy1 - iy0 < 0.35 * openH) {
         // Merged outline (e.g. Regular 啇 where 亠 + 丷 + 冂 + 古 form one contour):
-        // when detaching from the top ceiling, split the single neck crossing y = wallTopInnerY
+        // when detaching from the top ceiling, cut at the two ends of the ceiling underside
         // so 亠 + 丷 + 冂 stay bit-for-bit identical and only the inner component shifts down.
         if (!closed.includes('T') || sides.top !== false) return null
         const mergedIdx = contours.findIndex(c => {
@@ -12253,100 +12253,27 @@ export class Composer {
             if (pts[k] < cx0) cx0 = pts[k]; if (pts[k] > cx1) cx1 = pts[k]
             if (pts[k + 1] < cy0) cy0 = pts[k + 1]; if (pts[k + 1] > cy1) cy1 = pts[k + 1]
           }
-          return cx0 < legLX && cx1 > legRX && cy1 > wallTopOuterY
+          return cx0 < legLX && cx1 > legRX && cy1 >= wallTopOuterY
         })
         if (mergedIdx < 0) return null
-        const flat = rings([contours[mergedIdx]], [contours[mergedIdx].light], 10)[0]
-        if (!flat || flat.length < 12) return null
-        const n = flat.length / 2
-        let splitPair = null, yCut = wallTopInnerY
-        for (let off = 0; off <= 1.25 * stem && !splitPair; off += 0.25 * stem) {
-          yCut = wallTopInnerY - off
-          const hits = []
-          for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n
-            const x0 = flat[2 * i], y0 = flat[2 * i + 1], x1 = flat[2 * j], y1 = flat[2 * j + 1]
-            if ((y0 - yCut) * (y1 - yCut) < 0) {
-              const t = (yCut - y0) / (y1 - y0)
-              const x = x0 + t * (x1 - x0)
-              if (x > legLX + 0.08 * openW && x < legRX - 0.08 * openW) {
-                hits.push({ seg: i, x, y: yCut, dir: y1 < y0 ? -1 : 1 })
-              }
-            }
-          }
-          for (let hIdx = 0; hIdx < hits.length; hIdx++) {
-            const enter = hits[hIdx], exit = hits[(hIdx + 1) % hits.length]
-            if (enter.dir !== -1 || exit.dir !== 1) continue
-            const subPts = [enter.x, enter.y]
-            let k = (enter.seg + 1) % n
-            let sxMin = enter.x, sxMax = enter.x, syMin = enter.y, syMax = enter.y, valid = true
-            while (true) {
-              const vx = flat[2 * k], vy = flat[2 * k + 1]
-              if (vx < legLX - 0.15 * stem || vx > legRX + 0.15 * stem || vy > yCut + 0.25 * stem || vy < wallBotOuterY - 0.15 * stem) {
-                valid = false; break
-              }
-              subPts.push(vx, vy)
-              if (vx < sxMin) sxMin = vx; if (vx > sxMax) sxMax = vx
-              if (vy < syMin) syMin = vy; if (vy > syMax) syMax = vy
-              if (k === exit.seg) break
-              k = (k + 1) % n
-            }
-            subPts.push(exit.x, exit.y)
-            if (valid && sxMax - sxMin >= 0.25 * openW && syMax - syMin >= 0.30 * openH) {
-              splitPair = { enter, exit, subPts, box: [sxMin, syMin, sxMax, syMax] }
-              break
-            }
-          }
+        const merged = contours[mergedIdx]
+        let split = false
+        for (const [a, b] of this.barGaps(merged, stem)) {
+          const inner = this.contourArc(merged, a, b)
+          const [l, bottom, r, top] = pointsBox(inner.light)
+          if (wallTopInnerY - top >= detachTol || top - wallTopInnerY > 0.5 * stem ||
+              Math.min(inner.light[1], inner.light.at(-1)) < top - 0.45 * stem ||
+              l < legLX || r > legRX || bottom < wallBotOuterY - 0.15 * stem ||
+              r - l < 0.25 * openW || top - bottom < 0.30 * openH) continue
+          contours[mergedIdx] = this.contourArc(merged, b, a)
+          innerIdx.push(contours.length)
+          contours.push(inner)
+          ix0 = Math.min(ix0, l); ix1 = Math.max(ix1, r)
+          iy0 = Math.min(iy0, bottom); iy1 = Math.max(iy1, top)
+          split = true
+          break
         }
-        if (!splitPair) return null
-        const { enter, exit, subPts, box: ib } = splitPair
-        const outerPts = [exit.x, exit.y]
-        let k = (exit.seg + 1) % n
-        while (true) {
-          outerPts.push(flat[2 * k], flat[2 * k + 1])
-          if (k === enter.seg) break
-          k = (k + 1) % n
-        }
-        outerPts.push(enter.x, enter.y)
-        const gapY = Math.max(0.09 * sh, 1.0 * stem)
-        const ny1 = wallTopInnerY - gapY, ny0 = ib[1]
-        if (!(ny1 - ny0 > 0.15 * openH)) return null
-        const cap = this.fontStyle !== 'sans' ? this.topStrokeCap(Math.min(enter.x, exit.x), Math.max(enter.x, exit.x), ny1, stem) : null
-        const stemTop = cap ? Math.max(ny0 + 0.2 * openH, ny1 - 0.55 * cap.height) : ny1
-        const sy = (stemTop - ny0) / Math.max(yCut - ib[1], 1)
-        const shiftedInner = new Float64Array(subPts.length)
-        for (let i = 0; i < subPts.length; i += 2) {
-          shiftedInner[i] = subPts[i]
-          shiftedInner[i + 1] = ny0 + (subPts[i + 1] - ib[1]) * sy
-        }
-        const outerArr = Float64Array.from(outerPts)
-        const baseC = contours[mergedIdx]
-        const makePoly = arr => ({
-          ...baseC,
-          ops: [['M', 1, false], ...Array.from({ length: arr.length / 2 - 1 }, () => ['L', 1, false])],
-          light: arr,
-          heavy: arr.slice(),
-        })
-        // Also shift any inner hole contours (e.g. 口 counter) lying inside ib.
-        for (let idx = 0; idx < contours.length; idx++) {
-          if (idx === mergedIdx) continue
-          const pts = contours[idx].light
-          let cx0 = Infinity, cy0 = Infinity, cx1 = -Infinity, cy1 = -Infinity
-          for (let i = 0; i < pts.length; i += 2) {
-            if (pts[i] < cx0) cx0 = pts[i]; if (pts[i] > cx1) cx1 = pts[i]
-            if (pts[i + 1] < cy0) cy0 = pts[i + 1]; if (pts[i + 1] > cy1) cy1 = pts[i + 1]
-          }
-          if (cx0 >= ib[0] - 0.1 * stem && cx1 <= ib[2] + 0.1 * stem && cy0 >= ib[1] - 0.1 * stem && cy1 <= yCut + 0.1 * stem) {
-            for (const arr of [contours[idx].light, contours[idx].heavy]) {
-              for (let i = 0; i < arr.length; i += 2) arr[i + 1] = ny0 + (arr[i + 1] - ib[1]) * sy
-            }
-          }
-        }
-        const added = [makePoly(outerArr), makePoly(shiftedInner)]
-        if (cap) added.push(makePoly(cap.points))
-        contours.splice(mergedIdx, 1, ...added)
-        changed = true
-        continue
+        if (!split) return null
       }
 
       const ib = [ix0, iy0, ix1, iy1]
@@ -12359,29 +12286,20 @@ export class Composer {
           !(closed.includes('L') && sides.left === true) &&
           !(closed.includes('R') && sides.right === true)) {
         const targetTopY = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.45 * stem)
-        if (this.extendAttachedTopStem(contours, innerIdx, ib, targetTopY, stem)) {
+        if (this.replaceStemTop(contours, innerIdx, targetTopY, stem, true)) {
           changed = true
-          continue
+          ib[3] = targetTopY
         }
       }
       let [nx0, ny0, nx1, ny1] = ib
       const gapY = Math.max(0.09 * sh, 1.0 * stem), gapX = Math.max(0.07 * sw, 0.9 * stem)
-      let detachTopCap = null
+      let detachTopCap = false
       if (closed.includes('T') && sides.top !== null) {
         if (sides.top) {
           if (ib[3] < wallTopInnerY - touchTol || ib[3] > wallTopOuterY) ny1 = Math.min(wallTopOuterY - 0.15 * stem, wallTopInnerY + 0.50 * stem)
         } else if (wallTopInnerY - ib[3] < detachTol) {
           ny1 = wallTopInnerY - gapY
-          if (this.fontStyle !== 'sans') {
-            const topShaft = this.measureTopStem(contours, innerIdx, ib, stem)
-            if (topShaft) {
-              const cap = this.topStrokeCap(topShaft[0], topShaft[1], ny1, stem)
-              if (cap) {
-                detachTopCap = cap
-                ny1 = Math.max(ny0 + 0.2 * openH, ny1 - 0.55 * cap.height)
-              }
-            }
-          }
+          detachTopCap = this.fontStyle !== 'sans'
         }
       }
       if (closed.includes('B') && sides.bottom !== null) {
@@ -12394,14 +12312,14 @@ export class Composer {
       if (closed.includes('L') && sides.left !== null) {
         if (sides.left) {
           if (ib[0] > legLX + touchTol) nx0 = Math.max(sx0 + 0.15 * stem, legLX - 0.50 * stem)
-        } else if (ib[0] - legLX < detachTol) {
+        } else if (ib[0] - legLX < touchTol) {
           nx0 = Math.max(nx0, legLX + gapX)
         }
       }
       if (closed.includes('R') && sides.right !== null) {
         if (sides.right) {
           if (ib[2] < legRX - touchTol) nx1 = Math.min(sx1 - 0.15 * stem, legRX + 0.50 * stem)
-        } else if (legRX - ib[2] < detachTol) {
+        } else if (legRX - ib[2] < touchTol) {
           nx1 = Math.min(nx1, legRX - gapX)
         }
       }
@@ -12409,6 +12327,8 @@ export class Composer {
       if (!(nx1 - nx0 > 0.15 * openW && ny1 - ny0 > 0.15 * openH)) return null
       const sx = (nx1 - nx0) / Math.max(ib[2] - ib[0], 1)
       const sy = (ny1 - ny0) / Math.max(ib[3] - ib[1], 1)
+      // Identify shoulders before compression. The cap and shaft then share the side corrections.
+      if (detachTopCap) this.replaceStemTop(contours, innerIdx, ib[3], stem, false, sx / sy)
       for (const idx of innerIdx) {
         const c = contours[idx]
         for (const arr of [c.light, c.heavy]) {
@@ -12418,114 +12338,126 @@ export class Composer {
           }
         }
       }
-      if (detachTopCap) {
-        const baseC = contours[innerIdx[0]]
-        contours.push({
-          ...baseC,
-          ops: [['M', 1, false], ...Array.from({ length: detachTopCap.points.length / 2 - 1 }, () => ['L', 1, false])],
-          light: detachTopCap.points,
-          heavy: detachTopCap.points.slice(),
-        })
-      }
       changed = true
     }
     return changed ? derived(glyph, contours, glyph.box) : null
   }
 
-  /** Slice the face-native top stroke-entry head (起筆 / serif / brush entry) from standalone 丨
-   *  and scale/position it onto a detached vertical stem ending at `[stemX0, stemX1]` and `topY`. */
-  topStrokeCap(stemX0, stemX1, topY, stem) {
-    const shu = this.drawnGlyph('丨', true)
-    if (!shu?.contours?.length) return null
-    const flat = rings([shu.contours[0]], [shu.contours[0].light], 10)[0]
-    if (!flat || flat.length < 12) return null
-    const [, sy0, , sy1] = shu.box, shuH = sy1 - sy0
-    if (!(shuH > 0)) return null
-    const capH = Math.min(0.28 * shuH, 2.2 * stem)
-    const ySlice = sy1 - capH
-    // Sutherland-Hodgman clip of closed polygon `flat` against half-plane y >= ySlice.
-    const clipped = []
-    const n = flat.length / 2
+  // A stem interrupts a horizontal stroke between two nearly level corners.
+  // Locate both corners on the light outline and reuse their segment indices
+  // in the heavy master. Leave short bevels on the discarded head (Fangsong).
+  *barGaps(c, stem) {
+    const p = segments(c.ops, c.light).map(([, pts]) => pts.at(-1))
+    const n = p.length
+    const arms = []
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n
-      const ax = flat[2 * i], ay = flat[2 * i + 1], bx = flat[2 * j], by = flat[2 * j + 1]
-      const aIn = ay >= ySlice, bIn = by >= ySlice
-      if (aIn && bIn) {
-        clipped.push(bx, by)
-      } else if (aIn && !bIn) {
-        const t = (ySlice - ay) / (by - ay)
-        clipped.push(ax + t * (bx - ax), ySlice)
-      } else if (!aIn && bIn) {
-        const t = (ySlice - ay) / (by - ay)
-        clipped.push(ax + t * (bx - ax), ySlice, bx, by)
+      const [x, y] = p[i], [u, v] = p[(i + 1) % n]
+      if (Math.abs(u - x) >= 0.45 * stem && Math.abs(y - v) <= 0.4 * Math.abs(u - x)) arms.push([i, u - x])
+    }
+    for (const [i, incoming] of arms) {
+      const a = (i + 1) % n
+      for (const [b, outgoing] of arms) {
+        const dx = p[b][0] - p[a][0]
+        if (incoming * outgoing > 0 && dx * incoming > 0 && Math.abs(dx) >= 0.3 * stem &&
+            Math.abs(dx) <= 1.8 * stem && Math.abs(p[b][1] - p[a][1]) < 0.45 * stem) yield [a, b]
       }
     }
-    if (clipped.length < 6) return null
-    let shaftL = Infinity, shaftR = -Infinity
-    for (let i = 0; i < clipped.length; i += 2) {
-      if (clipped[i + 1] <= ySlice + 1.5) {
-        if (clipped[i] < shaftL) shaftL = clipped[i]
-        if (clipped[i] > shaftR) shaftR = clipped[i]
-      }
-    }
-    const shuShaftW = shaftR - shaftL
-    if (!(shuShaftW > 1)) return null
-    const shuShaftCX = (shaftL + shaftR) / 2
-    const stemW = stemX1 - stemX0, stemCX = (stemX0 + stemX1) / 2
-    if (!(stemW > 1)) return null
-    const scale = Math.max(0.65, Math.min(1.25, stemW / shuShaftW))
-    const out = new Float64Array(clipped.length)
-    for (let i = 0; i < clipped.length; i += 2) {
-      out[i] = stemCX + (clipped[i] - shuShaftCX) * scale
-      out[i + 1] = topY + (clipped[i + 1] - sy1) * scale
-    }
-    return { points: out, height: capH * scale }
   }
 
-  /** Measure the clean vertical shaft `[shaftL, shaftR, yNeck]` of a top-protruding vertical stem
-   *  (such as 古's top stem above 一) inside `innerIdx`, or null if the top is not a single vertical stem. */
-  measureTopStem(contours, innerIdx, ib, stem) {
-    const [x0, y0, x1, y1] = ib, w = x1 - x0, h = y1 - y0
-    if (!(w > 0 && h > 0)) return null
-    const size = 96
-    const subset = innerIdx.map(i => contours[i])
-    const ink = fill(rings(subset, subset.map(c => c.light), 6), size, ib)
-    const dx = w / size, dy = h / size
-    let best = null
-    for (let r = 2; r < Math.floor(size * 0.35); r++) {
-      let cMin = -1, cMax = -1
-      for (let c = 0; c < size; c++) if (ink[r * size + c]) { if (cMin < 0) cMin = c; cMax = c }
-      if (cMin < 0) continue
-      const rowW = (cMax - cMin + 1) * dx
-      if (rowW > 2.4 * stem) break
-      if (r >= 4 && rowW <= 1.85 * stem) {
-        best = [x0 + cMin * dx, x0 + (cMax + 1) * dx, y1 - (r + 0.5) * dy]
+  // Keep the original curves along a directed arc, including across closePath.
+  contourArc(c, start, end) {
+    const arc = points => {
+      const path = segments(c.ops, points)
+      const out = [['M', [path[start][1].at(-1)]]]
+      for (let i = start; i !== end;) {
+        i = (i + 1) % path.length
+        out.push(path[i][0] === 'M' ? ['L', path[i][1]] : path[i])
       }
+      return out
     }
-    return best
+    const light = arc(c.light)
+    const coords = path => Float64Array.from(path.flatMap(([, pts]) => pts.flat()))
+    return { ...c, ops: light.map(([op, pts]) => [op, pts.length, false]), light: coords(light), heavy: coords(arc(c.heavy)) }
   }
 
-  /** Trim the flared top serif / brush-entry head off a top vertical stem above `yNeck` and
-   *  extend ONLY that straight shaft flush into `targetTopY` so the rest of the glyph stays unstretched. */
-  extendAttachedTopStem(contours, innerIdx, ib, targetTopY, stem) {
-    const shaft = this.measureTopStem(contours, innerIdx, ib, stem)
-    if (!shaft) return false
-    const [shaftL, shaftR, yNeck] = shaft
-    if (!(ib[3] > yNeck + 2)) return false
-    const span = ib[3] - yNeck
-    const newSpan = targetTopY - yNeck
-    if (!(newSpan > 0.3 * span)) return false
-    for (const idx of innerIdx) {
-      const c = contours[idx]
-      for (const arr of [c.light, c.heavy]) {
-        for (let k = 0; k < arr.length; k += 2) {
-          if (arr[k + 1] > yNeck && arr[k] >= shaftL - 1.5 * stem && arr[k] <= shaftR + 1.5 * stem) {
-            arr[k] = Math.max(shaftL, Math.min(shaftR, arr[k]))
-            arr[k + 1] = yNeck + (arr[k + 1] - yNeck) * (newSpan / span)
-          }
-        }
+  // Keep the body from one shoulder around to the other. Its open ends
+  // are the two shaft walls. A separate rectangular stem has no shoulders.
+  stemBody(c, stem) {
+    const [x0, y0, x1, y1] = pointsBox(c.light)
+    // A separate upright may already have a flared entry (Serif 古).
+    // Trace the foot between two long vertical sides, independent of its head.
+    if (x1 - x0 <= 2.4 * stem && y1 - y0 > 2 * (x1 - x0)) {
+      const path = segments(c.ops, c.light)
+      const p = path.map(([, pts]) => pts.at(-1)), n = p.length
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, prev = p.at(i - 1), next = p[(j + 1) % n]
+        if (p[i][1] === y0 && p[j][1] === y0 && p[i][0] !== p[j][0] &&
+            p[i][0] === prev[0] && p[j][0] === next[0] && Math.min(prev[1], next[1]) > (y0 + y1) / 2 &&
+            [i, j, (j + 1) % n].every(k => ['M', 'L'].includes(path[k][0]))) return this.contourArc(c, i, j)
       }
     }
+    for (const [a, b] of this.barGaps(c, stem)) {
+      const head = this.contourArc(c, a, b).light
+      const [l, bottom, r, top] = pointsBox(head)
+      if (top !== y1 || r - l > 2.4 * stem || top - bottom < 0.5 * stem ||
+          bottom < Math.min(head[1], head.at(-1)) - 0.15 * stem) continue
+      const body = this.contourArc(c, b, a)
+      if (pointsBox(body.light)[3] <= top - 0.2 * stem) return body
+    }
+    return null
+  }
+
+  // Follow the single arc of 丨 above a cut through its parallel sides.
+  // Match the two actual intersections, including asymmetric entry strokes.
+  strokeEntry(shu, body, top, aspect) {
+    const flat = rings([shu], [shu.light], 12)[0]
+    if (!flat) return null
+    const [, low, , high] = pointsBox(flat)
+    const cut = high - 0.14 * (high - low)
+    const arc = []
+    for (let i = 0; i < flat.length; i += 2) {
+      const j = (i + 2) % flat.length
+      if (flat[i + 1] > cut || flat[j + 1] <= cut) continue
+      if (arc.length) return null
+      const hit = (a, b) => flat[a] + (cut - flat[a + 1]) * (flat[b] - flat[a]) / (flat[b + 1] - flat[a + 1])
+      arc.push([hit(i, j), cut])
+      let k = j
+      while (flat[k + 1] > cut) {
+        arc.push([flat[k], flat[k + 1]])
+        k = (k + 2) % flat.length
+      }
+      arc.push([hit((k + flat.length - 2) % flat.length, k), cut])
+    }
+    if (arc.length < 3) return null
+    const left = Math.min(arc[0][0], arc.at(-1)[0]), width = Math.abs(arc[0][0] - arc.at(-1)[0])
+    const from = body.at(-2), to = body[0], room = top - Math.max(body.at(-1), body[1])
+    if (width <= 1 || Math.abs(to - from) <= 1 || room <= 1) return null
+    if ((to - from) * (arc.at(-1)[0] - arc[0][0]) < 0) arc.reverse()
+    // Fit the two sides to their own shoulders when the crossbar slopes.
+    const sx = Math.abs(to - from) / width
+    return arc.flatMap(([x, y]) => {
+      const u = Math.min(from, to) + (x - left) * sx
+      const t = Math.max(0, Math.min(1, (u - from) / (to - from)))
+      const base = body.at(-1) + t * (body[1] - body.at(-1))
+      return [u, top + (y - high) * Math.min(sx * aspect, (top - base) / (high - cut))]
+    })
+  }
+
+  replaceStemTop(contours, indices, top, stem, attach, aspect = 1) {
+    if (!indices.length) return false
+    const highest = Math.max(...indices.map(i => pointsBox(contours[i].light)[3]))
+    const candidates = indices.filter(i => pointsBox(contours[i].light)[3] === highest)
+    if (candidates.length !== 1) return false
+    const idx = candidates[0], body = this.stemBody(contours[idx], stem)
+    if (!body || top <= Math.max(body.light[1], body.light.at(-1), body.heavy[1], body.heavy.at(-1))) return false
+    const shu = attach || this.excluded('丨') ? null : this.drawnGlyph('丨', true)?.contours[0]
+    const head = pts => attach ? [pts.at(-2), top, pts[0], top] : shu && this.strokeEntry(shu, pts, top, aspect)
+    const light = head(body.light), heavy = head(body.heavy)
+    if (!light || !heavy || light.length !== heavy.length) return false
+    for (let i = 0; i < light.length; i += 2) body.ops.push(['L', 1, false])
+    body.light = Float64Array.from([...body.light, ...light])
+    body.heavy = Float64Array.from([...body.heavy, ...heavy])
+    contours[idx] = body
     return true
   }
 
@@ -12586,13 +12518,8 @@ export class Composer {
               const localStem = stem / Math.max(scaleX, 1e-6)
               const nextContours = part.part.contours.map(c => ({ ...c, light: c.light.slice(), heavy: c.heavy.slice() }))
               const allIdx = nextContours.map((_, i) => i)
-              if (this.extendAttachedTopStem(nextContours, allIdx, part.part.box, localTargetY, localStem)) {
-                const nextBox = [part.part.box[0], part.part.box[1], part.part.box[2], Math.max(part.part.box[3], localTargetY)]
+              if (this.replaceStemTop(nextContours, allIdx, localTargetY, localStem, true)) {
                 part.part = derived(part.part, nextContours, part.part.box)
-                // Keep part.source and part.target unchanged so y <= yNeck stays in place while the extended shaft reaches targetTopY.
-                ny1 = ib[3]
-                // Skip box-stretching for top since contours already reach targetTopY.
-                if (nx0 === ib[0] && ny0 === ib[1] && nx1 === ib[2] && ny1 === ib[3]) return
               } else {
                 ny1 = Math.min(wallOuterY - 0.15 * stem, wallInnerY + 0.50 * stem)
               }
