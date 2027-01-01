@@ -65,6 +65,14 @@ export const RULES = Object.freeze([
     description: 'Seat contents beside the native stem of 乚 and above its returning floor.',
   },
   {
+    id: 'crossed-parts',
+    category: 'layout',
+    ops: ['⿱', '⿻', '⿺', '⿵', '⿴'],
+    witnesses: ['⿱丿⿻⿵冂丿一', '⿱一⿻⺌⿵冂㸚', '⿻丆⿱日乀', '⿳匕⿺丄目八', '⿵乃多', '⿴四土'],
+    retirable: true,
+    description: 'Fit crossing strokes and enclosed parts to the open space between the frame strokes.',
+  },
+  {
     id: 'middle-canopy',
     category: 'layout',
     ops: ['⿳'],
