@@ -2184,8 +2184,6 @@ LEGS_FOOT = 0.63
 LONE_STROKE = 0.5
 #: The smallest cell, across or down, in which crossing strokes are laid out.
 CROSSED_LEAST = 150
-#: The share of 舟 that its head takes over the frame.
-HEAD_SHARE = 0.14
 #: The white between a part and the bar of the 丄 it stands on, as a share of the height.
 CLEAR_OF_BAR = 0.105
 #: How far down the sweep of 更 runs straight, as a share of its height.
@@ -2552,35 +2550,48 @@ def _free_fall(stroke: Part) -> Part:
                          heavy=np.delete(c.heavy, slice(10, 16), axis=0))])
 
 
-def _hull_frame(frame: Part) -> Part:
-    """Turn the left wall of 舟 out below the crossing. A long straight edge needs
-    a control point on the vertical tangent, including the closing edge."""
-    left, bottom, right, top = frame.box
+def _contour_signed_area(pts: np.ndarray) -> float:
+    if len(pts) < 3:
+        return 0.0
+    return 0.5 * float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]))
+
+
+def _boat_frame(donor: Part) -> tuple[Part, Box] | None:
+    """Extract the native outer frame (head tick, curved left wall, right hook wall, crossing bar,
+    and counter holes) from a font's own `舟` outline by dropping only its small inner dots."""
+    if not donor.contours:
+        return None
+    left, bottom, right, top = donor.box
     w, h = right - left, top - bottom
-    contours = []
-    for c in frame.contours:
-        ops, light, heavy = [], [], []
-        j = 0
-        for op in [*c.ops, ("lineTo", 1, False)]:
-            closing = j == len(c.light)
-            if closing and (not c.ops or c.ops[0][0] != "moveTo"):
-                break
-            i = 0 if closing else j
-            bend = (op[0] == "lineTo" and max(c.light[j - 1, 0], c.light[i, 0]) < left + 0.35 * w
-                    and abs(c.light[j - 1, 1] - c.light[i, 1]) > 0.4 * h)
-            if closing and not bend:
-                break
-            ops.append(("qCurveTo", 2, False) if bend else op)
-            for src, dest in ((c.light, light), (c.heavy, heavy)):
-                if bend:
-                    x, y = (src[j - 1] + src[i]) / 2
-                    dest.append((x, min(bottom + 0.33 * h, y)))
-                for x, y in src[i:i + op[1]]:
-                    fall = max(0, 1 - (y - bottom) / (0.65 * h))
-                    dest.append((x - 0.27 * w * fall ** 2 if x < left + 0.35 * w else x, y))
-            j += op[1]
-        contours.append(replace(c, ops=ops, light=np.array(light), heavy=np.array(heavy)))
-    return Part(contours)
+    if not (w > 0 and h > 0):
+        return None
+    areas = [_contour_signed_area(c.light) for c in donor.contours]
+    hull_area = max(areas, key=abs, default=0.0)
+    if hull_area == 0.0:
+        return None
+    hull_sign = 1 if hull_area > 0 else -1
+    kept: list[Contour] = []
+    inner_boxes: list[Box] = []
+    for c, area in zip(donor.contours, areas):
+        cb = c.box
+        cx = ((cb[0] + cb[2]) / 2 - left) / w
+        cy = ((cb[1] + cb[3]) / 2 - bottom) / h
+        cw = (cb[2] - cb[0]) / w
+        ch = (cb[3] - cb[1]) / h
+        same_sign = (area > 0) if hull_sign > 0 else (area < 0)
+        if same_sign and 0.35 <= cx <= 0.65 and cy < 0.78 and cw < 0.30 and ch < 0.42:
+            inner_boxes.append(cb)
+        else:
+            kept.append(c)
+    if not kept or not inner_boxes:
+        return None
+    cavity = (
+        min(b[0] for b in inner_boxes),
+        min(b[1] for b in inner_boxes),
+        max(b[2] for b in inner_boxes),
+        max(b[3] for b in inner_boxes),
+    )
+    return Part(kept), cavity
 
 
 def _head_on_frame(node: Node) -> bool:
@@ -8020,30 +8031,42 @@ class Composer:
         if op == "⿱" and isinstance(b, tuple) and not isinstance(b, Noted) and b[0] == "⿻" and len(b) == 3:
             # The stem of 爾 hangs from its top bar, and the head of 舟 is a short stroke that stands on the frame.
             hangs, stands = a == "一" and b[1] == "⺌", _head_on_frame((op, a, b))
-            if not (hangs or stands) or not has(a):
-                return None
-            bar = self.font.glyph("一")
-            tall = 0.0 if bar is None else (bar.box[3] - bar.box[1]) * thin
-            brow = y1 - tall - 0.02 * h if hangs else y1 - HEAD_SHARE * h
-            body = self._crossed_parts(b[0], list(b[1:]), (x0, y0, x1, brow))
-            if body is None:
+            if not (hangs or stands):
                 return None
             if hangs:
+                if not has(a):
+                    return None
+                bar = self.font.glyph("一")
+                tall = 0.0 if bar is None else (bar.box[3] - bar.box[1]) * thin
+                brow = y1 - tall - 0.02 * h
+                body = self._crossed_parts(b[0], list(b[1:]), (x0, y0, x1, brow))
+                if body is None:
+                    return None
                 body[1].target = (*body[1].target[:3], y1 - tall / 2)
                 return [whole("一", (x0, y1 - tall, x1, y1)), *body]
-            # 舟 has a narrow hull. Keep the crossing bar at the full width.
-            span = round_all(body[:-1])
-            seat = (x0 + 0.215 * w, span[1], x1 - 0.175 * w, span[3])
-            for p in body[:-1]:
-                p.target = mapped(p.target, span, seat)
-            body[0].part = _hull_frame(body[0].part)
-            # The head leans down to the left and ends in the bar of the frame.
-            if not has("丿"):
+            # Use the font's own native 舟 outline (head tick, curved left wall, right hook wall, crossing bar)
+            # with only its inner dots removed, then seat the requested inner operand inside its cavity.
+            donor = self.font.glyph("舟") if "舟" not in self.exclude else None
+            boat = _boat_frame(donor) if donor is not None else None
+            if boat is None:
                 return None
-            head, frame_top = self._bent_sweep(lambda t: (0.52 - 0.09 * t) * w), ink_across(body[:1], 0, x0 + 0.4 * w)
-            foot = (brow if frame_top is None else frame_top[1]) - self._stroke_width("冂", 1) / 2
-            return [Placed(head, head.box, (x0 + head.box[0], foot, x0 + head.box[2], y1), native=self.ink("丿"),
-                           origin="glyph 丿"), *body]
+            frame_part, cavity = boat
+            frame = Placed(frame_part, frame_part.box, region, native=self.ink("舟"), origin="glyph 舟")
+            _, db, _, dt = frame_part.box
+            dh = dt - db
+            rx0, ry0, rx1, ry1 = mapped(cavity, frame_part.box, region)
+            inner_node = b[1][2]
+            if inner_node in ("丿", "㇒", "丨"):
+                low = y0 + min(0.14, (cavity[1] - db) / dh) * h
+                high = y0 + max(0.73, (cavity[3] - db) / dh) * h
+                mid = (rx0 + rx1) / 2
+                half = max((rx1 - rx0) / 2, 0.10 * w)
+                room = (mid - half, low, mid + half, high)
+            elif inner_node == "一":
+                room = (rx0, max(ry0, y0 + 0.52 * h), rx1, ry1)
+            else:
+                room = (rx0, ry0, rx1, ry1)
+            return [frame, *self._node(inner_node, room)]
         if op == "⿻" and b == "一" and _framed(a):
             parts = self._barred_frames([a[1], "一"], region)
             if parts is None:

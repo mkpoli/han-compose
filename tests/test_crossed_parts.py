@@ -2,7 +2,6 @@
 
 import json
 import re
-from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -54,17 +53,26 @@ def _exported(char):
                    for ops, light, heavy in decode_part(record)])
 
 
-def test_hull_curves_the_closing_edge_without_changing_the_frame_source():
-    c = _fixture("sans")
-    wall = c.font.glyph("一").contours[0]
-    # A long wall on the left, with a separate wall to the right.
-    left = replace(wall, light=wall.light * [0.1, 10], heavy=wall.heavy * [0.1, 10])
-    right = replace(left, light=left.light + [800, 0], heavy=left.heavy + [800, 0])
-    result = C._hull_frame(C.Part([left, right]))
-    assert sum(op == "qCurveTo" for op, _, _ in result.contours[0].ops) == 2
-    assert result.box[0] < -100
-    assert len(left.ops) == 4
-    np.testing.assert_array_equal(result.contours[1].light, right.light)
+def test_boat_frame_uses_native_outline_and_drops_only_inner_dots():
+    def rect(x0, y0, x1, y1):
+        pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=float)
+        ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)]
+        return C.Contour(ops, pts, pts.copy(), (80.0, 80.0))
+
+    donor = C.Part([
+        rect(240, 650, 780, 720),  # top bar
+        rect(50, 330, 950, 400),   # crossing bar
+        rect(40, -80, 280, 720),   # left curved wall
+        rect(580, -80, 820, 720),  # right hook wall
+        rect(410, 690, 550, 840),  # head tick
+        rect(420, 430, 560, 600),  # upper inner dot (dropped)
+        rect(450, 50, 540, 290),   # lower inner dot (dropped)
+    ])
+    res = C._boat_frame(donor)
+    assert res is not None
+    frame, cavity = res
+    assert len(frame.contours) == 5
+    assert cavity == (420.0, 50.0, 560.0, 600.0)
 
 
 def test_woodblock_free_fall_keeps_tip_and_other_outlines():

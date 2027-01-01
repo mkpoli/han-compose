@@ -13,6 +13,15 @@ const GLYPHS = {
   '㇏': [box(100, -80, 900, 500)],
   丷: [box(200, 500, 300, 700), box(700, 500, 800, 700)],
   冂: [box(100, 740, 900, 820), box(100, -80, 180, 820), box(820, -80, 900, 820)],
+  舟: [
+    box(240, 650, 780, 720), // top bar
+    box(50, 330, 950, 400),  // crossing bar
+    box(40, -80, 280, 720),  // left curved wall
+    box(580, -80, 820, 720), // right hook wall
+    box(410, 690, 550, 840), // head tick
+    box(420, 430, 560, 600), // upper inner dot (dropped)
+    box(450, 50, 540, 290),  // lower inner dot (dropped)
+  ],
   乃: [box(50, -80, 950, 820)],
 }
 class Fixture extends Composer {
@@ -53,12 +62,15 @@ test('other parts keep the ordinary layouts', () => {
   expect(crossed(['⿺', '丄', '目'], { exclude: ['一'] })).toBeNull()
 })
 
-test('the stem of 爾 reaches the bar over it, and the head of 舟 stands on its frame', () => {
+test('the stem of 爾 reaches the bar over it, and 舟 uses the native 舟 outline with inner dots dropped', () => {
   const [bar, , stem] = crossed(['⿱', '一', ['⿻', '⺌', ['⿵', '冂', '㸚']]])
   expect(stem.target[3]).toBeGreaterThan(bar.target[1])
-  const [head, frame] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
-  expect(head.target[1]).toBeLessThan(frame.target[3])
-  expect(head.target[3]).toBeGreaterThan(frame.target[3])
+  const [frame, inner] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
+  expect(frame.origin).toBe('glyph 舟')
+  expect(frame.part.contours).toHaveLength(5)
+  expect(inner.origin).toBe('node "丿"')
+  expect(inner.target[1]).toBeGreaterThan(frame.target[1])
+  expect(inner.target[3]).toBeLessThan(frame.target[3])
 })
 
 test('a tiny cell keeps the ordinary layout', () => {
@@ -98,13 +110,10 @@ test('the part in 乃 leaves room at the knee and hook in every face', () => {
   }
 })
 
-test('舟 bends both edges of the left wall, including its closing line', () => {
-  const [, frame] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
-  const [, left, right] = frame.part.contours
-  expect(left.ops.filter(([cmd]) => cmd === 'Q')).toHaveLength(2)
-  expect(Math.min(...left.light)).toBeLessThan(-80)
-  expect(right.light).toEqual(GLYPHS.冂[2].light)
-  expect(GLYPHS.冂[1].ops).toHaveLength(4)
+test('舟 keeps outer frame contours and counter holes while dropping only inner dots', () => {
+  const [frame] = crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']])
+  expect(frame.part.contours).toHaveLength(5)
+  expect(crossed(['⿱', '丿', ['⿻', ['⿵', '冂', '丿'], '一']], { exclude: ['舟'] })).toBeNull()
 })
 
 test('the Woodblock stroke keeps its tip and loses only the left entry tick', () => {

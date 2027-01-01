@@ -974,8 +974,6 @@ const LEGS_FOOT = 0.63
 const LONE_STROKE = 0.5
 /** The smallest cell, across or down, in which crossing strokes are laid out. */
 const CROSSED_LEAST = 150
-/** The share of 舟 that its head takes over the frame. */
-const HEAD_SHARE = 0.14
 /** The white between a part and the bar of the 丄 it stands on, as a share of the height. */
 const CLEAR_OF_BAR = 0.105
 /** How far down the sweep of 更 runs straight, as a share of its height. */
@@ -1009,32 +1007,42 @@ function freeFall(stroke) {
   return derived(stroke, [{ ...c, ops: [...c.ops.slice(0, 4), ...c.ops.slice(10)], light: trim(c.light), heavy: trim(c.heavy) }])
 }
 
-/** The left wall of 舟 turns out below the crossing. A long straight edge
- *  needs a control point on the vertical tangent, including the closing edge. */
-function hullFrame(frame) {
-  const [l, b, r, t] = frame.box, w = r - l, h = t - b
-  const contours = frame.contours.map(c => {
-    const ops = [], light = [], heavy = []
-    let j = 0
-    for (const op of [...c.ops, ['L', 1]]) {
-      const closing = j === c.light.length, i = closing ? 0 : j
-      if (closing && c.ops[0]?.[0] !== 'M') break
-      const bend = op[0] === 'L' && Math.max(c.light[j - 2], c.light[i]) < l + 0.35 * w &&
-        Math.abs(c.light[j - 1] - c.light[i + 1]) > 0.4 * h
-      if (closing && !bend) break
-      ops.push(bend ? ['Q', 2, false] : op)
-      for (const [src, dest] of [[c.light, light], [c.heavy, heavy]]) {
-        if (bend) dest.push((src[j - 2] + src[i]) / 2, Math.min(b + 0.33 * h, (src[j - 1] + src[i + 1]) / 2))
-        for (let k = i; k < i + 2 * op[1]; k += 2) {
-          const x = src[k], y = src[k + 1], fall = Math.max(0, 1 - (y - b) / (0.65 * h))
-          dest.push(x < l + 0.35 * w ? x - 0.27 * w * fall ** 2 : x, y)
-        }
-      }
-      j += 2 * op[1]
-    }
-    return { ...c, ops, light: Float64Array.from(light), heavy: Float64Array.from(heavy) }
+/** Signed shoelace area of a flat [x0, y0, x1, y1, ...] point array. */
+function contourSignedArea(pts) {
+  let area = 0
+  const n = pts.length / 2
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    area += pts[2 * i] * pts[2 * j + 1] - pts[2 * j] * pts[2 * i + 1]
+  }
+  return area / 2
+}
+
+/** Extract the native outer frame (head tick, curved left wall, right hook wall, crossing bar,
+ *  and any counter holes) from a font's own `舟` outline by dropping only its small inner dots. */
+function boatFrame(donor) {
+  if (!donor?.contours?.length) return null
+  const [l, b, r, t] = donor.box, w = r - l, h = t - b
+  if (!(w > 0 && h > 0)) return null
+  let maxAbs = 0, hullSign = 0
+  const areas = donor.contours.map(c => {
+    const a = contourSignedArea(c.light)
+    if (Math.abs(a) > maxAbs) { maxAbs = Math.abs(a); hullSign = Math.sign(a) }
+    return a
   })
-  return derived(frame, contours)
+  if (!hullSign) return null
+  const kept = [], innerBoxes = []
+  for (let i = 0; i < donor.contours.length; i++) {
+    const c = donor.contours[i], cb = pointsBox(c.light)
+    const cx = ((cb[0] + cb[2]) / 2 - l) / w, cy = ((cb[1] + cb[3]) / 2 - b) / h
+    const cw = (cb[2] - cb[0]) / w, ch = (cb[3] - cb[1]) / h
+    const isInnerDot = Math.sign(areas[i]) === hullSign && cx >= 0.35 && cx <= 0.65 && cy < 0.78 && cw < 0.30 && ch < 0.42
+    if (isInnerDot) innerBoxes.push(cb)
+    else kept.push(c)
+  }
+  if (!kept.length || !innerBoxes.length) return null
+  const cavity = innerBoxes.reduce((acc, box) => union([acc, box]), [Infinity, Infinity, -Infinity, -Infinity])
+  return { frame: derived(donor, kept), cavity }
 }
 
 /** 㸚 is two 爻 side by side. */
@@ -2196,6 +2204,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
+    if (headOnFrame(node)) out.add('舟')
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
     for (const char of baMiWuSources(key, style)) out.add(char)
@@ -14467,25 +14476,38 @@ export class Composer {
     if (node[0] === '⿱' && Array.isArray(b) && !b.note && b[0] === '⿻' && b.length === 3) {
       // The stem of 爾 hangs from its top bar, and the head of 舟 is a short stroke that stands on the frame.
       const hangs = a === '一' && b[1] === '⺌', stands = headOnFrame(node)
-      if (!hangs && !stands || !has(a)) return null
-      const bar = this.glyph('一')?.box, tall = bar ? (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000)) : 0
-      const brow = hangs ? y1 - tall - 0.02 * h : y1 - HEAD_SHARE * h
-      const body = this.crossedParts(b, b.slice(1), [x0, y0, x1, brow])
-      if (!body) return null
+      if (!hangs && !stands) return null
       if (hangs) {
+        if (!has(a)) return null
+        const bar = this.glyph('一')?.box, tall = bar ? (bar[3] - bar[1]) * Math.min(1, Math.sqrt(w / 1000)) : 0
+        const brow = y1 - tall - 0.02 * h
+        const body = this.crossedParts(b, b.slice(1), [x0, y0, x1, brow])
+        if (!body) return null
         body[1].target[3] = y1 - tall / 2
         return [whole('一', [x0, y1 - tall, x1, y1]), ...body]
       }
-      // 舟 has a narrow hull. Keep the crossing bar at the full width.
-      const hull = body.slice(0, -1), span = union(hull.map(p => p.target))
-      const seat = [x0 + 0.215 * w, span[1], x1 - 0.175 * w, span[3]]
-      for (const p of hull) p.target = mapped(p.target, span, seat)
-      const wall = hull[0]
-      wall.part = hullFrame(wall.part)
-      // The head leans down to the left and ends in the bar of the frame.
-      if (!has('丿')) return null
-      const head = this.bentSweep(t => (0.52 - 0.09 * t) * w), top = inkAcross(body.slice(0, 1), 0, x0 + 0.4 * w)?.[1] ?? brow
-      return [placed(head, head.box, [x0 + head.box[0], top - this.strokeWidth('冂', 1) / 2, x0 + head.box[2], y1], this.ink('丿'), 'glyph 丿'), ...body]
+      // Use the font's own native 舟 outline (head tick, curved left wall, right hook wall, crossing bar)
+      // with only its inner dots removed, then seat the requested inner operand inside its cavity.
+      const donor = !this.excluded('舟') ? this.glyph('舟') : null
+      const boat = donor ? boatFrame(donor) : null
+      if (!boat) return null
+      const frame = placed(boat.frame, boat.frame.box, region, this.ink('舟'), 'glyph 舟')
+      const [, db, , dt] = boat.frame.box, dh = dt - db
+      const room = mapped(boat.cavity, boat.frame.box, region)
+      const innerNode = b[1][2]
+      // A lone vertical/falling stroke (丿, 丨) spans both upper and lower bays of the hull cleanly.
+      if (innerNode === '丿' || innerNode === '㇒' || innerNode === '丨') {
+        const low = y0 + Math.min(0.14, (boat.cavity[1] - db) / dh) * h
+        const high = y0 + Math.max(0.73, (boat.cavity[3] - db) / dh) * h
+        const mid = (room[0] + room[2]) / 2, half = Math.max((room[2] - room[0]) / 2, 0.10 * w)
+        room[0] = mid - half
+        room[1] = low
+        room[2] = mid + half
+        room[3] = high
+      } else if (innerNode === '一') {
+        room[1] = Math.max(room[1], y0 + 0.52 * h)
+      }
+      return [frame, ...this.node(innerNode, room)]
     }
     if (node[0] === '⿻' && b === '一' && framed(a)) {
       const parts = this.barredFrames([a[1], '一'], region)
