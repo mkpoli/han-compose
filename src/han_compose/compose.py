@@ -6210,7 +6210,12 @@ class Composer:
                 # A variant mark draws its operand as it is (`VARIANT`): the pair under it is marked.
                 while isinstance(child, tuple) and len(child) == 2 and child[0] == VARIANT:
                     child = child[1]
-                if isinstance(child, tuple) and len(child) == 3 and AXIS.get(child[0]) == AXIS[op]:
+                child_axis = (
+                    1 if (isinstance(child, tuple) and len(child) == 3 and child[0] == "⿵"
+                          and isinstance(child[1], str) and child[1] in ROOF_OUTERS)
+                    else (AXIS.get(child[0]) if isinstance(child, tuple) else None)
+                )
+                if isinstance(child, tuple) and len(child) == 3 and child_axis == AXIS[op]:
                     self._beside_rows[id(child)] = child
         flanking_pair = (op == "⿲" and len(children) == 3
                          and isinstance(children[0], str) and isinstance(children[2], str)
@@ -6346,6 +6351,12 @@ class Composer:
             filled = self._filled_frame(children, region)
             if filled is not None:
                 return filled
+            if isinstance(children[0], str) and children[0] in ROOF_OUTERS:
+                if self.hosted and self.layout is not None and len(children) == 2:
+                    learned = self._learned("⿱", children, None if at_root else region, contact=contact)
+                    if learned is not None:
+                        return learned
+                return self._shares("⿱", children, region, at_root, contact=contact)
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant

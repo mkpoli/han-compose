@@ -4841,7 +4841,7 @@ export class Composer {
         }
         return
       }
-      const op = node[0], kids = node.slice(1)
+      const kids = node.slice(1), op = node[0] === '⿵' && this.roof(kids[0]) ? '⿱' : node[0]
       if (op in this.AXIS) {
         // The top of a stacked description is one part over many; the reference design gives it
         // less than a third of the height.
@@ -5096,7 +5096,7 @@ export class Composer {
         for (const leaf of inner) out.push({ ...leaf, index: out.length })
         return
       }
-      const op = node[0], kids = node.slice(1)
+      const kids = node.slice(1), op = node[0] === '⿵' && this.roof(kids[0]) ? '⿱' : node[0]
       const alphaLines = alphabeticLines(node)
       if (alphaLines) {
         const parts = alphabeticBlockParts(this, alphaLines, region, atRoot)
@@ -7102,7 +7102,8 @@ export class Composer {
     if (this.beside.has(node)) this.beside.add(children)
     if (op in this.AXIS) for (let child of children) {
       while (Array.isArray(child) && child.length === 2 && child[0] === VARIANT) child = child[1]
-      if (Array.isArray(child) && child.length === 3 && this.AXIS[child[0]] === this.AXIS[op]) this.beside.add(child)
+      const childAxis = Array.isArray(child) ? (child[0] === '⿵' && this.roof(child[1]) ? 1 : this.AXIS[child[0]]) : undefined
+      if (Array.isArray(child) && child.length === 3 && childAxis === this.AXIS[op]) this.beside.add(child)
     }
     const pairOfTian = tianPair(op, children, region, this.fontStyle, this.exclude)
     if (pairOfTian) return this.flatten(pairOfTian)
@@ -7160,7 +7161,7 @@ export class Composer {
     // the roof stretches over the whole cell and the bar lands in the slot between its feet. The
     // stack is laid out from its two operands; written ⿱, the same pair also spells 𠓛, whose
     // glyph is the font's cut of it.
-    if (atRoot && op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown, contact)
+    if (op === '⿵' && this.roof(children[0])) return this.shares('⿱', children, region, atRoot, crown, contact)
     if (!this.separate && this.rowHoldsEnclosure(node)) {
       const adopted = this.enclosureRow(op, children, region)
       if (adopted) return adopted

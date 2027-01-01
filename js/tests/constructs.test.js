@@ -238,6 +238,13 @@ describe('a roof over its part', () => {
     expect(bar[3]).toBeLessThan(enter[1])
   })
 
+  it('draws nested roof ⿵ (e.g. inside ⿳ or ⿰) as a stack rather than crushing the inner part', () => {
+    const nestedRoof = roof().compose('⿳一⿵入一一'), nestedStack = roof().compose('⿳一⿱入一一')
+    expect(nestedRoof.map(part => [part.origin, part.target])).toEqual(nestedStack.map(part => [part.origin, part.target]))
+    const [, enter, bar] = nestedRoof.map(part => part.target)
+    expect(bar[3]).toBeLessThan(enter[1])
+  })
+
   it('keeps a frame enclosing its part', () => {
     const enclosed = roof().compose('⿵冂一'), stacked = roof().compose('⿱冂一')
     expect(enclosed.map(part => part.target)).not.toEqual(stacked.map(part => part.target))
