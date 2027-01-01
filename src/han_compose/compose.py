@@ -1944,6 +1944,18 @@ def _is_stroke(node: Node) -> bool:
     return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
 
 
+def _only_strokes(node: Node) -> bool:
+    """Whether a part is one stroke or built from single strokes alone."""
+    node = _unwrap_variant(node)
+    return all(map(_only_strokes, node[1:])) if isinstance(node, tuple) else _is_stroke(node)
+
+
+def _is_scrap(room: Box | None, region: Box) -> bool:
+    """Whether an opening is missing or too small to hold a part."""
+    return (room is None or room[2] - room[0] < LEAST_OPENING * (region[2] - region[0])
+            or room[3] - room[1] < LEAST_OPENING * (region[3] - region[1]))
+
+
 def _unwrap_variant(node: Node) -> Node:
     """Strip leading `〾` variant marks from `node`."""
     while isinstance(node, tuple) and len(node) == 2 and node[0] == VARIANT:
@@ -2239,6 +2251,10 @@ COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
 #: The least white between a swept foot and the part it holds, in shares of the smaller side of the glyph
 #: it belongs to, and the grid it is measured on.
 SWEEP_CLEAR, SETTLE_SIZE = 0.032, 96
+#: The least share of a region's width and height an opening takes to hold a part inside a roofed ⿺ holder.
+LEAST_OPENING = 0.3
+#: Enclosures whose outer frame roofs or closes the upper-right, leaving a built ⿺ holder no foot to wrap.
+ROOFED_ENCLOSURES = frozenset("⿸⿹⿵⿴⿷")
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
@@ -6631,12 +6647,16 @@ class Composer:
             return None
         groups = []
         outer_hosted = False
+        built_up = False
         outer_bay = None
         inner_fitted = False
         for i, child in enumerate(children):
             box = boxes[i]
             # A ⿴ frame with a single closed counter (such as 尸, 戸, 巳) has one unambiguous
             # interior box: placing the inner operand outside belongs to ⿸.
+            if (op == "⿺" and built_up and self._is_roofed_holder(children[0]) and not _only_strokes(children[1])
+                    and _is_scrap(self._room(op, groups[0], region or self.face), region or self.face)):
+                return self._beside_no_foot(children, region or self.face)
             has_kept_room = outer_hosted and self._enclosed_room(op, children[0], groups[0]) is not None
             if i == 1 and op == "⿵":
                 jiong_inner = self._jiong_bar_inner(children, groups[0], region or self.face)
@@ -6758,6 +6778,7 @@ class Composer:
                             if stretch > STRETCH:
                                 group[0].target = fitted(group[0].source, box, stretch)
                         groups.append(self._fill_cell(child, group, box, children) if op in AXIS and self._narrow_row(children) else group)
+                        built_up = i == 0 and len(group) > 1
                 continue
             drawn, k = part
             source = drawn.pieces[k]
@@ -6772,13 +6793,7 @@ class Composer:
                     if opening is not None:
                         box = (opening[0], opening[1], min(opening[2], box[2]), min(opening[3], box[3]))
                 else:
-                    # A part drawn alone that does not sweep under the other (瓜, whose last stroke
-                    # falls short of 交 in 㼎) stands beside it.
-                    # The enclosure owns the clearance of this substitute row.
-                    count = len(self._columns)
-                    pair = self._node(("⿰", *children), region or self.face)
-                    del self._columns[count:]
-                    return pair
+                    return self._beside_no_foot(children, region or self.face)
             if op in ENCLOSE and i == 1 and all(p.origin.startswith("glyph") for p in groups[0]):
                 # The enclosing part is a bare glyph, drawn for standing alone: the opening its
                 # strokes leave is far smaller than a designer's (龵's sweep over 目 in 看). The
@@ -8077,6 +8092,18 @@ class Composer:
             room = self._ink_room(op, [frame], frame.target, 80, "quadrant" if adjacent else "side")
             if room is None or any(room[0] < b[2] and room[2] > b[0] and room[1] < b[3] and room[3] > b[1] for b in rooms):
                 return None
+            if (
+                op == "⿺"
+                and isinstance(node, tuple)
+                and node[0] == "⿺"
+                and self._is_roofed_holder(node[1])
+                and not _only_strokes(node[2])
+                and (
+                    room[2] - room[0] < 0.25 * (frame.target[2] - frame.target[0])
+                    or room[3] - room[1] < 0.25 * (frame.target[3] - frame.target[1])
+                )
+            ):
+                return None
             rooms.append(room)
         rooms = [_shrunk(room, OPENING_SHARE) for room in rooms]
         if len(slots) == 2 and key(slots[0][1]) == key(slots[1][1]):
@@ -9255,6 +9282,23 @@ class Composer:
         target = mapped(part.box, donor.box, region)
         return [Placed(part, part.box, target, native=self.ink("𢦏"), origin=f"{outer} from 𢦏")]
 
+    def _is_roofed_holder(self, node: Node) -> bool:
+        """Whether a built-up holder is a roofed/closed enclosure (directly or via its decomposition)."""
+        n = _unwrap_variant(node)
+        if isinstance(n, tuple):
+            return bool(n) and n[0] in ROOFED_ENCLOSURES
+        seq = self.sequences.get(n) if isinstance(n, str) else None
+        return bool(seq and seq[0] in ROOFED_ENCLOSURES)
+
+    def _beside_no_foot(self, children: list[Node], region: Box) -> list[Placed]:
+        """The two parts of a ⿺ whose outer part has no foot to draw out under the other, side by side.
+        The row stands for an enclosure, so its clearance belongs to the enclosure."""
+        count = len(self._columns)
+        pair = self._node(("⿰", *children), region)
+        # A row inside either part holds fewer parts than the pair, and keeps its own clearance.
+        self._columns[count:] = [row for row in self._columns[count:] if sum(map(len, row)) < len(pair)]
+        return pair
+
     def _swept_under(self, children: list[Node], outer: list[Placed], region: Box) -> tuple[list[Placed], Box] | None:
         """A glyph round the lower left of another part inside a larger description, swept under it as
         it is at the root (⿺尧丶 beside 火): its parts, and the box the layout gives the part it
@@ -9523,6 +9567,11 @@ class Composer:
                 cut = held if room is None else (max(room[0], held[0]), max(room[1], held[1]),
                                                  min(room[2], held[2]), min(room[3], held[3]))
                 room = cut if cut[0] < cut[2] and cut[1] < cut[3] else room or held
+            elif (op == "⿺" and len(outer) >= 1 and self.hosted and self._is_roofed_holder(children[0])
+                  and not _only_strokes(children[1]) and _is_scrap(room, region)):
+                # A roofed/closed enclosure built from several parts (⿸尸十, ⿸虍攵) has no foot of its own
+                # to draw out: where it leaves the held part only a scrap, the two stand side by side.
+                return self._beside_no_foot(children, region)
 
             fallback = room is None
             fit_bounds = room
