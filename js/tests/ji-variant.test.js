@@ -11,10 +11,13 @@ function make(fontStyle, exclude = [], own = null) {
     { fontStyle, exclude })
 }
 
-for (const face of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
-  test(face + ' has two bars attached to one continuous upright below 白', () => {
+const ALL_FACES = ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']
+
+for (const face of ALL_FACES) {
+  test(face + ' has two bars attached to one continuous upright below 白 without foreign fallback', () => {
     const composer = make(face)
     const glyph = composer.glyph(ji)
+    expect(glyph).toBeTruthy()
     const left = glyph.contours.filter(c => {
       const [x, y, right, top] = pointsBox(c.light)
       return x < 200 && right < 535 && y < 0 && top > 640
@@ -34,10 +37,19 @@ for (const face of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
   })
 }
 
-test('a supplied native outline wins, a bundled one yields and adjacent selectors stay untouched', () => {
-  expect(make('regular', [], fish).glyphRecord(ji)).toBe(fish.G)
-  const bundled = { G: { ...fish.G, bundled: true, v: 0 } }
-  expect(make('regular', [], bundled).glyphRecord(ji)).toBe(make('regular').glyphRecord(ji))
+test('a supplied native outline wins; bundled or foreign fallbacks never win; adjacent selectors stay untouched', () => {
+  for (const face of ALL_FACES) {
+    expect(make(face, [], fish).glyphRecord(ji)).toBe(fish.G)
+    const bundled = { G: { ...fish.G, bundled: true, v: 0 } }
+    expect(make(face, [], bundled).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
+    const foreignRec = { ...fish, f: 1 }
+    expect(make(face, [], foreignRec).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
+    const foreignGlyph = { G: { ...fish.G, f: 1, v: 0 } }
+    expect(make(face, [], foreignGlyph).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
+    // When a donor is excluded, never fall back to a foreign or bundled record.
+    expect(make(face, ['丨'], foreignRec).glyphRecord(ji)).toBeFalsy()
+    expect(make(face, ['丨'], foreignGlyph).glyphRecord(ji)).toBeFalsy()
+    expect(make(face, ['丨'], bundled).glyphRecord(ji)).toBeFalsy()
+  }
   for (const key of ['卽', '卽\u{E0100}', '卽\u{E0101}']) expect(make('regular').glyph(key)).toBeFalsy()
-  for (const face of ['sans', 'serif']) expect(make(face).glyphRecord(ji)).toBeFalsy()
 })

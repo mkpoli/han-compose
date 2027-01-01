@@ -2775,7 +2775,9 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const raw = this.data.rec(mapped, glyph)
+    const cleanRaw = mapped === '卽\u{E0102}' && raw && (raw.f || raw.G?.f || raw.G?.bundled) ? null : raw
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? cleanRaw ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -2867,9 +2869,9 @@ export class Composer {
     }
     let own = this.data.rec(key, true)
     const hooked = key === '負\u{E0102}'
-    if (key === '卽\u{E0102}' && (!own?.G || own.G.bundled) && Object.hasOwn(jiVariant, this.fontStyle)) {
+    if (key === '卽\u{E0102}' && (!own?.G || own.G.bundled || own.f || own.G.f) && Object.hasOwn(jiVariant, this.fontStyle)) {
       const donors = this.fontStyle === 'fangsong' ? '即白丨二' : '卽丨二'
-      if (![...donors].some(this.excluded)) own = { G: jiVariant[this.fontStyle] }
+      own = [...donors].some(this.excluded) ? null : { G: jiVariant[this.fontStyle] }
     }
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}
@@ -2880,7 +2882,7 @@ export class Composer {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
-    if (!own?.G || own.f) return null
+    if (!own?.G || own.f || own.G.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }

@@ -35,6 +35,7 @@ A side-by-side pair over a part with one middle stem is seated either side of it
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import math
@@ -92,6 +93,20 @@ from .yen_forms import (
 )
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
+_JI_VARIANT_KEY = "卽\U000E0102"
+_JI_VARIANT_PATH = Path(__file__).with_name("ji-variant.json")
+_JI_VARIANT: dict[str, dict] = json.loads(_JI_VARIANT_PATH.read_text(encoding="utf-8")) if _JI_VARIANT_PATH.exists() else {}
+
+
+def _decode_part_record(record: dict) -> Part:
+    """Decode a quantized part record (`ji-variant.json`) into a native `Part` (zero foreign fallback)."""
+    width = tuple(float(v) for v in record["w"]) if "w" in record else None
+    contours = []
+    for ops, light_b64, delta_b64 in record["p"]:
+        lo = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2)
+        d = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2)
+        contours.append(Contour(ops, lo / 4.0, (lo + d) / 4.0, width))
+    return Part(contours)
 
 # Generated from the pinned BabelStone IDS catalog; see docs/pyramid-glyphs.md.
 _PYRAMID_GLYPHS = {
@@ -1517,13 +1532,16 @@ class Font:
         return [char + chr(selector) for (point, selector), name in sorted(self.variants.items())
                 if point == ord(char) and name is not None and name != base]
 
+    def _has_ji_variant(self, char: str) -> bool:
+        return char == _JI_VARIANT_KEY and self.style.name in _JI_VARIANT
+
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
-        return self._name(char) is not None
+        return self._name(char) is not None or self._has_ji_variant(char)
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if self._name(char) is not None:
+        if self._name(char) is not None or self._has_ji_variant(char):
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1533,7 +1551,9 @@ class Font:
 
     def has(self, char: str) -> bool:
         char = full_form(char) or char
-        return self._name(char) is not None or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
+        return self._name(char) is not None or self._has_ji_variant(char) or (
+            len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)
+        )
 
     @cached_property
     def sha256(self) -> str:
@@ -1544,7 +1564,7 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None:
+        if self._name(char) is not None or self._has_ji_variant(char):
             return self.sha256
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1561,7 +1581,9 @@ class Font:
             return self.glyph(whole)
         part = None
         name = self._name(char)
-        if name is None and len(char) == 1:
+        if name is None and self._has_ji_variant(char):
+            part = _decode_part_record(_JI_VARIANT[self.style.name])
+        elif name is None and len(char) == 1:
             for fallback in self.fallbacks:
                 if ord(char) in fallback.cmap:
                     scale = fallback.scale
