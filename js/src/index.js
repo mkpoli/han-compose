@@ -26,10 +26,11 @@ export { isPua, isPuaCodePoint, puaCodePoint, puaFrame, formatPuaNotice } from '
 export { drawingSvg, EMOJI_CUT_MATRIX, emojiTransform } from './drawing-svg.js'
 export { groupParts } from './group-parts.js'
 export { pyramidOnBase, pyramidRows } from './pyramid-rows.js'
-export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, isSpace, isComponent, isLetter, isMark, isMarks } from './tree.js'
+export { parseDescription, splitDescription, writeDescription, isNode, isEmpty, isSpace, isComponent, isLetter, isMark, isMarks, gaModifierAt, isGAModifier, parseContactModifier } from './tree.js'
 export { pyramidSequence, pyramidCount } from './pyramid-sequence.js'
 export { emojiPrefix, emojiSlots } from './emoji.js'
 export { tokens } from './tokens.js'
+export { composeText } from './text.js'
 export { characterScript, treeScript } from './scripts.js'
 export { partScript } from './part-script.js'
 
@@ -42,13 +43,14 @@ export { partScript } from './part-script.js'
  * @property {string[]} [leaves] The leaves of the sequence in reading order, an empty slot as ⬚.
  * @property {number[] | null} [stroke] The stroke widths the drawing is weighted to, across x and y.
  * @property {string[]} [approximate] Operators drawn by rooms and turns of this port's own choosing.
+ * @property {{ sequence: string, how: 'exact' | 'similar' | 'cut' | 'none', took: string }[]} [subtractions] Each subtraction (㇯眞丶) whose second operand the character does not name once: what was taken out, as the stroke itself, one like it, or a place cut out of the ink.
  * @property {boolean} [kanjivg] Whether a part was cut along KanjiVG's groups, so the drawing is shared alike (CC BY-SA 3.0).
  * @property {{ leaf: number, origin: string, box: number[], d: string, cut?: boolean, operandOnly?: boolean, strokes?: [number, number[]][] }[]} [parts] Each drawn part: the leaf it stands under, where it came from, its box and its path, and the source stroke groups it was cut along. An operandOnly piece belongs to an editable subtraction and is already accounted for in the visible path.
  * @property {string[]} [origins] Where each drawn part came from, in reading order.
  * @property {{ capped: boolean }} [normalization] Whether operand normalization hit its limit.
  * @property {boolean} [cells] Whether the composition uses cell layout.
  * @property {string[]} [missing] Characters the drawing needed but the export could not draw.
- * @property {{ text: string, box: number[], leaf: number, part: number, flip?: [boolean, boolean], cut?: boolean, restored?: boolean }[]} [emoji] Each Emoji part, drawn as text in its box; `part` is its piece in `parts` when the parts could be told apart.
+ * @property {{ text: string, box: number[], leaf: number, part: number, flip?: [boolean, boolean], turn?: number, cut?: boolean, restored?: boolean }[]} [emoji] Each Emoji part, drawn as text in its box; `part` is its piece in `parts` when the parts could be told apart.
  * @property {import('./pua.js').PuaItem[]} [pua] Unhandled Private Use Area items, drawn as labelled PUA frames in their layout boxes.
  */
 
@@ -221,6 +223,7 @@ export const dataUrls = {
   'sources/jurchen/outlines.json.gz': dataUrl('sources/jurchen/outlines.json.gz'),
   'sources/regular-latin/outlines.json.gz': dataUrl('sources/regular-latin/outlines.json.gz'),
   'sources/woodblock-katakana/outlines.json.gz': dataUrl('sources/woodblock-katakana/outlines.json.gz'),
+  'sources/text-marks/outlines.json.gz': dataUrl('sources/text-marks/outlines.json.gz'),
   'sources/palette/outlines.json.gz': dataUrl('sources/palette/outlines.json.gz'),
   'numbered-sans-outlines.json.gz': dataUrl('numbered-sans-outlines.json.gz'),
   'numbered-five-context.json': dataUrl('numbered-five-context.json'),

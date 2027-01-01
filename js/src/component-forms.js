@@ -24,6 +24,7 @@ import pieNetForms from './pie-net-forms.json' with { type: 'json' }
 import u26222Fangsong from './u26222-fangsong.json' with { type: 'json' }
 import u322c4Forms from './u322c4-forms.json' with { type: 'json' }
 import wuMinusGunForms from './wu-minus-gun-forms.json' with { type: 'json' }
+import openKouChongForms from './open-kou-chong-forms.json' with { type: 'json' }
 import slantedShanForms from './slanted-shan-forms.json' with { type: 'json' }
 import gateJambForms from './gate-jamb-forms.json' with { type: 'json' }
 import shiSurroundForms from './shi-surround-forms.json' with { type: 'json' }
@@ -118,7 +119,9 @@ for (const [style, lengths] of Object.entries(tianForms)) {
 for (const [style, characters] of Object.entries(dotForms.dots)) {
   for (const [char, pair] of Object.entries(characters)) {
     pair.forEach((contours, i) => {
-      const form = { ...formOf([contours]), atomic: true }
+      // Noto JP maps the first orientation to the base and the second to VS18.
+      const master = style === 'sans' || style === 'serif' ? (i ? char + '\u{E0101}' : char) : null
+      const form = { ...formOf([contours]), atomic: true, master }
       for (const selector of [0xE0100 + i, 0xE0102 + i]) {
         (styles[style] ??= new Map()).set(char + String.fromCodePoint(selector), form)
       }
@@ -258,6 +261,10 @@ for (const [style, groups] of Object.entries(slantedShanForms)) {
   const map = styles[style] ??= new Map()
   map.set('㇯屿与', entry)
   map.set('㇯岐支', entry)
+}
+// 𭕿: 䖝 without the upper bar of its 口, for the faces whose font has no 𭕿.
+for (const [style, { donor, contours }] of Object.entries(openKouChongForms)) {
+  ;(styles[style] ??= new Map()).set('𭕿', { ...formOf([contours]), atomic: true, native: true, donors: [donor], rootBox: constants.face })
 }
 // Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
 const GATE_LEFT_SPECS = [
@@ -565,7 +572,8 @@ export function componentParts(text, region = constants.face, style = 'sans', at
   const origin = form.origin ?? (editorial ? `${editorial} editorial (${font}): ${text}`
     : text === '⿰冫⿱丿丶' || text === '⿰冫⿾冫' ? 'four-dot repetition' : `${font}: ${text}`)
   if (tianLength(text) && parts.length === 1) tian(parts[0])
-  return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true }))
+  return parts.map(part => ({ ...placed(part, part.box, mapped(part.box, frame, target), ink, origin), fixed: true,
+    ...(!atRoot && form.master && !exclude?.has(text) && !exclude?.has(text[0]) ? { dotMaster: form.master } : {}) }))
 }
 // Placement is independent of the two first-stroke lengths.
 export function tianPair(op, children, region, style, exclude) {

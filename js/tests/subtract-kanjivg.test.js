@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
 import { character, files, records, shards } from './fixtures/small-export.js'
+import { strokesOf } from '../src/subtract.js'
 
 // Three strokes of 兵: a bar, a stem and a dot at the lower right.
 const soldier = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [700, 0, 800, 100]])
@@ -41,15 +42,16 @@ describe('a subtraction KanjiVG names', () => {
     expect((await compose(older, '㇯兵丶')).origins).not.toEqual(['glyph 兵'])
   })
 
-  it('cuts the second operand out as before where the export lists no such name', async () => {
+  it('cuts the ink where the export lists no such name, and says so', async () => {
     for (const source of [sourceOver(null, joined), sourceOver({ 丨: [1] }, joined)]) {
       const drawn = await compose(source, '㇯兵丶')
-      expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+      expect(drawn.origins).toEqual(['glyph 兵'])
+      expect([drawn.cut, drawn.subtractions?.map(at => at.sequence)]).toEqual(['', ['㇯兵丶']])
       expect(drawn.approximate).toContain('㇯')
     }
   })
 
-  it('keeps the mask where the named outlines are all of the glyph, though a piece stands free', async () => {
+  it('leaves it whole where the named outlines are all of the glyph, though a piece stands free', async () => {
     expect((await compose(sourceOver({ 丶: [0, 1, 2] }), '㇯兵丶')).approximate).toContain('㇯')
   })
 
@@ -61,19 +63,21 @@ describe('a subtraction KanjiVG names', () => {
     expect(drawn.d).toBe((await compose(sourceOver({ 丶: [2] }), '㇯兵丶')).d)
   })
 
-  it('cuts the operand out where two free pieces are shaped as it is, or none is', async () => {
+  it('takes the last of two free pieces shaped as it is, and says so', async () => {
     const pair = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [700, 0, 800, 100], [200, 0, 300, 100]])
     const bar = character('兵', [[100, 400, 900, 460], [470, 100, 530, 820], [600, 0, 900, 60]])
     for (const host of [pair, bar]) {
       const drawn = await compose(sourceOver(null, host), '㇯兵丶')
-      expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+      expect(drawn.origins).toEqual(['glyph 兵'])
+      expect([drawn.cut, drawn.subtractions?.map(at => at.sequence)]).toEqual(['', ['㇯兵丶']])
       expect(drawn.approximate).toContain('㇯')
     }
   })
 
   it('takes no free piece out of a character whose description does not hold the operand', async () => {
     const drawn = await compose(sourceOver(null, { ...soldier, s: '⿱三木' }), '㇯兵丶')
-    expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+    expect(drawn.origins).toEqual(['glyph 兵'])
+    expect(drawn.subtractions.map(at => at.sequence)).toEqual(['㇯兵丶'])
     expect(drawn.approximate).toContain('㇯')
   })
 
@@ -198,6 +202,77 @@ describe('a subtraction KanjiVG names', () => {
     expect(drawn.d.match(/M/g)).toHaveLength(2)
   })
 
+  it('reads 乀 as ㇏, and 丶 as ㇏ where that is the right leg of 八', async () => {
+    const took = async (ls, sequence = '㇯兵丶') => (await compose(sourceOver(ls, joined), sequence)).subtractions?.map(at => [at.how, at.took])
+    const na = await compose(sourceOver({ '㇏': [2] }, joined), '㇯兵乀')
+    expect(na.origins).toEqual(['glyph 兵'])
+    expect(na.approximate ?? []).not.toContain('㇯')
+    expect(na.d).toBe((await compose(sourceOver({ '㇏': [2] }, joined), '㇯兵㇏')).d)
+    expect(await took({ '㇏': [2], 八: [1, 2] })).toEqual([['similar', '㇏']])
+    // 大 has no 八, the one ㇏ of 菱 is not in its 八, and the dot of 六 is that of 亠.
+    for (const ls of [{ '㇏': [2] }, { '㇏': [2], 八: [0, 1] }]) expect((await took(ls))[0][1]).not.toBe('㇏')
+    expect(await took({ '㇏': [2], 八: [1, 2], 亠: [0, 1], '㇑': [1] })).toEqual([['similar', '㇑']])
+  })
+
+  it('takes the strokes of a part out one by one, the last of several first', async () => {
+    const bars = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160], [470, 160, 530, 700]])
+    const drawn = await compose(sourceOver({ '㇑': [3] }, bars), '㇯兵二')
+    expect(drawn.subtractions).toEqual([{ sequence: '㇯兵二', how: 'similar', took: '一一' }])
+    expect([drawn.cut, drawn.origins, drawn.d.match(/M/g).length]).toEqual(['', ['glyph 兵'], 2])
+  })
+
+  it('takes several strokes the export numbers, each in a contour of its own', async () => {
+    const bars = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]])
+    const lo = Object.fromEntries([0, 1, 2].map(k => [`㇐@${k + 1}`, { u: [0, 1, 2].filter(i => i !== k) }]))
+    const drawn = await compose(sourceOver(null, { ...bars, G: { ...bars.G, lo } }), '㇯兵二')
+    expect(drawn.subtractions).toEqual([{ sequence: '㇯兵二', how: 'similar', took: '㇐[3]㇐[2]' }])
+    expect(drawn.d.match(/M/g)).toHaveLength(1)
+  })
+
+  it('reads what is left of a few strokes whichever way they are spelled, and no mirrored stroke', () => {
+    expect([strokesOf(['㇯', '二', '㇐']), strokesOf(['⿾', '丿']), strokesOf(['⿱', '一', '一'])]).toEqual([['一'], null, ['一', '一']])
+  })
+
+  it('leaves the part out of the description of a character the face has no glyph for', async () => {
+    const input = { ...files, ...shards('g', Object.entries({ ...records, 兵: { s: '⿱木丶' }, 丶: character('丶', [[450, 350, 550, 450]]) })) }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const drawn = await compose(source, '㇯兵丶')
+    expect([drawn.origins, drawn.subtractions]).toEqual([['glyph 木'], undefined])
+  })
+
+  it('reads a subtraction among the strokes to take as what it leaves', async () => {
+    const bars = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]])
+    const drawn = await compose(sourceOver(null, bars), '㇯兵㇯二一')
+    expect(drawn.d).toBe((await compose(sourceOver(null, bars), '㇯兵一')).d)
+  })
+
+  it('takes nothing where an index passes every like stroke, and says so', async () => {
+    const source = sourceOver({ 丶: [2] }), drawn = await compose(source, '㇯[9]兵丶')
+    expect(drawn.subtractions).toEqual([{ sequence: '㇯[9]兵丶', how: 'none', took: '' }])
+    expect(drawn.d).toBe((await compose(source, '兵')).d)
+  })
+
+  it('leaves a frame around the stroke as it is', async () => {
+    const outline = ([l, b, r, t], back) => back ? [[l, b], [l, t], [r, t], [r, b]] : [[l, b], [r, b], [r, t], [l, t]]
+    const code = points => ['MLLL', Buffer.from(Int16Array.from(points.flat().map(v => v * 4)).buffer).toString('base64'), Buffer.from(new Int16Array(8).buffer).toString('base64')]
+    const host = character('兵', [[0, 0, 1000, 1000], [80, 80, 920, 920], [300, 300, 700, 380], [300, 600, 700, 680]])
+    const p = [outline([0, 0, 1000, 1000]), outline([80, 80, 920, 920], true), outline([300, 300, 700, 380]), outline([300, 600, 700, 680])].map(code)
+    const drawn = await compose(sourceOver(null, { ...host, G: { ...host.G, p } }), '㇯兵一')
+    expect(drawn.d.match(/M/g)).toHaveLength(3)
+  })
+
+  it('cuts a stroke out of ink drawn as one contour, with nothing left to mask', async () => {
+    // A cross in one contour: its bar goes, its stem stays whole.
+    const cross = [[100, 420], [100, 480], [470, 480], [470, 820], [530, 820], [530, 480], [900, 480], [900, 420], [530, 420], [530, 100], [470, 100], [470, 420]]
+    const host = character('兵', [[100, 100, 900, 820]])
+    const p = [['M' + 'L'.repeat(cross.length - 1), Buffer.from(Int16Array.from(cross.flat().map(v => v * 4)).buffer).toString('base64'), Buffer.from(new Int16Array(cross.length * 2).buffer).toString('base64')]]
+    const drawn = await compose(sourceOver(null, { ...host, G: { ...host.G, p } }), '㇯兵一')
+    expect([drawn.cut, drawn.subtractions.map(at => at.how)]).toEqual(['', ['cut']])
+    const xs = [...drawn.d.matchAll(/[ML](-?[\d.]+) /g)].map(at => Number(at[1]))
+    // The stem is 70 wide; a crumb of the bar beside it stays under a third of that.
+    expect(Math.max(...xs) - Math.min(...xs)).toBeLessThan(110)
+  })
+
   it('draws what is left as one part where the parts are asked for', async () => {
     for (const source of [sourceOver({ 丶: [2] }), sourceOver()]) {
       const whole = await compose(source, '㇯兵丶'), parts = await compose(source, '㇯兵丶', { separate: true })
@@ -228,7 +303,8 @@ describe('a subtraction KanjiVG names', () => {
 
   it('takes nothing where every outline would go', async () => {
     const drawn = await compose(sourceOver({ 丶: [0, 1, 2] }, joined), '㇯兵丶')
-    expect(drawn.origins).toEqual(['glyph 兵', 'glyph 丶'])
+    expect(drawn.origins).toEqual(['glyph 兵'])
+    expect(drawn.subtractions.map(at => at.sequence)).toEqual(['㇯兵丶'])
   })
 
   it('reads precomputed overlapping cuts from G.lo with untouched indices, aliases and 1-based indices', async () => {
@@ -264,8 +340,54 @@ describe('a subtraction KanjiVG names', () => {
     expect(indexed.approximate ?? []).not.toContain('㇯')
     expect(indexed.d).toBeTruthy()
 
-    // Missing index falls back to mask subtraction.
+    // An index with no such stroke leaves the character whole.
     const missing = await compose(source, '㇯[2]兵一')
     expect(missing.approximate).toContain('㇯')
+  })
+
+  it('resolves 乀 through canonical ㇏ in G.ls even when an export aliased 乀 to 丿', async () => {
+    // Mirrors pre-fix exports of 夫/未/末 where `ls['㇏']` names the right-falling stroke
+    // while `ls['乀']` was aliased to `ls['丿']` via cjkvi-variants radical-variant.
+    const fu = character('夫', [
+      [150, 620, 850, 680], // 0: upper 一
+      [100, 420, 900, 480], // 1: lower 一
+      [200, 80, 520, 850],  // 2: 丿
+      [520, 80, 880, 450],  // 3: ㇏ (right-falling)
+    ])
+    const record = { ...fu, G: { ...fu.G, ls: { '㇏': [3], '㇒': [2], '丿': [2], '乀': [2] } } }
+    const input = {
+      ...files,
+      ...shards('g', Object.entries({
+        ...records,
+        夫: record,
+        乀: character('乀', [[520, 80, 880, 450]]),
+        '㇏': character('㇏', [[520, 80, 880, 450]]),
+        丿: character('丿', [[200, 80, 520, 850]]),
+      })),
+    }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const byNa = await compose(source, '㇯夫乀')
+    const byStroke = await compose(source, '㇯夫㇏')
+    const byPie = await compose(source, '㇯夫丿')
+    expect(byNa.origins).toEqual(['glyph 夫'])
+    expect(byNa.approximate ?? []).not.toContain('㇯')
+    expect(byNa.d).toBe(byStroke.d)
+    expect(byNa.d).not.toBe(byPie.d)
+
+    // Clean synthetic record with only `ls['乀']` (no `ls['㇏']` and no matching `ls['丿']`) still works.
+    const synthetic = { ...fu, G: { ...fu.G, ls: { '乀': [3] } } }
+    const synInput = { ...files, ...shards('g', Object.entries({ ...records, 夫: synthetic, 乀: character('乀', [[520, 80, 880, 450]]) })) }
+    const synSource = createSource(async name => synInput[name] === undefined ? null : new Uint8Array(Buffer.from(synInput[name])).buffer)
+    const synDrawn = await compose(synSource, '㇯夫乀')
+    expect(synDrawn.origins).toEqual(['glyph 夫'])
+    expect(synDrawn.approximate ?? []).not.toContain('㇯')
+    expect(synDrawn.d).toBe(byStroke.d)
+
+    // Poisoned pre-fix record (`ls['乀'] === ls['丿']` with no `ls['㇏']`, e.g. 千/册) must not drop `丿`.
+    const poisoned = { ...fu, G: { ...fu.G, ls: { '丿': [2], '乀': [2] } } }
+    const poiInput = { ...files, ...shards('g', Object.entries({ ...records, 夫: poisoned, 乀: character('乀', [[520, 80, 880, 450]]) })) }
+    const poiSource = createSource(async name => poiInput[name] === undefined ? null : new Uint8Array(Buffer.from(poiInput[name])).buffer)
+    const poiDrawn = await compose(poiSource, '㇯夫乀')
+    expect(poiDrawn.d).not.toBe(byPie.d)
   })
 })

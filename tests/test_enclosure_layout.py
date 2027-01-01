@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -654,15 +655,15 @@ def test_a_described_enclosing_part_with_no_kin_holds_the_enclosed_part_beside_i
 
     c._node = node
     outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (500, 40, 960, 840)
-    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+    parts, held = c._described_sweep("⿺", outer, box, "頁", inner, box)
 
     assert drawn == [(("⿽", "𬼂", "丶"), stack[1]), ("日", (40, 420, 500 - compose.FACING[0], 840))]
     assert len(parts) == 3
     # 頁 keeps its box's sides and top and stands clear of the dot, not in the cup of the sweeping foot.
     assert held[0] >= inner[0] and held[2] == inner[2] and held[3] <= inner[3]
     assert held[1] >= 300
-    assert c._described_sweep("⿸", outer, box, inner, box) is None
-    assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, inner, box) is None
+    assert c._described_sweep("⿸", outer, box, "頁", inner, box) is None
+    assert c._described_sweep("⿺", ("⿰", "日", "乚"), box, "頁", inner, box) is None
 
 
 def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_overlapping_stack():
@@ -688,7 +689,7 @@ def test_a_described_sweep_tucks_a_right_leaning_upper_stroke_and_clears_an_over
 
     c._node = node
     outer, box, inner = ("⿱", "日", ("⿽", "𬼂", "丶")), (40, -80, 960, 840), (450, 40, 960, 840)
-    parts, held = c._described_sweep("⿺", outer, box, inner, box)
+    parts, held = c._described_sweep("⿺", outer, box, "頁", inner, box)
 
     sun = next(p for p in parts if p.origin == "glyph 日")
     sweep = next(p for p in parts if p.origin == "glyph 𬼂")
@@ -780,6 +781,31 @@ def test_two_listed_kin_cuts_tie_on_the_midpoint_and_take_the_even_split():
                           (0, 0, 1000, 900), (500, 0, 1000, 500))
 
     assert [p.origin for p in placed] == ["kin 麪"]
+
+
+@pytest.mark.parametrize("outer", ["⿳十日九", "⿱⿱十日九", "⿱日九"])
+def test_foot_of_a_stack_runs_under_the_held_part_as_a_character_draws_it(outer):
+    c = compose.Composer(SimpleNamespace(own=lambda _: True, stem=((80, 80), (80, 80))), {})
+    piece = compose.Part([rectangle((0, 0, 1000, 900))])
+    c.font.glyph = lambda _: piece
+    c._host = lambda op, index, node, siblings, box, placed=False: (
+        (compose.Host("旭", [piece], piece.box, 0), 0) if (op, index, node) == ("⿺", 0, "九") else None)
+    c._learned_boxes = lambda op, children, box: [(0, 400, 900, 900), (50, 0, 900, 420)]
+    c._node = lambda node, box: [compose.Placed(piece, piece.box, box, origin=compose.key(node))]
+    c._room = lambda op, parts, region: None
+    c._tuck_sweep_upper = lambda *_: None
+    c.ink = lambda *_: 1.0
+
+    parts, held = c._described_sweep("⿺", compose.parse(outer), (0, 0, 1000, 900), "见", (300, 0, 1000, 900), (0, 0, 1000, 900))
+
+    foot, upper = parts
+    assert foot.origin == "host 旭"
+    assert (foot.target[0], foot.target[2]) == (0, 1000)
+    assert upper.origin == ("日" if outer == "⿱日九" else "⿱十日")
+    assert upper.target[1] >= foot.target[3]
+    # The held part leaves the upper part its column.
+    assert held[0] == 440
+    assert upper.target[2] <= held[0]
 
 
 @pytest.mark.parametrize(("style", "sweep"), [("fangsong", "处"), ("regular", "麵")])
@@ -881,6 +907,8 @@ def test_split_frame_places_inner_between_jiu_halves():
     ("⿵𦉪十", "⿵冂⿱儿十"),
     ("⿵戌女", "⿵戊⿱一女"),
     ("⿵威心", "⿵戊⿱一⿱女心"),
+    ("⿵戍口", "⿵戊⿱丶口"),
+    ("⿵成口", "⿵戊⿱𠃌口"),
     ("⿵咸心", "⿵戊⿱𠮛心"),
     ("⿵⿵冂⿰人人口", "⿵冂⿱⿰人人口"),
 ])
@@ -936,3 +964,32 @@ def test_shang_jiong_penetrate_allows_vertical_penetration():
     assert lower.target[0] > outer.target[0]
     assert lower.target[2] < outer.target[2]
     assert lower.target[1] > outer.target[1]
+
+
+def test_an_outer_drawn_as_its_kin_keeps_its_upper_part(monkeypatch):
+    top, lower = compose.Part([rectangle((0, 60, 100, 100))]), compose.Part([rectangle((0, 0, 100, 50))])
+    c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
+    c.__dict__["_index"] = ({(compose.slot("⿺", 0), "走"): [("赴",)]}, None)
+    c.kvg = SimpleNamespace(entries={"赴"})
+    monkeypatch.setattr(c, "_ranked", lambda *args, **kwargs: [])
+    monkeypatch.setattr(c, "_kin_cut", lambda *args: SimpleNamespace(pieces=(top, lower)))
+    monkeypatch.setattr(c, "_upper", lambda *args: (top, "足"))
+    monkeypatch.setattr(c, "ink", lambda *args: 1.0)
+    parts = c._kin_outer("⿺", "足", ("走", ("⿱", "土", "龰"), ("⿱", "口", "龰")), "羽", (0, 0, 100, 100), (50, 20, 100, 100))
+    assert [p.origin for p in parts] == ["kin 赴", "kin 足"]
+
+
+def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
+    c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
+    c.ink = lambda *_: 1.0
+    points = np.array([(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)])
+    ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
+    own = compose.Part([compose.Contour(ops, points, points)])
+    region = (0, 0, 900, 900)
+    small = compose.Placed(own, own.box, (600, 600, 800, 750), origin="learned 尤")
+    assert c._lone_dot(small, own, "丶", region) is small
+    x0, y0, x1, y1 = c._lone_dot(replace(small, target=(420, 130, 800, 780)), own, "丶", region).target
+    assert x1 - x0 == pytest.approx(compose.DOT_SIZE * 900)
+    assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
+    assert y1 == 780
+    assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900

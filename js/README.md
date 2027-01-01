@@ -48,18 +48,14 @@ One source serves any number of sequences and keeps what it has loaded.
 | Wen Kai (文楷) | `'pen-writing'` | Kureedo Full, GenZui Sans |
 
 ```js
-const EXPORTS = {
-  sans: 'https://composer.glyphatlas.org/c66fb03ecbf9-sans-compose-layout-v4-f7+siblings/',
-  serif: 'https://composer.glyphatlas.org/bdfd736a5724-serif-compose-layout-v4-serif-f7+siblings/',
-  woodblock: 'https://composer.glyphatlas.org/bb670569f8ae-woodblock-compose-layout-v4-woodblock-f7/',
-  fangsong: 'https://composer.glyphatlas.org/bb670569f8ae-fangsong-compose-layout-v4-fangsong-f7/',
-  regular: 'https://composer.glyphatlas.org/bb670569f8ae-regular-compose-layout-v4-regular-f7/',
-  'pen-writing': 'https://composer.glyphatlas.org/bb670569f8ae-pen-writing-compose-layout-v4-pen-writing-f7/',
-}
+import EXPORTS from 'han-compose/exports.json' with { type: 'json' }
 
 // `fontStyle` names the export's style. It defaults to 'sans'.
 const drawing = await compose(fromUrl(EXPORTS.serif), '⿰亻哥', { fontStyle: 'serif' })
 ```
+
+`han-compose/exports.json` holds the newest published export of each style, so a site that reads it
+gets the engine and its data in one update.
 
 An export's files never change under its URL. `export-web` in the
 [repository](https://github.com/mkpoli/han-compose#run) writes an export from the fonts, to serve
@@ -95,7 +91,8 @@ The [interactive font mixer](examples/font-mixer/) has a five-pole pad, independ
 | `d` | The SVG path of the ink, nonzero fill. |
 | `parts` | Each drawn part: its path `d`, its `box` as `[x, y, width, height]`, its `origin` (`learned 倡`, `glyph 口`), and `cut: true` on a piece `㇯` takes away. |
 | `slots` | Each empty slot (`⬚`), in reading order, with its `box`. |
-| `cut` | The path of what `㇯` takes away, to mask out of `d` as `drawingSvg` does. |
+| `cut` | The path of what `㇯` takes away beside the ink that is left, to mask out of `d` as `drawingSvg` does; empty in most drawings. |
+| `subtractions` | Each `㇯` whose second operand the character does not name once: its `sequence`, what it `took` (`㇏` for the 丶 of `㇯眞丶`), and `how`: `exact`, `similar` for a stroke like it, `cut` for a place cut out of the ink, `none` where nothing goes, as with an index past every like part. Absent where there is none. |
 | `stroke` | The stroke widths the drawing is weighted to, across x and y. |
 | `kanjivg` | `true` when a part was cut along KanjiVG's component groups or drawn with a hand form read from it. The drawing is then CC BY-SA 3.0. |
 | `approximate` | The operators the drawing used that have only an approximate rule, among `⿼ ⿽ ⿾ ⿿ ㇯ 〾`. |
@@ -115,12 +112,70 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">${
 falls back to that glyph when the operands cannot be drawn apart. `exclude: ['侮']` names characters
 nothing may be taken from.
 
+## A whole text
+
+`composeText` sets a text of ordinary characters and sequences as one drawing, each line of it on a
+line of its own. Punctuation, kana and Latin letters come in the same style.
+
+```js
+import { exportSource } from 'han-compose/source'
+import { composeText } from 'han-compose/text'
+import { PUBLIC_EXPORTS } from 'han-compose/src/typst.js'
+
+const source = exportSource(PUBLIC_EXPORTS.regular)
+const page = await composeText(source, '清明⿰日ㄕ⿰亻哥，\n{路上|ㄌㄨˋㄕㄤˋ}行人。', { fontStyle: 'regular', title: '清明' })
+page.svg()        // the SVG document
+await page.png()  // the PNG file's bytes
+page.missing      // characters that could not be drawn; an empty frame stands in their place
+```
+
+| Option | |
+|---|---|
+| `fontStyle` | The export's style. |
+| `title` | A larger line above the text, or a column before it. |
+| `vertical` | Columns from right to left, with brackets and dashes turned. 、，。 stand in the upper right of their cell, as in China and Japan; the centred form of Taiwan and Hong Kong is not offered. |
+| `size` | Pixels to a character, 64 unless given. |
+| `wrap` | Breaks lines longer than this many characters. Closing marks hang at the end of a line, and opening brackets go with what they open. |
+| `leading`, `spacing`, `margin` | In characters: from line to line (1.5, or 1.75 with glosses), between characters (0), around the page (1). |
+| `ink`, `background` | `#rrggbb`; a `background` of `null` is transparent. |
+| `read` | Answers a bundled file's parsed JSON by its path under the package's `data/`, for a host that serves those files elsewhere, as a Worker does. |
+
+`{base|gloss}` sets a small gloss above its base, or to its right in a column. Bopomofo letters in a
+sequence fill the part they stand in and take the stroke width of the style's characters. On the command line:
+
+```sh
+npx han-compose-text poem.txt --out poem.png --style regular --title 清明 --vertical
+```
+
+A service gives the text on standard input and sets the bounds:
+
+```sh
+printf '%s' "$TEXT" | han-compose-text - --out page.png --report page.json --style regular --max 600 --timeout 60
+```
+
+`--max` counts a sequence, a gloss's character and a line end as one character each, with the title's. `--report`
+writes `{"width", "height", "missing", "kanjivg"}`: the characters that could not be drawn, and whether the
+picture is under KanjiVG's CC BY-SA 3.0. No file is written where the command ends with 2 or more.
+
+`--export FOLDER` draws from a whole export on this machine, a copy of a version's folder, and needs no network.
+Name the style with it: `--style` still sets the punctuation and the weight of the Bopomofo.
+
+| Exit code | |
+|---|---|
+| 0 | Drawn whole. |
+| 1 | Drawn, with a frame for each character that could not be drawn. |
+| 2 | Called wrongly, or given no text, too long a text or a PNG of more than 50 million pixels. |
+| 3 | Not drawn within `--timeout` seconds. |
+| 4 | The drawing failed, as when the export cannot be read, or a file could not be written. |
+
 ## What a sequence may hold
 
 | | |
 |---|---|
 | `⿰亻哥` `⿵門⿰亻哥` | The operators `⿰ ⿱ ⿲ ⿳ ⿴ ⿵ ⿶ ⿷ ⿸ ⿹ ⿺ ⿻`, up to 24 in a sequence and 8 deep. |
+| `⿴[1]日丶` `⿵[1]戌口` | A number after `⿴ ⿵ ⿶ ⿷ ⿼` names the gap of the frame to fill, from 0. `⿵ ⿶` count columns from the left, each from the top; `⿷ ⿼` count rows from the top, each from the left; `⿴` counts columns from the top, with the middle one first where there are three or more. |
 | `⿼叵口` `⿾可` `㇯口丨` | `⿼ ⿽`, the reflection `⿾`, the half-turn `⿿`, the subtraction `㇯` and `〾`. |
+| `⿿[90]足` `⿿[-90]足` | An angle after `⿿` turns the part by that many degrees clockwise. The notation is 鹏鹏喵’s (对于⿿这一IDS的补充, V1.0.2, 2024-07-02). |
 | `⿰又⿱丿⿹⿴#(-𠃌㇉)丶灬` | The face’s 鸡 supplies 又 and the bird frame. The four dots come from 鳮 or, in FangSong, 鴨. Other zi.tools chains can use strokes joined from the face. |
 | `⿱艹⬚` | `⬚` (U+2B1A), an empty slot: the layout keeps its room and reports its box. |
 | `⿸广⿰KO` | Letters and digits of Latin, Greek, Cyrillic, kana and Hangul as parts. |
@@ -246,11 +301,12 @@ An IDS operand can carry an exact IVS, an explicit decomposition or a custom com
 | `/worker` | The module the Worker runs |
 | `/variants` | `variationSequences(base)`: the variation sequences an export draws |
 | `/drawing-svg`, `/document-source`, `/document-view` | A drawing as an SVG file, and as the layers of a document |
+| `/text` | `composeText`: a whole text as one drawing |
 | `/tangut`, `/jurchen`, `/shuishu`, `/small-seal`, `/bopomofo`, `/new-korean`, `/unicode`, `/palette` | One source for each set of bundled outlines |
 | `/host` | `hostSource`, `HOST_OUTLINES`: outlines a host supplies for entity references |
 | `/src/<name>.js` | Every other module of the engine |
 
-`han-compose-typst` draws the sequences a Typst document asks for into the glyph table the
+`han-compose-text` sets a text on the command line, and `han-compose-typst` draws the sequences a Typst document asks for into the glyph table the
 [Typst package](https://github.com/mkpoli/han-compose/tree/main/typst) reads.
 
 ## Develop
@@ -298,7 +354,15 @@ The FangSong 龰 in the 唯吾知足 ligature follows the lower stroke of 足 in
 
 For ⿴口도 and ⿴囗도, each face encloses 도 in its own 囗 frame from characters such as 國, 圖, and 園, pairing FangSong, Regular, and Pen with Gowun Batang. [Gowun Batang source](https://github.com/yangheeryu/Gowun-Batang) · [SIL Open Font License 1.1](../data/licences/OFL-GowunBatang.txt)
 
-For the IDS of 爨, the four groups in `src/cuan-forms.json` follow the parent glyph’s own outlines in Zhuque Fangsong 0.212, TW-Kai and Kureedo Full. They retain the left and right hands as one editable operand. [Font sources and licenses](../docs/licensing.md)
+The crown ⿱⿴𦥑同冖 uses the first three groups of the face’s own 爨 in `src/cuan-forms.json`. The hands remain one editable operand. [IRG N2978, UCV 321, 2026-10-20, p. 161](https://www.unicode.org/irg/docs/n2978-Complete.pdf#page=161) lists the three forms of 同 in this position.
+
+| Interior | Faces |
+| --- | --- |
+| 一口 | Woodblock, Fangsong |
+| 一コ | Sans, Serif, Pen Writing |
+| 〒 | Regular |
+
+[Font sources and licenses](../docs/licensing.md)
 
 The FangSong form of 貭 uses the joined upper body of 盾 and the feet of 貝 from Zhuque Fangsong 0.212, © 2023 JadeFoci, SIL OFL 1.1. [Font source and license](../docs/licensing.md)
 

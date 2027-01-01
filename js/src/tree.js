@@ -4,9 +4,11 @@
 // marks that may trail one. It reads the same notation the composer is given: zi.tools stroke chains,
 // Emoji and jamo runs as one part, an operator's modifier, a slot (⬚, or ＋ as older drafts write it).
 import properties from '../data/unicode/properties.json' with { type: 'json' }
+import { gaModifierAt, isGAModifier, parseContactModifier } from './ga-contact.js'
+export { gaModifierAt, isGAModifier, parseContactModifier }
 
 /** A component: its text, with any variation selector. @typedef {string} Component */
-/** @typedef {{ op: string, parts: Part[], note?: string, marks?: string }} Node */
+/** @typedef {{ op: string, parts: Part[], note?: string, ga?: string, marks?: string }} Node */
 /** @typedef {Component | Node | null} Part A part; null is a slot still to fill. */
 
 /** The operators, by how many operands they take. */
@@ -17,11 +19,23 @@ const OPERATORS = new Map([
 /** A slot still to fill (U+2B1A DOTTED SQUARE), and ＋ as older drafts and links write it. */
 export const EMPTY = '⬚'
 export const EMPTY_MARKS = [EMPTY, '＋']
-/** The operators that take a zi.tools modifier after them: an overlay's matrix, an enclosure's index. */
-const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯'])
+/** The operators that take a modifier after them: an overlay's matrix, an enclosure's index, a turn's angle. */
+const MODIFIABLE = new Set(['⿻', '⿴', '⿵', '⿶', '⿷', '⿼', '㇯', '⿿'])
 /** Whether an operator takes a modifier written after it. @param {string} op */
 export const takesModifier = op => MODIFIABLE.has(op)
 const MODIFIER = /^[0-9:,._xabcdlr|-]+$/u
+/** The angle after ⿿ in whole degrees (`⿿[90]足`), at most a full turn. Source: 鹏鹏喵, 对于⿿这一IDS的补充,
+ *  V1.0.2, 2024-07-02, slides 2 to 5; V1.0.1 writes `[45d]` where V1.0.2 has `[±45]`. */
+const ANGLE = /^[-±]?(?:360|3[0-5][0-9]|[12]?[0-9]{1,2})d?$/u
+/** Whether `text` may stand in brackets after `op`. @param {string} op @param {string} text */
+const isModifier = (op, text) => (op === '⿿' ? ANGLE : MODIFIER).test(text)
+/** How far ⿿ with the modifier `note` turns its part, in degrees clockwise from 0 to 359: the slides draw
+ *  `[90]` clockwise and `[-90]` the other way. Without a modifier, and with `[±180]`, it is a half turn;
+ *  `±` leaves the way open, and is read clockwise. @param {string | undefined} note */
+export function turnAngle(note) {
+  if (!note) return 180
+  return ((Number(note.replace(/[±d]/gu, '')) % 360) + 360) % 360
+}
 
 /** The letters the New Korean Orthography added, at the proposed allocations. */
 const NEW_KOREAN = /[\u{A97D}-\u{A97F}\u{D7C7}\u{D7FC}-\u{D7FE}]/u
@@ -242,13 +256,13 @@ export const tonesOf = part => {
 /** Whether `text` is one or more loose marks and nothing else. @param {string | null | undefined} text */
 export const isMarks = text => { const chars = [...(text ?? '')]; return chars.length > 0 && chars.every(isMark) }
 
-/** The modifier after an operator at `chars[at]`, or '' where none starts there. @param {string[]} chars @param {number} at */
+/** The modifier at `chars[at]`, after its operator, or '' where none starts there. @param {string[]} chars @param {number} at */
 export function modifierAt(chars, at) {
   if (chars[at] !== '[') return ''
   const end = chars.indexOf(']', at + 1)
   if (end < 0 || end - at > 65) return ''
   const text = chars.slice(at + 1, end).join('')
-  return MODIFIER.test(text) ? text : ''
+  return isModifier(chars[at - 1], text) ? text : ''
 }
 
 /**
@@ -325,8 +339,10 @@ function readDescription(sequence, customs) {
     }
     const note = MODIFIABLE.has(char) ? modifierAt(chars, at) : ''
     if (note) at += [...note].length + 2
+    const ga = gaModifierAt(chars, at)
+    if (ga) at += [...ga].length + 3
     const parts = Array.from({ length: n }, read)
-    return note ? { op: char, parts, note } : { op: char, parts }
+    return { op: char, parts, ...(note ? { note } : {}), ...(ga ? { ga } : {}) }
   }
   let tree = read()
   // Loose marks trail the whole description; where a mark fills an operand, it is that operand.
@@ -343,7 +359,9 @@ function readDescription(sequence, customs) {
  * An operator with its modifier written after it.
  * @param {Node} node
  */
-const operatorText = node => node.op + (node.note && MODIFIER.test(node.note) ? `[${node.note}]` : '')
+const operatorText = node => node.op
+  + (node.note && isModifier(node.op, node.note) ? `[${node.note}]` : '')
+  + (node.ga && isGAModifier(node.ga) ? `[@${node.ga}]` : '')
 
 /** A tree written back as a description, an empty slot as ⬚. @param {Part} tree @returns {string} */
 export const writeDescription = tree => isEmpty(tree) ? EMPTY : isNode(tree) ? operatorText(tree) + tree.parts.map(writeDescription).join('') + (tree.marks ?? '') : tree ?? EMPTY
@@ -387,6 +405,8 @@ function endOf(chars, at, customs) {
   let end = at + 1
   const note = MODIFIABLE.has(char) ? modifierAt(chars, end) : ''
   if (note) end += [...note].length + 2
+  const ga = gaModifierAt(chars, end)
+  if (ga) end += [...ga].length + 3
   for (let k = 0; k < n && end >= 0; k++) end = endOf(chars, end, customs)
   return end
 }
@@ -424,7 +444,7 @@ export function withMarks(tree, marks) {
  *  @param {Part} part @returns {{ base: Part, marks: string }} */
 export function splitMarks(part) {
   if (!isNode(part)) return { base: part ?? null, marks: '' }
-  const node = { op: part.op, parts: part.parts, ...(part.note ? { note: part.note } : {}) }
+  const node = { op: part.op, parts: part.parts, ...(part.note ? { note: part.note } : {}), ...(part.ga ? { ga: part.ga } : {}) }
   return { base: node, marks: part.marks ?? '' }
 }
 
@@ -470,7 +490,7 @@ export function normalizeMarks(tree) {
     }
     const parts = part.parts.map(strip)
     if (part.marks) found.push(part.marks)
-    return { op: part.op, parts, ...(part.note ? { note: part.note } : {}) }
+    return { op: part.op, parts, ...(part.note ? { note: part.note } : {}), ...(part.ga ? { ga: part.ga } : {}) }
   }
   const base = strip(tree)
   return found.length ? withMarks(base, found.join('')) : tree

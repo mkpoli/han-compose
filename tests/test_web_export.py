@@ -94,7 +94,7 @@ def test_an_export_freezes_the_heap_only_for_its_length(monkeypatch: pytest.Monk
 def test_releasing_host_geometry_keeps_what_depends_only_on_the_font() -> None:
     from types import SimpleNamespace
 
-    names = ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
+    names = ("_hosts", "_frames_left", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
              "_faces", "_inks", "_ink_values", "_aspects", "_own_counts")
     c = SimpleNamespace(**{name: {"entry": object()} for name in names}, _frames=[], _expanding=set(),
                         _plain=object(), font=SimpleNamespace(_parts={"木": object()}),
@@ -443,16 +443,19 @@ def test_the_identity_table_holds_every_sequence_and_the_character_each_describe
 
 
 def test_the_identity_table_names_only_what_the_listing_does_not_imply() -> None:
-    # 甲 and 乙 are written alike and the sequence describes 甲, the last listed; 丙's sequence
+    # 甲 and 乙 are written alike and the sequence describes 甲, so the table names it; 丙's sequence
     # describes nothing; 言 is one character describing another.
     sequences = {"甲": "⿰木口", "乙": "⿰木口", "丙": "⿱三永"}
     described = {"⿰木口": "甲", "言": "訁"}
     table = web_export.identity(sequences, described, {"木", "口"})
-    assert table == {"characters": "丙\n乙\n甲", "sequences": "⿱三永\n⿰木口\n⿰木口", "e": {"言": "訁"}, "plain": "口\n木", "undrawn": "丙"}
+    assert table == {"characters": "丙\n乙\n甲", "sequences": "⿱三永\n⿰木口\n⿰木口", "e": {"⿰木口": "甲", "言": "訁"}, "plain": "口\n木", "undrawn": "丙"}
     assert web_export.read_identity(table) == (sequences, described, {"木", "口"})
     # Where the sequence describes the earlier of the two, the table says so.
     assert web_export.identity(sequences, {"⿰木口": "乙"})["e"] == {"⿰木口": "乙"}
     assert web_export.read_identity(web_export.identity({}, {})) == ({}, {}, set())
+    # A table that names no character for a shared sequence: the most common one is meant.
+    older = {"characters": "虔\n𪪐", "sequences": "⿸虍文\n⿸虍文", "e": {}, "plain": ""}
+    assert web_export.read_identity(older)[1] == {"⿸虍文": "虔"}
 
 
 def _folder(out: Path, records: dict[str, dict]) -> dict:

@@ -156,6 +156,18 @@ export function yenTwin(node) {
 }
 
 /**
+ * A stack standing on 円, written 円 or ⿵冂丄, in the shape `yenTwin` returns. Null for any other node.
+ * @param {any} node
+ * @returns {{ twin: any[], foot: string } | null}
+ */
+export function yenStanding(node) {
+  if (!Array.isArray(node) || noted(node) || node.length !== 3 || node[0] !== '⿱') return null
+  if (node[2] === '円' || jiongLid(node[2]) === '円') return { twin: ['⿱', node[1], '円'], foot: '円' }
+  const inner = yenStanding(node[2])
+  return inner && { twin: ['⿱', node[1], inner.twin], foot: '円' }
+}
+
+/**
  * The 円 or 月 a glyph stands on: the contours above it and of it, the box its frame fills (from
  * the shoulder, where a leg sweeps out) and how high in it the bar of 円 stands, null under 月.
  * `among` names the contours the foot may be made of, all unless given; it holds the lowest of them.

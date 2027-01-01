@@ -33,7 +33,9 @@ KANJIVG_FILE = "kanjivg-20260714.xml.gz"
 INSIDE = 0.6
 #: The ideographs that name a stroke, by the stroke KanjiVG types it as (`kvg:type`); a CJK stroke
 #: character (㇏) names itself.
-STROKES = {"一": "㇐", "丨": "㇑", "丶": "㇔", "丿": "㇒", "乚": "㇟", "亅": "㇚", "𠃌": "㇆", "𠃍": "㇕", "𠃊": "㇗"}
+STROKES = {"一": "㇐", "丨": "㇑", "丶": "㇔", "丿": "㇒", "乚": "㇟", "亅": "㇚", "𠃌": "㇆", "𠃍": "㇕", "𠃊": "㇗", "乀": "㇏"}
+#: Reverse map from KanjiVG stroke type (`㇏`) to its stroke ideograph (`乀`).
+_STROKE_IDEOGRAPH = {v: k for k, v in STROKES.items()}
 #: Raster size an outline is filled at to test centreline points, and the pixels it is grown by.
 SIZE, GROW = 160, 2
 
@@ -427,7 +429,13 @@ class Cutter:
         typed = [{k} for k, kind in enumerate(entry.types) if stroke in _stroke_types(kind)]
         if indexed and typed:
             return typed
-        want = self.names(taken)
+        if taken == "丶" and not indexed and not typed:
+            leg = self._eight_leg(entry)
+            if leg is not None:
+                return [{leg}]
+        # Single strokes must not expand through radical-variant aliases (e.g. 乀→丿, 乚→乙)
+        # or map a canonical CJK stroke (㇑, ㇔) onto an ideograph group (丨, 丶).
+        want = {taken} if (taken in STROKES or taken in _STROKE_IDEOGRAPH) else self.names(taken)
         named = [g for g in entry.root.walk() if g is not entry.root and g.element in want]
         pieces = {s for g in named if g.part for s in g.all_strokes()}
         found = [set(g.all_strokes()) for g in named if not g.part] + ([pieces] if pieces else [])
@@ -436,6 +444,17 @@ class Cutter:
         if not found:
             return typed if len(typed) == 1 else []
         return sorted(found, key=min)
+
+    @staticmethod
+    def _eight_leg(entry: Entry) -> int | None:
+        """The right leg of 八 where KanjiVG names it ㇏ and it is the character's one ㇏ (the last
+        stroke of 眞): written either way, it answers to 丶 too. None in a character that holds 亠
+        or 宀, whose own dot KanjiVG names no 丶."""
+        legs = [k for k, kind in enumerate(entry.types) if "㇏" in _stroke_types(kind)]
+        groups = [g for g in entry.root.walk() if g is not entry.root and g.element]
+        if len(legs) != 1 or any(g.element in ("亠", "宀") for g in groups):
+            return None
+        return legs[0] if any(g.element == "八" and legs[0] in g.all_strokes() for g in groups) else None
 
     def _candidates(self, char: str, taken: str, index: int | None) -> list[set[int]]:
         found = self.occurrences(char, taken, indexed=index is not None)
