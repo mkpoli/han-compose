@@ -1,68 +1,16 @@
 // @ts-nocheck
+import bowFrames from '../data/bow-frame.json' with { type: 'json' }
 import { growthDirection } from './component-fixes.js'
 import { componentParts } from './component-forms.js'
 import { reconnectStroke } from './stroke-donors.js'
 import { contourDigest, outlineDigest } from './sha256.js'
 import { derived, partOf, joinedDrawing, mapped, partInk, placed, union } from './geometry.js'
 
-// HanziKanji, 2025-09-28, CC0. The two turns of 弓 form the top and right of the enclosure.
-// https://commons.wikimedia.org/wiki/File:⿴⿻弓𠃊⿴囗⿻⿰丿丿丶.png
 export const bowFrame = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
-
-function bowCells(style) {
-  const fang = style === 'fangsong', sans = style === 'sans'
-  const edge = { woodblock: 894, fangsong: 923, serif: 945 }[style] ?? 942
-  return [
-    [['𠃍', [48, 671, 992, 865]], ['一', [350, 672, edge, 736]],
-      ['丨', [326, sans ? 550 : 524, 401, sans ? 736 : 747]], ['𠃍', [332, -115, 992, fang ? 656 : 620]]],
-    [['𠃊', [0, -88, style === 'woodblock' ? 895 : 930, 880]]],
-    [['囗', [fang || style === 'regular' ? 174 : 155, 48, 789, fang ? 475 : 500]]],
-    [['㇒', [260, 216, 536, fang ? 373 : 396]]],
-    [['㇒', [319, 143, 671, 346]]],
-    [['丶', [278, 146, 654, 346]]],
-  ]
-}
-
-// Remap an end of a stroke independently of the rest of its length.
-function stretchEnd(x, from, to) {
-  return x < from ? x * to / from : to + (x - from) * (1 - to) / (1 - from)
-}
-
-function bowStroke(composer, ch, box) {
-  const glyph = composer.drawnGlyph(ch)
-  if (!glyph) return null
-  const [l, b, r, t] = glyph.box
-  const style = composer.fontStyle, fang = style === 'fangsong'
-  const tilt = ch === '㇒' && (style === 'woodblock' || fang)
-  const top = ch === '𠃍' && box[1] > 0
-  const lower = ch === '𠃍' && !top && fang
-  const foot = ch === '𠃊'
-  if (!tilt && !top && !lower && !foot) return glyph
-  // Shorten the upper turn below its bar and match the weight of the two uprights.
-  // The two steep 丿 lean across the dot along the diagonal of the inner box.
-  const move = points => points.map((v, i) => {
-    if (i % 2 === 0) {
-      if (tilt) return l + (v - l) * 0.61 + 0.39 * (r - l) * (points[i + 1] - b) / (t - b)
-      if (!top || style === 'sans') return v
-      return r - (r - l) * stretchEnd((r - v) / (r - l), 0.35, fang ? 0.19 : 0.26)
-    }
-    if (foot) {
-      const end = { sans: 0.19, serif: 0.21, woodblock: 0.19, 'pen-writing': 0.20 }[style] ?? 0.15
-      return b + (t - b) * stretchEnd((v - b) / (t - b), 0.22, end)
-    }
-    if (lower) return t - (t - b) * stretchEnd((t - v) / (t - b), 0.25, 0.17)
-    if (top) return t - (t - b) * stretchEnd((t - v) / (t - b), 0.19, fang ? 0.38 : 0.62)
-    return v
-  })
-  return derived(glyph, glyph.contours.map(c => ({ ...c, light: move(c.light), heavy: move(c.heavy) })))
-}
 
 // Measured ink boxes in a 1000-unit em. Each row belongs to one leaf of the written IDS.
 const specimens = {
-  [bowFrame]: {
-    styles: ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing'],
-    cells: bowCells,
-  },
+  [bowFrame]: { styles: Object.keys(bowFrames), cells: [] },
   // 壥
   '⿰土㕓': {
     styles: ['fangsong'],
@@ -120,8 +68,7 @@ export const containsSpecimen = (key, style) => Object.entries(specimens).some((
 export function specimenFor(node, style, keyOf) {
   if (!Array.isArray(node) || !roots.has(node[0])) return null
   const spec = specimens[keyOf(node)]
-  if (!spec?.styles.includes(style)) return null
-  return typeof spec.cells === 'function' ? spec.cells(style) : spec.cells
+  return spec?.styles.includes(style) ? spec.cells : null
 }
 
 // Per-face layout for JYN00001 (⿹⿺㇉一卄): use native 与's upper hook+bar (dropping its lower 一)
@@ -442,9 +389,23 @@ export function specimenParts(composer, node, region, keyOf) {
   }
   const cells = specimenFor(node, composer.fontStyle, keyOf)
   if (!cells) return null
+  if (keyOf(node) === bowFrame) {
+    // The preview and the drawing use the same six layers, including both separate falls.
+    const face = bowFrames[composer.fontStyle]
+    const manifest = composer.data.manifest, fonts = manifest?.composer?.font_sha256
+    const excluded = part => composer.excluded(keyOf(part)) ||
+      (Array.isArray(part) && part.slice(1).some(excluded))
+    if (excluded(node) || (manifest?.style && manifest.style !== composer.fontStyle) ||
+        fonts?.[face.font] !== face.sha256 ||
+        face.parts.some(p => [...p.donors].some(ch => composer.excluded(ch)))) return null
+    return face.parts.map(record => {
+      const part = partOf(record)
+      return { ...placed(part, part.box, mapped(part.box, composer.C.face, region),
+        partInk(part), `components ${record.donors}`), fixed: true }
+    })
+  }
   for (const ch of node.flat(Infinity)) if (composer.excluded(ch)) return null
-  const key = keyOf(node)
-  if (key === BIANG_IDS) {
+  if (keyOf(node) === BIANG_IDS) {
     if (composer.fontStyle === 'pen-writing' && !composer.excluded('𰻞')) {
       // Eleven disjoint sets cover all 31 contours of the font's own 𰻞, including the counters.
       const native = composer.glyphRecord('𰻞')
@@ -459,7 +420,7 @@ export function specimenParts(composer, node, region, keyOf) {
     }
     return biangBrushParts(composer, region)
   }
-  if (key === '⿹⿺㇉一卄') return composer.ruleOn('yu-specimen') ? jyuHookParts(composer, region) : null
+  if (keyOf(node) === '⿹⿺㇉一卄') return composer.ruleOn('yu-specimen') ? jyuHookParts(composer, region) : null
   const out = []
   for (const cell of cells) {
     const pieces = []
@@ -468,8 +429,7 @@ export function specimenParts(composer, node, region, keyOf) {
       const record = donor && !composer.excluded(donor.host) ? composer.glyphRecord(donor.host) : null
       const useCut = record?.v === 1 && outlineDigest(record.p) === donor.digest
       const parent = useCut ? partOf(record) : null
-      const glyph = key === bowFrame ? bowStroke(composer, ch, box)
-        : parent ? derived(parent, donor.indices.map(i => parent.contours[i])) : composer.glyph(ch)
+      const glyph = parent ? derived(parent, donor.indices.map(i => parent.contours[i])) : composer.glyph(ch)
       if (!glyph) return null
       const weight = cellWeight ?? [0, 0]
       pieces.push({ ...placed(glyph, glyph.box, mapped(parent ? box : donor?.fallbackBox ?? box, [0, -120, 1000, 880], region),

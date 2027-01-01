@@ -8,8 +8,7 @@ import { character, files, records, shardOf, shards } from './fixtures/small-exp
 import jyuFrames from './fixtures/jyu-frame.json' with { type: 'json' }
 // Kureedo Full (SIL OFL, export ce3eaafda8f9) supplies separate strokes.
 import pen from './fixtures/jyu-pen.json' with { type: 'json' }
-// Stroke outlines from the six composer exports c66fb03, bdfd736 and bb67056 (docs/licensing.md).
-import frames from './fixtures/bow-frame.json' with { type: 'json' }
+import frames from '../data/bow-frame.json' with { type: 'json' }
 import { Composer, designedSources } from '../src/compose.js'
 import { containsSpecimen, specimenFor } from '../src/specimen-parts.js'
 
@@ -193,16 +192,20 @@ function connected(mask, size) {
   return !ink.some(Boolean)
 }
 
-for (const [fontStyle, donors] of Object.entries(frames)) {
+for (const [fontStyle, face] of Object.entries(frames)) {
   it(`closes both turns of 弓 around 囗 in ${fontStyle} (#1053)`, async () => {
     const sequence = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
-    const data = { ...files, ...shards('g', Object.entries(donors)) }
+    const manifest = {
+      ...JSON.parse(files['manifest.json']), style: fontStyle,
+      composer: { font_sha256: { [face.font]: face.sha256 } },
+    }
+    const data = { ...files, 'manifest.json': JSON.stringify(manifest) }
     const src = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
     const preview = await sketch(src, sequence, { fontStyle })
     const drawing = await compose(src, sequence, { fontStyle, separate: true })
     expect(drawing.parts).toHaveLength(6)
     const [bow, foot, box, ...strokes] = drawing.parts
-    expect(bow.origin).toBe('components 𠃍一丨𠃍')
+    expect(bow.origin).toStartWith('components 囗')
     expect(preview.map(p => p.box)).toEqual(drawing.parts.map(p => p.box))
     expect(box.box[2]).toBeGreaterThan(foot.box[2] * 0.6)
     expect(box.box[3]).toBeGreaterThan(foot.box[3] * 0.4)
@@ -211,8 +214,20 @@ for (const [fontStyle, donors] of Object.entries(frames)) {
     expect(connected(mask([bow]), 512)).toBe(true)
     expect(connected(frame, 512)).toBe(true)
     expect(connected(crossing, 512)).toBe(true)
+    const [first, second, dot] = strokes.map(p => mask([p]))
+    expect(first.some((v, i) => v && second[i])).toBe(false)
+    for (const fall of [first, second]) expect(fall.some((v, i) => v && dot[i])).toBe(true)
+    expect(strokes[0].box[1]).toBeLessThan(strokes[1].box[1])
     expect(inner.some((v, i) => v && (frame[i] || crossing[i]))).toBe(false)
     const whole = await compose(src, sequence, { fontStyle })
     expect(whole.d).toBe(drawing.d)
+    const donors = new Set(face.parts.flatMap(p => [...p.donors]))
+    for (const key of ['弓', '𠃊', '丿', '⿻弓𠃊', '⿰丿丿', ...donors]) {
+      await expect(compose(src, sequence, { fontStyle, exclude: [key] })).rejects.toThrow('No primary strokes')
+    }
+    manifest.composer.font_sha256[face.font] = 'other'
+    data['manifest.json'] = JSON.stringify(manifest)
+    const other = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
+    await expect(compose(other, sequence, { fontStyle })).rejects.toThrow('No primary strokes')
   })
 }

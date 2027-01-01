@@ -712,6 +712,14 @@ def recorded_chain_char(text: str) -> str | None:
 NOTO_FALLBACK_FRAMES = frozenset({"#(-一丨b𠃌)", "#(一-𠃍丨b𠃌)"})
 
 
+_BOW_FRAME = "⿴⿻弓𠃊⿴囗⿻⿰丿丿丶"
+
+
+@cache
+def _bow_frames() -> dict:
+    return json.loads(Path(__file__).with_name("bow-frame.json").read_text(encoding="utf-8"))
+
+
 @cache
 def _jian_variants_data() -> dict[str, list[dict]]:
     """Native swept-foot 幵 E0102/E0103 outlines built per face from each face's own 开/幵."""
@@ -6283,6 +6291,18 @@ class Composer:
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
         text = key(node)
         style = getattr(getattr(self.font, "style", None), "name", None)
+        if text == _BOW_FRAME:
+            frame = _bow_frames().get(style)
+            if (not frame or frame["sha256"] != getattr(self.font, "sha256", None)
+                    or self._excludes_leaf(node) or any(self.exclude.intersection(r["donors"]) for r in frame["parts"])):
+                raise LookupError(f"No primary strokes for {text}.")
+            layers = []
+            for record in frame["parts"]:
+                part = _decode_packed_part(record)
+                target = mapped(part.box, self.face, region)
+                layers.append(Placed(part, part.box, target, native=self.ink("", part),
+                                     origin=f"components {record['donors']}", fixed=True))
+            return layers
         lid = jiong_lid(node)
         if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
                 and all(self._leaf_glyph(ch) is not None for ch in ("円", "一", "丶") if ch in key(lid))):

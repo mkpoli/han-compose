@@ -50,6 +50,7 @@ for (const file of readdirSync(rateDir).filter(name => name.endsWith('.json') ||
 }
 // Primary-face constructions for missing extension characters.
 copy(join(root, '..', 'src', 'han_compose', 'extension-forms.json'), join(into, 'extension-forms.json'))
+copy(join(root, '..', 'src', 'han_compose', 'bow-frame.json'), join(into, 'bow-frame.json'))
 // The wheat enclosure cuts ship with the Python module and the browser package.
 copy(join(root, '..', 'src', 'han_compose', 'wheat-face-cuts.json'), join(into, 'wheat-face-cuts.json'))
 // The contextual five's native cut, drawn from 葭.
