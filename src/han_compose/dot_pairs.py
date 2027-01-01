@@ -5,7 +5,7 @@ import numpy as np
 from . import compose as C
 
 # Layout glyph and number of left contours. Where the requested orientation
-# has no whole glyph, take the right side from a compound with those dots.
+# has no whole glyph, the second source supplies that side or its dots.
 _HOSTS = {
     "氵半": (("泮", 3, "伴", 2), ("泮", 3)),
     "亻半": (("伴", 2), ("伴\U000e0101", 2)),
@@ -25,6 +25,36 @@ def _sides(composer, key, count, right):
     if centres[count][0] - centres[count - 1][0] < 60:
         return None
     return glyph.split([i for _, i in centres[:count]])
+
+
+def _narrow_xiao(composer, sides, donor):
+    """Preserve the stem and 月 from 䇌, replacing only the short flanking strokes."""
+    left, base = sides
+
+    def dots(part):
+        _, bottom, _, top = part.box
+        h = top - bottom
+        return sorted((i for i, c in enumerate(part.contours)
+                       if c.box[1] > bottom + h / 2 and c.box[3] - c.box[1] < h / 3),
+                      key=lambda i: part.contours[i].box[0])
+
+    slots, source = dots(base), dots(donor)
+    if len(slots) != 2 or len(source) != 2:
+        return None
+    contours = list(base.contours)
+    # The outward tips share one baseline above the top corners of 月.
+    floor = max(contours[i].box[1] for i in slots)
+    top = max(contours[i].box[3] for i in slots)
+    for i, j in zip(slots, source, strict=True):
+        x0, _, x1, _ = contours[i].box
+        shift = max(0, left.box[2] + 18 - x0)
+        target = x0 + shift, floor, x1 + shift, top
+        dot = donor.contours[j]
+        placed = C.Placed(C.Part([dot]), dot.box, target)
+        composer._balance([placed])
+        light = dot.light + (dot.heavy - dot.light) * np.clip(placed.weight, -0.4, 1)
+        contours[i] = composer._map_contour_to_box(C.Contour(dot.ops, light, dot.heavy), target)
+    return C.Part(contours)
 
 
 def _bounds(parts):
@@ -70,16 +100,25 @@ def fit_dot_pair(composer, spec, parts):
     source = _sides(composer, *other, right) if other else sides
     if not source:
         return parts
-    result = [C.Placed(part, part.box, side.box, origin=f"host {name}", fixed=True)
-              for part, side, name in zip((sides[0], source[1]), sides, (host, other[0] if other else host), strict=True)]
-    # A different dot angle cannot use the original interlocking margins.
-    if other:
+    narrow = host == "䇌" and bool(other)
+    donor = _narrow_xiao(composer, sides, source[1]) if narrow else source[1]
+    if donor is None:
+        return parts
+    borrowed = bool(other) and not narrow
+    left, slot = sides
+    # Shifting a tip clear of 立 must not stretch 月 back across the vacated space.
+    result = [
+        C.Placed(left, left.box, left.box, origin=f"host {host}", fixed=True),
+        C.Placed(donor, donor.box if borrowed else slot.box, slot.box,
+                 origin=f"host {other[0] if borrowed else host}", fixed=True),
+    ]
+    if borrowed:
         target = result[1].target
         result[1].target = (max(target[0], sides[0].box[2] + 18), *target[1:])
     before, after = _bounds(parts), _bounds(result)
     for p in result:
         p.target = C.mapped(p.target, after, before)
-    if other:
+    if borrowed:
         # A side borrowed from another compound needs the font's weight at its new scale.
         p = result[1]
         bounds = _bounds([p])

@@ -52,7 +52,7 @@ for (const fontStyle of ['sans', 'serif']) {
     rec: key => ['氵', '立', '金'].includes(key) ? { G: face.氵, ink: face.waterInk } : face[key]?.p ? { G: face[key] } : null,
   }, { fontStyle, exclude })
   for (const [left, right, hosts] of [['氵', '半', ['伴', '泮']], ['氵', '肖', ['消', '消\u{E0101}']],
-    ['金', '肖', ['消', '銷']], ['立', '肖', ['䇌', '消\u{E0101}']]]) {
+    ['金', '肖', ['消', '銷']], ['立', '肖', ['䇌', '䇌']]]) {
     test(`${fontStyle} keeps the two sides of ${left}${right} editable at the native dot angle`, () => {
       const c = make()
       for (const i of [0, 1, 2, 3]) {
@@ -66,6 +66,33 @@ for (const fontStyle of ['sans', 'serif']) {
       }
     })
   }
+
+  test(`${fontStyle} both dot directions use the same narrow 䇌 stem and 月`, () => {
+    const c = make()
+    for (const cells of [false, true]) {
+      const pairs = [0, 1, 2, 3].map(i => {
+        const text = '⿰立肖' + String.fromCodePoint(0xE0100 + i)
+        return cells ? c.cellLayout(c.parse(text)) : c.compose(text)
+      })
+      for (const i of [0, 1]) expect(svgPath(pairs[i])).toBe(svgPath(pairs[i + 2]))
+      const [base, variant] = pairs.map(row => row[1])
+      expect(variant.source).toEqual(base.source)
+      const dots = []
+      base.part.contours.forEach((c, i) => {
+        const alt = variant.part.contours[i]
+        if (c === alt) return
+        dots.push(i)
+        expect(pointsBox(c.light)[1]).toBeGreaterThan(500)
+        expect(pointsBox(alt.light)[1]).toBeGreaterThan(500)
+      })
+      expect(dots).toHaveLength(2)
+      const mask = subset => raster([{ ...variant, part: { ...variant.part, contours:
+        variant.part.contours.filter((_, i) => dots.includes(i) === subset) } }], 1024)
+      const body = mask(false)
+      expect(mask(true).some((v, i) => v && body[i])).toBe(false)
+    }
+    expect(make(['消']).compose('⿰立肖\u{E0101}')[1].origin).not.toBe('host 䇌')
+  })
 
   test(`${fontStyle} fits nested rows and leaves a reflected operand in its own frame`, () => {
     const c = make()

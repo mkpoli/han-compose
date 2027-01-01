@@ -71,6 +71,53 @@ function dotSides(composer, key, count, right) {
   return [true, false].map(side => cutContours(glyph, glyph.contours.flatMap((_, i) => left.has(i) === side ? [i] : [])))
 }
 
+/** Map a contour's light and heavy points linearly into `target`. @param {any} c @param {number[]} target */
+export function mapContourToBox(c, target) {
+  const [sx0, sy0, sx1, sy1] = pointsBox(c.light)
+  const [tx0, ty0, tx1, ty1] = target
+  const sw = Math.max(sx1 - sx0, 1), sh = Math.max(sy1 - sy0, 1)
+  const tw = tx1 - tx0, th = ty1 - ty0
+  const xf = (/** @type {Float64Array} */ pts) => {
+    const out = new Float64Array(pts.length)
+    for (let i = 0; i < pts.length; i += 2) {
+      out[i] = tx0 + (pts[i] - sx0) * tw / sw
+      out[i + 1] = ty0 + (pts[i + 1] - sy0) * th / sh
+    }
+    return out
+  }
+  return { ...c, light: xf(c.light), heavy: xf(c.heavy) }
+}
+
+// In 䇌 the shoulders of 月 sit farther out than in 消. Keep them and the
+// central stem in place. Only the two short flanking strokes change direction.
+function narrowXiao(composer, [left, base], donor, cell) {
+  const dots = part => {
+    const [, bottom, , top] = part.box, h = top - bottom
+    return part.contours.map(c => ({ c, box: pointsBox(c.light) }))
+      .filter(({ box }) => box[1] > bottom + h / 2 && box[3] - box[1] < h / 3)
+      .sort((a, b) => a.box[0] - b.box[0])
+  }
+  const slots = dots(base), source = dots(donor)
+  if (slots.length !== 2 || source.length !== 2) return null
+  // The outward tips share one baseline above the top corners of 月.
+  const floor = Math.max(...slots.map(s => s.box[1]))
+  const top = Math.max(...slots.map(s => s.box[3]))
+  const scale = cell ? scaleOf({ source: base.box, target: cell }) : [1, 1]
+  const replacements = new Map(slots.map(({ c, box: slot }, i) => {
+    const shift = Math.max(0, left.box[2] + 18 - slot[0])
+    const box = [slot[0] + shift, floor, slot[2] + shift, top]
+    const { c: dot, box: from } = source[i]
+    const compression = scaleOf({ source: from, target: box }).map((s, axis) => s * scale[axis])
+    const weight = dotWeight(composer, compression, true)
+    const light = dot.light.map((v, k) => v + (dot.heavy[k] - v) * weight[k % 2])
+    const fitted = mapContourToBox({ ...dot, light }, box)
+    // The cell scale is already in compression. Its later weight applies only to the body.
+    if (cell) fitted.heavy = fitted.light
+    return [c, fitted]
+  }))
+  return derived(base, base.contours.map(c => replacements.get(c) ?? c))
+}
+
 // A plain row or stack preserves operand order. A transformed or regrouped drawing
 // cannot be paired safely by leaf index and retains the weighted standalone forms.
 export function fitDotPairs(composer, tree, parts, cells = false) {
@@ -96,23 +143,26 @@ function fitDotPair(composer, tree, parts, cells) {
   const [host, count, other, n] = spec, right = master[0] === '半' ? 5 : 7
   const sides = dotSides(composer, host, count, right)
   if (!sides) return
-  const donor = other ? dotSides(composer, other, n, right)?.[1] : sides[1]
-  if (!donor) return
+  let donor = other ? dotSides(composer, other, n, right)?.[1] : sides[1]
+  const narrow = host === '䇌' && Boolean(other)
+  const borrowed = Boolean(other) && !narrow
   const ink = group => union(groupRings(group, 32).map(pointsBox))
+  if (narrow && donor) donor = narrowXiao(composer, sides, donor, cells ? ink([parts[1]]) : null)
+  if (!donor) return
   const both = ink(parts)
   const next = sides.map((side, i) => {
     const part = i ? donor : side
-    return { ...parts[i], part, source: part.box, target: side.box, weight: [0, 0], fixed: true,
-      origin: 'host ' + (i && other ? other : host) }
+    return { ...parts[i], part, source: borrowed ? part.box : side.box, target: side.box, weight: [0, 0], fixed: true,
+      origin: 'host ' + (i && borrowed ? other : host) }
   })
   // A different dot angle cannot use the original interlocking margins.
-  if (other) next[1].target = [Math.max(next[1].target[0], sides[0].box[2] + 18), ...next[1].target.slice(1)]
+  if (borrowed) next[1].target = [Math.max(next[1].target[0], sides[0].box[2] + 18), ...next[1].target.slice(1)]
   const frame = ink(next)
   for (const [i, p] of next.entries()) {
     p.target = cells ? mapped(p.target, ink([p]), ink([parts[i]])) : mapped(p.target, frame, both)
     // A borrowed side or an equal cell has a different width from its native slot.
     // Refit after interpolation so neither operand grows into the other.
-    if (cells || (other && i)) {
+    if (cells || (borrowed && i)) {
       const bounds = ink([p])
       p.weight = dotWeight(composer, scaleOf(p))
       p.target = mapped(p.target, ink([p]), bounds)
@@ -139,12 +189,15 @@ function weightDotForm(composer, p) {
   Object.assign(p, fitInk({ ...base, part: glyph, weight }, base), { fixed: true, matchedDot: true })
 }
 
-function dotWeight(composer, scale) {
+function dotWeight(composer, scale, isolated = false) {
   return scale.map((s, axis) => {
     const [light, heavy] = composer.stem0[axis]
     const power = composer.C.PART_STEMS[axis]
     s = Math.max(s, composer.C.PART_SCALE_LEAST ?? 0)
-    return s > 0 && heavy > light ? Math.max(-0.4, Math.min(1, (s ** (power - 1) - 1) / (heavy / light - 1))) : 0
+    // Use the stroke curve at zero density for an isolated dot with synthetic vertical growth.
+    const width = isolated && axis === 1 && composer.C.GROW_Y ? composer.C.STEM_CURVE[axis][0] : light
+    const growth = (heavy - light) / width
+    return s > 0 && growth > 0 ? Math.max(-0.4, Math.min(1, (s ** (power - 1) - 1) / growth)) : 0
   })
 }
 

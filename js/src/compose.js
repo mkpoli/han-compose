@@ -81,7 +81,7 @@ import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, s
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
-import { fitDotPairs, weightDotForms } from './component-fixes.js'
+import { fitDotPairs, mapContourToBox, weightDotForms } from './component-fixes.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -1870,23 +1870,6 @@ function suiHookContour(part) {
   if (!part || part.contours.length !== 5) return null
   const hooks = part.contours.filter((/** @type {any} */ c) => isSuiHookContour(c, part.box))
   return hooks.length === 1 ? hooks[0] : null
-}
-
-/** Map a contour's light and heavy points linearly into `target`. @param {any} c @param {number[]} target */
-function mapContourToBox(c, target) {
-  const [sx0, sy0, sx1, sy1] = pointsBox(c.light)
-  const [tx0, ty0, tx1, ty1] = target
-  const sw = Math.max(sx1 - sx0, 1), sh = Math.max(sy1 - sy0, 1)
-  const tw = tx1 - tx0, th = ty1 - ty0
-  const xf = (/** @type {Float64Array} */ pts) => {
-    const out = new Float64Array(pts.length)
-    for (let i = 0; i < pts.length; i += 2) {
-      out[i] = tx0 + (pts[i] - sx0) * tw / sw
-      out[i + 1] = ty0 + (pts[i + 1] - sy0) * th / sh
-    }
-    return out
-  }
-  return { ...c, light: xf(c.light), heavy: xf(c.heavy) }
 }
 
 /** The lowest ink of one master of `part` between `x0` and `x1`; Infinity where it has none.
