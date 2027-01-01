@@ -228,6 +228,7 @@ _JUJAK_BATANG = Source(
     "fac62d0fe3fa7c71b87f175b3d426754e901a2d11e3dbf4a0eb179557943f47f",
     OFL,
     bundled="data/sources/jujak-batang/JujakBatang-Regular.otf",
+    kindred=True,
 )
 #: TW-Kai, the CNS 11643 Kai: the BMP face and the Extension B and G faces that draw what it lacks.
 #: The open data set offers either Taiwan's Open Government Data License 1.0 or the OFL 1.1; the
@@ -301,7 +302,8 @@ STYLES = {
         facing_least=(24.0, 21.0),
     ),
     # Zhuque Fangsong 0.212 (technical preview), recut from the 1932 南宋 type. It is a static font, so
-    # 400 is also the heavy master; Jigmo draws the ideographs it lacks, in the nearest pinned design.
+    # 400 is also the heavy master; Jujak Batang supplies its Fangsong-styled Hangul companion, and
+    # missing ideographs are composed from native Zhuque Fangsong components and strokes (no foreign CJK fallback).
     "fangsong": Style(
         "fangsong",
         Source("ZhuqueFangsong-v0.212-Regular.ttf",
@@ -310,7 +312,7 @@ STYLES = {
                member="ZhuqueFangsong-Regular.ttf",
                archive_sha256="bb8b661a7643d2296a72d9d10530a00949419c4e527fb61783f73c2ba1a8c062",
                also="Its Latin, Cyrillic and Greek glyphs: Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)"),
-        (_JUJAK_BATANG, *_JIGMO),
+        (_JUJAK_BATANG,),
         # Fitted on 1,500 of its ideographs (`calibrate`).
         ((57.51, 0.271), (39.61, -1.297)),
         heavy=400,
@@ -1564,7 +1566,10 @@ class Font:
                  and (not fallback.family_name or f.family_name == fallback.family_name)
                  and ord("丨") in f.cmap and ord("一") in f.cmap),
                 None,
-            ) or next(f for f in self.fallbacks if not f.kindred and ord("丨") in f.cmap and ord("一") in f.cmap)
+            ) or next((f for f in self.fallbacks if not f.kindred and ord("丨") in f.cmap and ord("一") in f.cmap), None)
+            if sample is None:
+                self._families[key] = None
+                return None
             widths = []
             for char, axis in (("丨", 0), ("一", 1)):
                 pen = DecomposingRecordingPen(sample.glyphs)

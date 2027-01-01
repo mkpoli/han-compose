@@ -1,8 +1,11 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources, near, sweptPart } from '../src/compose.js'
-import { derived, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
+import { derived, grown, raster, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { constants, files, layout, records, shards } from './fixtures/small-export.js'
+
 // Noto Sans CJK JP 2.004, SIL OFL 1.1. The enclosing 克 and its 口 counter come from 尅.
 import keDonor from './fixtures/sans-ke.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 克 contours [0, 1] from 尅, plus 兆.
@@ -709,4 +712,66 @@ describe('Woodblock ⿵几 enclosure', () => {
     expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.15)
     expect(inner.box[0] + inner.box[2]).toBeLessThan(frame.box[0] + frame.box[2] * 0.78)
   })
+})
+
+it('never falls back to foreign v=0 glyphs or hosts in Fangsong and composes 𰺿 / ⿺𰺿口 / ⿺𰺿刂 natively (#1003)', async () => {
+  const nativeBox = (x0, y0, x1, y1) => ({
+    b: [x0, y0, x1, y1],
+    v: 1,
+    p: [['MLLL', Buffer.from(new Int16Array([x0 * 4, y0 * 4, x1 * 4, y0 * 4, x1 * 4, y1 * 4, x0 * 4, y1 * 4]).buffer).toString('base64'), '']],
+  })
+  const foreignJigmo = { ...nativeBox(40, -50, 960, 840), v: 0, f: 1 }
+  const jujakHangul = { ...nativeBox(100, 0, 900, 800), v: 0, k: 1 }
+  const bundledHangul = { ...nativeBox(100, 0, 900, 800), v: 0, bundled: true }
+  const src = source({
+    '𰺿': { G: foreignJigmo },
+    '仮': { G: foreignJigmo },
+    '辶': { G: nativeBox(40, -40, 960, 820) },
+    '十': { G: nativeBox(150, 100, 850, 800) },
+    '日': { G: nativeBox(200, 100, 800, 750) },
+    '厶': { G: nativeBox(200, 100, 800, 700) },
+    '口': { G: nativeBox(180, 120, 820, 760) },
+    '刂': { G: nativeBox(300, 60, 760, 820) },
+    '가': { G: jujakHangul },
+    '나': { G: bundledHangul },
+  })
+  // Jujak Batang Hangul companion remains allowed in Fangsong; bundled Sans Hangul is rejected.
+  await compose(src, '가', { fontStyle: 'fangsong' })
+  await compose(src, '나', { fontStyle: 'fangsong' }).catch(() => {})
+  for (const sequence of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
+    await compose(src, sequence, { fontStyle: 'fangsong' })
+    const c = new Composer(src.store(), { fontStyle: 'fangsong' })
+    expect(c.glyphRecord('𰺿')).toBeNull()
+    expect(c.glyphRecord('가')).not.toBeNull()
+    expect(c.glyphRecord('나')).toBeNull()
+    expect(c.cutOf({ h: '仮', v: 0, k: [0], b: [40, -50, 960, 840] })).toBeNull()
+    expect(c.pieceOf({ h: '仮', v: 0, k: [0], b: [40, -50, 960, 840] }).contours).toHaveLength(0)
+    const parts = c.compose(sequence)
+    expect(parts.length).toBeGreaterThanOrEqual(4)
+    expect(parts.every(p => !p.origin.includes('𰺿'))).toBe(true)
+    expect(parts.every(p => p.part.contours.every(ct => !ct.foreign))).toBe(true)
+  }
+})
+
+const f7FangsongDir = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/fangsong-bb67056')
+it.if(existsSync(join(f7FangsongDir, 'manifest.json')))('composes 𰺿, ⿺𰺿口, and ⿺𰺿刂 from real Zhuque Fangsong outlines with clear separation (#1003)', async () => {
+  const f7Src = createSource(async file => {
+    const p = join(f7FangsongDir, file)
+    if (!existsSync(p)) return null
+    const bytes = readFileSync(p)
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  })
+  await f7Src.ready()
+  for (const seq of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
+    const out = await compose(f7Src, seq, { fontStyle: 'fangsong', separate: true })
+    expect(out.parts.length).toBeGreaterThanOrEqual(3)
+    expect(out.parts.every(p => !p.origin.includes('𰺿'))).toBe(true)
+    if (seq !== '𰺿') {
+      const inner = out.parts.at(-1)
+      const frame = out.parts.slice(0, -1)
+      const innerMask = pathMask(inner.d, 256)
+      const frameMask = pathMask(frame.map(p => p.d).join(''), 256)
+      expect(innerMask.some((ink, i) => ink && frameMask[i])).toBe(false)
+    }
+  }
 })

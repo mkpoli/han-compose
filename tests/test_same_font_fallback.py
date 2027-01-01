@@ -32,8 +32,9 @@ def fangsong() -> compose.Composer:
     return compose_ids._composer("fangsong")
 
 
-@pytest.mark.parametrize(("sequence", "char"), [("⿱雨龍", "靇"), ("⿺走馬", "𧽙"), ("⿰虫⿱艹魚", "䔡")])
-def test_a_character_only_jigmo_draws_is_composed_in_zhuque(fangsong: compose.Composer, sequence: str, char: str) -> None:
-    assert fangsong.font.has(char) and not fangsong.font.own(char)
+@pytest.mark.parametrize(("sequence", "char"), [("⿱雨龍", "靇"), ("⿺走馬", "𧽙"), ("⿰虫⿱艹魚", "䔡"), ("⿺辶叀", "𰺿"), ("⿺𰺿口", "𰺿"), ("⿺𰺿刂", "𰺿")])
+def test_fangsong_never_falls_back_to_jigmo_and_composes_in_zhuque(fangsong: compose.Composer, sequence: str, char: str) -> None:
+    assert not fangsong.font.has(char) and not fangsong.font.own(char)
     drawn = fangsong.compose(sequence)
+    assert drawn
     assert all(fangsong.font.own(part.origin.split()[-1]) for part in drawn)
