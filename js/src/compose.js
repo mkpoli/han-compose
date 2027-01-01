@@ -2101,6 +2101,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𧰧') out.add('豕')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -5545,6 +5546,10 @@ export class Composer {
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    if (this.hosted && node === '𧰧') {
+      const source = this.pigStroke(region, 'source')
+      if (source) return source
+    }
     if (Array.isArray(node) && !node.note && node[0] === '⿱' && node[1] === '丆' && node[2] === '皿') {
       const joined = this.barredBlood(region)
       if (joined) return [joined]
@@ -14820,54 +14825,83 @@ export class Composer {
     return leafTexts(tree).some(leaf => leaf !== EMPTY && this.mayHoldGrass(leaf, seen))
   }
 
-  /** Follow a left-falling branch from junction to junction. Closing the cut restores the spine. */
-  splitPigBranch(glyph, [first, last]) {
-    const contour = glyph.contours[0], ops = contour.ops
-    const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
-    const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
-    // The synthetic heavy master of the Regular fallback folds back at both
-    // concave joints. Anchor each joint and its neighboring controls to the light outline.
-    const heavy = contour.heavy.slice()
-    if (first === 44 && last === 54) {
-      for (const joint of [start - 2, end - 2]) {
-        heavy.set(contour.light.slice(joint - 4, joint + 6), joint - 4)
+  /** Older synthetic masters turn back at some concave joints. Carry the stem's
+   *  displacement through those joints before cutting either branch. */
+  pigStem(glyph, ranges) {
+    const [stem, ...rest] = glyph.contours, { light, ops } = stem, heavy = stem.heavy.slice()
+    const end = k => ops.slice(0, k).reduce((n, op) => n + 2 * op[1], -2)
+    for (const [first, last] of ranges) {
+      for (const [i, step] of [[end(first), -2], [end(last + 1), 2]]) {
+        const j = i + step
+        if ((light[i] - light[j]) * (heavy[i] - heavy[j]) + (light[i + 1] - light[j + 1]) * (heavy[i + 1] - heavy[j + 1]) >= 0) continue
+        for (const k of [i, i - step]) {
+          heavy[k] = light[k] + heavy[j] - light[j]
+          heavy[k + 1] = light[k + 1] + heavy[j + 1] - light[j + 1]
+        }
       }
     }
-    const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
-    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
-      light: kept(contour.light), heavy: kept(heavy) }, ...glyph.contours.slice(1)])
-    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1)],
-      light: contour.light.slice(start - 2, end), heavy: heavy.slice(start - 2, end) }])
+    return derived(glyph, [{ ...stem, heavy }, ...rest])
+  }
+
+  /** Replace the branch by a cubic following the stem's incoming and outgoing tangents.
+   *  The detached stroke closes along exactly the same curve in reverse. */
+  splitPigBranch(glyph, [first, last]) {
+    const [contour, ...rest] = glyph.contours, { ops } = contour
+    const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
+    const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
+    const split = points => {
+      const a = start - 2, b = end - 2
+      const radius = Math.hypot(points[b] - points[a], points[b + 1] - points[a + 1]) / 3
+      const handle = (i, j) => {
+        const dx = points[i] - points[j], dy = points[i + 1] - points[j + 1]
+        const scale = radius / (Math.hypot(dx, dy) || 1)
+        return [points[i] + dx * scale, points[i + 1] + dy * scale]
+      }
+      const left = handle(a, a - 2), right = handle(b, b + 2)
+      return [Float64Array.from([...points.slice(0, start), ...left, ...right, ...points.slice(b)]),
+        Float64Array.from([...points.slice(a, end), ...right, ...left, points[a], points[a + 1]])]
+    }
+    const [light, tip] = split(contour.light), [heavy, boldTip] = split(contour.heavy)
+    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['C', 3], ...ops.slice(last + 1)], light, heavy }, ...rest])
+    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1), ['C', 3]], light: tip, heavy: boldTip }])
     return [body, stroke]
   }
 
-  /** 𧰧 omits the middle branch of 豕. In ㇯𧰧㇒ the ink search takes the lower branch.
-   * Keep its junctions in the original outline's coordinates, before either stroke goes. */
-  pigStroke(region, lower = false) {
-    if (this.excluded('㇒') || (lower && this.excluded('𧰧'))) return null
-    const own = lower ? this.glyphRecord('𧰧') : null
-    if (!own && (this.excluded('豕') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle))) return null
-    if (lower && !own && this.sequenceOf('𧰧') !== '㇯豕㇒') return null
-    const record = own || this.glyphRecord('豕')
-    if (!record) return null
-    // Inclusive command ranges in contour zero, indexed by the uncut outline.
-    const ranges = pigBranches[outlineDigest(record.p)]
-    if (!ranges || (lower && !ranges[1])) return null
-    if (own ? ranges[0] : !ranges[0]) return null
-    const glyph = partOf(record), name = own ? '𧰧' : '豕'
-    const [middle, bottom] = ranges
-    // Work backwards so the first splice cannot move the second pair of junctions.
-    const cuts = [middle, lower && bottom].filter(Boolean).sort((a, b) => b[0] - a[0])
+  /** 𧰧 lacks the middle left branch of 豕. Its lower branch is the second cut.
+   *  Use the same native outline for the source and both cuts. */
+  pigStroke(region, mode = 'middle') {
+    if (this.excluded('㇒') || this.excluded('豕')) return null
+    if (mode !== 'middle') {
+      if (this.excluded('𧰧') || this.rec('𧰧')?.G?.v === 1) return null
+      const sequence = this.sequenceOf('𧰧')
+      if (sequence && sequence !== '㇯豕㇒' && sequence !== '⿸丆⿲丿㇁⿺乀丿') return null
+    }
+    const spec = pigBranches[this.fontStyle], record = this.glyphRecord('豕')
+    if (!spec || record?.v !== 1 || outlineDigest(record.p) !== spec.digest) return null
+    const glyph = partOf(record), lower = mode === 'lower'
     let body = glyph, stroke
-    for (const range of cuts) {
-      const [kept, removed] = this.splitPigBranch(body, range)
-      body = kept
-      if (range === (lower ? bottom : middle)) stroke = removed
+    if (spec.contours) {
+      // Sans and Serif draw each branch as a whole contour overlapping the stem.
+      const [middle, bottom] = spec.contours
+      body = derived(glyph, glyph.contours.filter((_, i) => i !== middle && !(lower && i === bottom)))
+      stroke = derived(glyph, [glyph.contours[lower ? bottom : middle]])
+    } else {
+      body = this.pigStem(glyph, spec.ranges)
+      const [middle, bottom] = spec.ranges
+      // Work backwards so the first splice cannot move the other junctions.
+      for (const range of (lower ? [middle, bottom] : [middle]).sort((a, b) => b[0] - a[0])) {
+        const [kept, removed] = this.splitPigBranch(body, range)
+        body = kept
+        if (range === (lower ? bottom : middle)) stroke = removed
+      }
     }
     const target = fitted(glyph.box, region, this.C.STRETCH)
-    const result = placed(body, glyph.box, target, this.ink(name), own ? 'glyph 𧰧' : 'glyph 豕 minus ㇒')
-    if (!this.separate) return [result]
-    return [result, { ...placed(stroke, glyph.box, target, this.ink(name), 'stroke of ' + name), cut: true }]
+    const result = placed(body, glyph.box, target, this.ink('豕'), 'glyph 豕 minus ㇒')
+    if (!this.separate || mode === 'source') return [result]
+    // A whole contour still owns the ink it shares with the stem. It can be
+    // selected as an operand, but applying it as an eraser would notch the stem.
+    const cut = placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕')
+    return [result, { ...cut, cut: true, ...(spec.contours ? { operandOnly: true } : {}) }]
   }
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
@@ -14883,7 +14917,7 @@ export class Composer {
       if (native) return native
     }
     if (this.hosted && !node.note && children[0] === '𧰧' && children[1] === '㇒') {
-      const native = this.pigStroke(region, true)
+      const native = this.pigStroke(region, 'lower')
       if (native) {
         this.tookOut(node, 'cut', '㇒')
         if (native.length === 1) native[0].leafSpan = leafTexts(node).length

@@ -3,7 +3,8 @@ import { Composer } from '../src/compose.js'
 import { pointsBox, raster } from '../src/geometry.js'
 import { constants } from './fixtures/small-export.js'
 import regularPig from './fixtures/regular-pig.json' with { type: 'json' }
-// Nôm Na Tống, Zhuque FangSong, Kureedo, the Serif and Regular fallback outlines (exports bb67056 and bdfd736).
+import woodblockPig from './fixtures/woodblock-pig.json' with { type: 'json' }
+// Native 豕 records from exports c66fb03, bdfd736 and bb67056.
 import branches from './fixtures/pig-branches.json' with { type: 'json' }
 
 test('regular (TW-Kai) cuts the middle left-falling stroke out of ㇯豕㇒', () => {
@@ -25,13 +26,22 @@ test('regular (TW-Kai) cuts the middle left-falling stroke out of ㇯豕㇒', ()
   expect(strokeBox[0]).toBeLessThan(bodyBox[0] + (bodyBox[2] - bodyBox[0]) * 0.25)
 })
 
-for (const [fontStyle, records] of Object.entries(branches)) {
+const faces = { ...branches, regular: regularPig, woodblock: woodblockPig }
+for (const [fontStyle, G] of Object.entries(faces)) {
   test(`㇯𧰧㇒ takes the lower branch from stem to tip in ${fontStyle} (#1027)`, () => {
+    const records = { 豕: { G }, 𧰧: { s: '㇯豕㇒' } }
     const data = { manifest: { constants, spelled: [] }, layout: null,
       rec: key => records[key], hosts: () => [], places: () => [] }
     const draw = (separate, sequence) => new Composer(data, { fontStyle, separate }).compose(sequence)
     const [body, stroke] = draw(true, '㇯𧰧㇒')
     expect(stroke?.cut).toBe(true)
+    expect(body.source).toEqual(G.b)
+    const [source] = draw(false, '𧰧')
+    expect(source.source).toEqual(G.b)
+    expect(source.part.contours).toEqual(draw(false, '㇯豕㇒')[0].part.contours)
+    const whole = draw(false, '豕')[0]
+    const apart = ['sans', 'serif'].includes(fontStyle)
+    expect(Boolean(stroke.operandOnly)).toBe(apart)
     const [left, bottom, right, top] = pointsBox(stroke.part.contours[0].light)
     const [l, b, r, t] = body.source
     expect(left).toBeLessThan(l + (r - l) * 0.17)
@@ -43,9 +53,19 @@ for (const [fontStyle, records] of Object.entries(branches)) {
       const kept = raster([{ ...body, weight }], 512)
       const branch = raster([{ ...stroke, weight, cut: false }], 512)
       expect(branch.some(Boolean)).toBe(true)
-      expect(branch.some((v, i) => v && kept[i])).toBe(false)
+      if (!apart) expect(branch.some((v, i) => v && kept[i])).toBe(false)
+      const before = raster([{ ...source, weight }], 512)
+      const native = raster([{ ...whole, weight }], 512)
+      expect(before.some((v, i) => v && !kept[i])).toBe(true)
+      expect(before.some((v, i) => v !== (kept[i] || branch[i]))).toBe(false)
+      // Only the reversed joints of the older synthetic masters move outside 豕.
+      const repaired = w && ['regular', 'woodblock'].includes(fontStyle)
+      expect(kept.filter((v, i) => v && !native[i]).length).toBeLessThanOrEqual(repaired ? 6 : 0)
     }
+    // A stale 𧰧 from another font must never displace the native construction.
+    records['𧰧'] = { s: '⿸丆⿲丿㇁⿺乀丿', G: { ...(fontStyle === 'sans' ? branches.serif : branches.sans), v: 0 } }
     expect(draw(false, '㇯𧰧㇒')[0].part.contours).toEqual(body.part.contours)
+    expect(draw(false, '𧰧')[0].part.contours).toEqual(source.part.contours)
   })
 }
 
@@ -62,7 +82,7 @@ test('Regular can cut both branches directly when 𧰧 has no fallback', () => {
 
 test('numbered ㇒ follows the requested occurrence', () => {
   const data = { manifest: { constants, spelled: [] }, layout: null, hosts: () => [], places: () => [],
-    rec: key => branches.sans[key] }
+    rec: key => key === '豕' ? { G: branches.sans } : null }
   const c = new Composer(data)
   let automatic = false
   c.pigStroke = () => { automatic = true; return null }
