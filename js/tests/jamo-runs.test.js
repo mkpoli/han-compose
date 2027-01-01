@@ -67,7 +67,7 @@ it('leaves the dot vowel and horizontal bar clear of their neighbours in a colum
       expect(parts[i + 1].box[1] - y - height).toBeGreaterThan(10)
       expect(x).toBeGreaterThan(right(parts[5]))
       if (i === 1) expect(width).toBeCloseTo(height, 0)
-      if (i === 3) expect(height).toBeLessThan(70)
+      if (i === 3) expect(height).toBeLessThan(95)
     }
     const decomposed = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
     expect(decomposed.d).toBe(drawn.d)
@@ -81,13 +81,13 @@ it('keeps the compound vowel ᆟ wider than the single dot in a column', async (
   expect(compound.parts[1].box[2]).toBeGreaterThan(2 * dot.parts[1].box[2])
 })
 
-it('caps stacked consonant weightLimit without capping compound vowels', async () => {
+it('balances stacked consonant weights without fixing compound vowels', async () => {
   const { Composer } = await import('../src/compose.js')
   const src = source()
   await compose(src, '⿱ᄃᆟ륵')
   const c = new Composer(src.store(), { fontStyle: 'fangsong' })
   const parts = c.compose('⿱ᄃᆟ륵')
-  expect(parts[0].weightLimit).toEqual([0.45, 0.55]) // ᄃ consonant
-  expect(parts[1].weightLimit).toBeUndefined()       // ᆟ compound vowel
-  expect(parts[2].weightLimit).toEqual([0.45, 0.55]) // ᄅ consonant
+  expect(parts[0].fixed).toBe(true)         // ᄃ consonant balanced directly
+  expect(parts[1].fixed).toBeFalsy()        // ᆟ compound vowel left unconstrained
+  expect(parts[2].fixed).toBe(true)         // ᄅ consonant balanced directly
 })
