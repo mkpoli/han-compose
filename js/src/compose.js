@@ -3048,12 +3048,11 @@ export class Composer {
     if (key === '卽\u{E0102}') {
       if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
         if (!Object.hasOwn(jiVariant, this.fontStyle)) return null
-        const G = jiVariant[this.fontStyle]
-        if ([...G.donors].some(this.excluded)) return null
-        own = { G }
+        own = { G: jiVariant[this.fontStyle] }
       }
+      if (own.G.donors && [...own.G.donors].some(this.excluded)) return null
       // Zhuque has no base 卽 record. Measure the variant itself for layout and weight.
-      own = { ...own, ink: partInk(partOf(own.G)) }
+      if (own.ink == null) own = { ...own, ink: partInk(partOf(own.G)) }
     }
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}

@@ -47,6 +47,8 @@ test('a supplied native outline wins; bundled or foreign fallbacks never win; ad
     expect(make(face, [], { ...insect, f: [1, 0] }).glyphRecord(ji)).toBe(insect.G)
     for (const flag of [{ v: 0 }, { k: 1 }])
       expect(make(face, [], { G: { ...insect.G, ...flag } }).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
+    expect(make(face, ['丨'], { G: { ...insect.G, k: 1 } }).glyphRecord(ji)).toBeFalsy()
+    expect(make(face, ['丨'], { G: make(face).glyphRecord(ji) }).glyphRecord(ji)).toBeFalsy()
     const bundled = { G: { ...insect.G, bundled: true, v: 0 } }
     expect(make(face, [], bundled).glyphRecord(ji)).toBe(make(face).glyphRecord(ji))
     const foreignRec = { ...insect, f: 1 }

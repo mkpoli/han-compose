@@ -3162,7 +3162,7 @@ class Composer:
             if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
-        if node not in self.exclude:
+        if node not in self.exclude and not self._variant_donor_excluded(node):
             # A stroke the face draws from a donor holds the donor's ink. Which donor serves depends
             # on what is excluded, so that ink is not kept.
             if len(node) == 1 and (drawn := self._leaf_glyph(node)) is not None and drawn is not self.font.glyph(node):
@@ -3199,7 +3199,7 @@ class Composer:
             split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
             along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
             return sum(counts) if along else max(counts)
-        if node not in self.exclude:
+        if node not in self.exclude and not self._variant_donor_excluded(node):
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
                 if glyph is not None:
@@ -3238,7 +3238,7 @@ class Composer:
         if (rate := self._rate_metric(node)) is not None:
             return max(rate.box[2] - rate.box[0], 1) / max(rate.box[3] - rate.box[1], 1)
         if isinstance(node, str):
-            glyph = self.font.glyph(node) if node not in self.exclude else None
+            glyph = self.font.glyph(node) if node not in self.exclude and not self._variant_donor_excluded(node) else None
             if glyph is not None:
                 return max(glyph.box[2] - glyph.box[0], 1) / max(glyph.box[3] - glyph.box[1], 1)
             if node in self.sequences and node not in seen:
@@ -5910,7 +5910,8 @@ class Composer:
 
     def _variant_donor_excluded(self, char: str) -> bool:
         if char == _JI_VARIANT_KEY and self.font._name(char) is None:
-            return char in self.exclude or any(donor in self.exclude for donor in _JI_VARIANT[self._style_name]["donors"])
+            record = _JI_VARIANT.get(self.font.style_name)
+            return char in self.exclude or record is None or any(donor in self.exclude for donor in record["donors"])
         if char not in ("冒\U000E0101", "冒\U000E0103"):
             return False
         if self.font._name(char) is not None:

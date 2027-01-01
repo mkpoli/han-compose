@@ -78,10 +78,14 @@ def test_font_supplies_ji_e0102_from_primary_font_only(style):
     for donor in C._JI_VARIANT[style]["donors"]:
         comp.exclude = {donor}
         assert comp._operand_shape(JI_E0102) is None
+        assert comp.ink(JI_E0102) == comp.ink("永")
+        assert comp.aspect(JI_E0102) == 1
+        assert comp.crossings(JI_E0102, 1) == comp.crossings("永", 1)
         with pytest.raises(LookupError):
             comp.compose("⿰虫" + JI_E0102)
         comp.exclude.clear()
         assert comp._operand_shape(JI_E0102) is part
+        assert comp.ink(JI_E0102) == comp.ink("", part)
 
 
 def test_custom_font_cannot_borrow_the_configured_faces_outline():
