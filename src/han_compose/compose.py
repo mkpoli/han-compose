@@ -5278,6 +5278,11 @@ class Composer:
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
             self._standalone_repeated_grid(self._normalize_repeated_grids(
                 self._normalize_requested_enclosures(self._cancel_transforms(tree))))))
+        dot_pairs = []
+        if (("半" in sequence or "肖" in sequence) and self.weighted and self.hosted
+                and self._style_name in ("sans", "serif")):
+            from .dot_pairs import prepare_pairs
+            tree, dot_pairs = prepare_pairs(tree, self)
         placed = self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)
@@ -5338,6 +5343,10 @@ class Composer:
             self._keep_shared_extent(sequence, placed)
         if not marks and any(p.origin.endswith(", pen") for p in placed):
             self._keep_bent_extent(sequence, placed)
+        if dot_pairs and len(placed) == len(_leaves(tree)):
+            from .dot_pairs import fit_dot_pair
+            for first, spec in dot_pairs:
+                placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:
