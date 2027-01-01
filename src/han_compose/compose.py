@@ -65,6 +65,19 @@ from .contextual_yield import SPREAD, yield_facing
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
+from .pen_fit import (
+    TRIPLES,
+    WITNESSES_MOST,
+    centre_tops,
+    fill_face,
+    keep_slope,
+    levels_of,
+    own_widths,
+    rise_to_cover,
+    seat_triple,
+    settle_lines,
+    settle_seams,
+)
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .swept_foot import SIZE as FOOT_SIZE
@@ -345,8 +358,8 @@ STYLES = {
         (Source("GenZuiSans-Regular.ttf",
                 "https://github.com/mkpoli/GenZui/releases/download/sans-v0.105/GenZuiSans-Regular.ttf",
                 "121871ee522380b1f591fc6871850416cb74e075a534438eb5180b43094ebe0f", OFL),),
-        # Kureedo's stems measured at 400; the static font has no weight axis to thin them.
-        ((70.0, 0.0), (70.0, 0.0)),
+        # Fitted on 1,500 of its ideographs (`calibrate`).
+        ((57.93, -1.089), (53.56, -1.341)),
         heavy=400,
         kindred=False,
         part_stems=(0.328, 0.368),
@@ -3824,6 +3837,26 @@ class Composer:
                     or (_has_xiao(node) and not self._xiao_agrees(piece, node))
                     or (node == "円" and not draws_yen(_rings(piece.contours, [c.light for c in piece.contours]), piece.box)))
 
+    def _own_shares(self, part: Node, op: str, index: int) -> list[tuple[float, float]]:
+        """The width and centre of a part in one place of the font's own characters, as shares of the row
+        or stack it is cut from (`ownShares`)."""
+        out: list[tuple[float, float]] = []
+        if not self.hosted:
+            return out
+        for char, tree, path, i in self._index[0].get((slot(op, index), key(part)), ())[:3 * WITNESSES_MOST]:
+            if len(out) == WITNESSES_MOST:
+                break
+            if char in self.exclude or not self.font.own(char):
+                continue
+            host = self._host_node(char, tree, path)
+            if host is None or not host.pieces[i].contours:
+                continue
+            left, _, right, _ = host.frame
+            x0, _, x1, _ = host.pieces[i].box
+            if right > left:
+                out.append(((x1 - x0) / (right - left), ((x0 + x1) / 2 - left) / (right - left)))
+        return out
+
     def _host_node(self, char: str, tree: tuple, path: tuple, strict: bool = True) -> Host | None:
         """The node at `path`, cut using release contours, KanjiVG groups, or geometry."""
         def cut() -> Host | None:
@@ -5088,9 +5121,19 @@ class Composer:
             self._spaced = [(axis, *([carried.get(id(p), p) for p in group] for group in pair)) for axis, *pair in self._spaced]
             placed = type(placed)(carried[id(p)] for p in placed)
         fit_nested_host_chains(placed)
+        style = getattr(getattr(self.font, "style", None), "name", None)
+        pen = style == "pen-writing"
+        if pen:
+            own_widths(levels_of(tree, placed, self._shared_frames), self._own_shares)
+        if style in TRIPLES:
+            one = tree[1] if isinstance(tree, tuple) and isinstance(tree[1], str) else None
+            own = self.font.glyph(one) if one and one not in self.exclude and self.font.has(one) else None
+            seat_triple(tree, placed, self._beside or self.face, self.face, own.box if own else None, style)
         if self.weighted:
             self._balance(placed)
-            self._clear(placed)
+            # Pen's parts reach into each other: `settle_seams` measures the distance of the strokes themselves.
+            if not pen:
+                self._clear(placed)
         # The guide's ink is the character in the whole face, not in what marks beside it leave.
         if self.guide is not None and self._beside is None:
             placed = self.guide.fit(self, key(tree), placed)
@@ -5100,6 +5143,14 @@ class Composer:
         if self._columns and SUBTRACT not in sequence:
             least = getattr(getattr(self.font, "style", None), "facing_least", FACING_LEAST)[0]
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
+        if pen:
+            levels = levels_of(tree, placed, self._shared_frames)
+            centre_tops(levels)
+            rise_to_cover(levels)
+            settle_seams(self._spaced, placed, self._shared_frames)
+            fill_face(tree, placed, self._beside or self.face, self._shared_frames)
+            settle_lines(levels)
+            keep_slope(placed, self._shared_frames)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
         return placed
