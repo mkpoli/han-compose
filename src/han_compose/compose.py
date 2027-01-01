@@ -3919,10 +3919,13 @@ class Composer:
                     and (shape & ~grown).sum() <= missing * max(shape.sum(), 1))
 
         if fellows:
+            # The head of a surround sits higher or lower with what it holds, which moves most of its
+            # ink: `stroke_check` alone compares it, with the hollows lined up, as in JavaScript.
             need = max(TYPICAL_AGREE, math.ceil(TYPICAL_SHARE * len(shapes)))
-            if sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need:
+            if (place not in stroke_check.HOLLOWS
+                    and sum(agrees(shape, TYPICAL_EXTRA, TYPICAL_MISSING) for shape in shapes) < need):
                 return False
-        elif not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
+        elif place not in stroke_check.HOLLOWS and not agrees(shapes[0], TYPICAL_EXTRA, TYPICAL_GLYPH):
             return False
         return self._strokes_kept(piece, place, operand, host)
 
@@ -3947,7 +3950,8 @@ class Composer:
             glyph = self.font.glyph(operand)
         own = glyph if glyph is not None and glyph.contours else None
         return stroke_check.kept(piece, own, others, _stroke_drawing, _aspect_of(piece),
-                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE)
+                                 TYPICAL_FEW, TYPICAL_AGREE, TYPICAL_SHARE,
+                                 stroke_check.HOLLOWS.get(place), _refolded_drawing)
 
     def _fellows(self, place: str, operand: str) -> list[tuple[str, np.ndarray, Part]]:
         """Up to `TYPICAL_HOSTS` pieces of an operand in a place, one per host, cut without the checks
@@ -4653,6 +4657,21 @@ class Composer:
             if share > most:
                 best, most = (host, i), share
         return best
+
+    def _clearing_frame(self, op: str, children: list[Node], box: Box, held: Box, region: Box, placed: bool,
+                        cur_room: Box) -> tuple[Host, int] | None:
+        """For a non-`left` top-enclosing surround (`⿸`/`⿹`/`⿵`) whose room ceiling clips the held
+        box, pick the highest-ranked fellow host whose room clears the held box's top without losing
+        room share."""
+        cur_share = _within(held, cur_room)
+        for _, host, i in self._ranked(op, 0, children[0], children[1:], box, placed):
+            piece = host.pieces[i]
+            if self._stretch(piece.box, box) > STRETCH:
+                continue
+            room = self._room(op, [Placed(piece, piece.box, box, native=self.ink(host.char), origin=f"learned {host.char}")], region)
+            if room is not None and room[3] >= held[3] and _within(held, room) >= cur_share:
+                return host, i
+        return None
 
     def _stacked_frames(self, op: str, written: str) -> list[tuple[str, str]]:
         """The hosts that write a frame's head over the rest of it, each with the part it holds: 屵 is 山
@@ -6827,8 +6846,15 @@ class Composer:
                     _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], size=256, room=seat)
                 continue
             part = self._host(op, i, child, children[:i] + children[i + 1:], box, placed=region is None)
-            if i == 0 and part is not None and part[0].left and len(boxes) > 1:
-                part = self._open_frame(op, children, box, boxes[1], region or self.face, region is None) or part
+            if i == 0 and part is not None and len(boxes) > 1:
+                if part[0].left:
+                    part = self._open_frame(op, children, box, boxes[1], region or self.face, region is None) or part
+                elif op in ("⿸", "⿹", "⿵"):
+                    frame_of = region or self.face
+                    piece = part[0].pieces[part[1]]
+                    cur_room = self._room(op, [Placed(piece, piece.box, box, native=self.ink(part[0].char), origin=f"learned {part[0].char}")], frame_of)
+                    if cur_room is not None and boxes[1][3] > cur_room[3]:
+                        part = self._clearing_frame(op, children, box, boxes[1], frame_of, region is None, cur_room) or part
             if part is not None and child == "円" and self._yen_fits(box):
                 part = None
             if (part is None and child == "円" and op == "⿱" and i == 1 and region is None and self.font.own("靑")
@@ -11607,6 +11633,12 @@ def _stroke_drawing(part: Part, key: int) -> stroke_check.Drawing:
     if len(_stroke_drawings) > STROKE_DRAWINGS:
         _stroke_drawings.popitem(last=False)
     return drawing
+
+
+def _refolded_drawing(part: Part, key: int, moves) -> stroke_check.Drawing:
+    """`_stroke_drawing` of a surround with the hollow it leaves moved as `moves` says."""
+    rings = stroke_check.folded(_rings(part.contours, [c.light for c in part.contours], steps=2), part.box, moves)
+    return stroke_check.Drawing(stroke_check.framed(rings, part.box, stroke_check.keyed_aspect(key), fill))
 
 
 def _extra_bar(part: Part, mask: np.ndarray, references: list[np.ndarray]) -> bool:

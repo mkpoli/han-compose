@@ -37,7 +37,7 @@ import { usesYuan, yuanParts, yuanReference } from './yuan-pyramid.js'
 import { ghostParts, usesGhostForm } from './ghost-form.js'
 import { mianTuBase, mianTuCanonical, mianTuParts } from './mian-tu-form.js'
 import diamondSyllable from './diamond-syllable.json' with { type: 'json' }
-import { aspectOf, drawingOf, kept as strokesHeld, PEERS as STROKE_PEERS } from './stroke-check.js'
+import { aspectOf, drawingOf, HOLLOWS, kept as strokesHeld, PEERS as STROKE_PEERS, refoldedDrawing } from './stroke-check.js'
 import { compatibilityIdeograph, grassShape, DOTTED_PARTS, MIN_VARIANT_CONTOURS, partKey } from './variants.js'
 import { isRuleDisabled, recordRuleFired } from './rule-registry.js'
 import { consensusAspectPenalty, consensusLogAspect, logAspect, preferOwnOverStretchedHost, stretchPenalty } from './donor-scoring.js'
@@ -5445,6 +5445,18 @@ export class Composer {
     return best
   }
 
+  /** For a non-`left` top-enclosing surround (`⿸`/`⿹`/`⿵`) whose room ceiling clips the held box,
+   *  pick the highest-ranked fellow host whose room clears the held box's top without losing room share. */
+  clearingFrame(op, children, box, held, region, isPlaced, curRoom) {
+    const curShare = curRoom ? within(held, curRoom) : 0
+    for (const [, found] of this.ranked(op, 0, children[0], children.slice(1), box, isPlaced)) {
+      if (stretchOf(found.piece.box, box) > this.C.STRETCH) continue
+      const room = this.room(op, [placed(found.piece, found.piece.box, box, this.ink(found.record.h), `learned ${found.record.h}`)], region)
+      if (room && room[3] >= held[3] && within(held, room) >= curShare) return found
+    }
+    return null
+  }
+
   /** The hosts that write a frame's head over the rest of it: 屵 is 山 over 厂, so 岸 (⿱山厈) and 崖 (⿱山厓)
    *  draw it round 干 and 圭. They come before the hosts listed for it, as 炭 draws 𠂇 below its 山. */
   stackedFrames(written, op) {
@@ -9718,7 +9730,8 @@ export class Composer {
       if (!verdicts.has(key)) {
         const others = peers.filter(p => p.host !== host).slice(0, STROKE_PEERS).map(p => p.piece)
         // A piece with no outlines read is left to the checks that know it.
-        verdicts.set(key, piece.contours.length === 0 || strokesHeld(piece, own, others, drawingOf, aspectOf(piece), rule))
+        verdicts.set(key, piece.contours.length === 0 || strokesHeld(piece, own, others, drawingOf, aspectOf(piece), rule,
+          HOLLOWS[place] ?? null, refoldedDrawing))
       }
       return verdicts.get(key)
     }).map(({ row }) => row)
@@ -10192,7 +10205,15 @@ export class Composer {
       }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
-      if (i === 0 && part?.record.left && boxes[1]) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
+      if (i === 0 && part && boxes[1]) {
+        if (part.record.left) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
+        else if (op === '⿸' || op === '⿹' || op === '⿵') {
+          const curRoom = this.room(op, [placed(part.piece, part.piece.box, box, this.ink(part.record.h), `learned ${part.record.h}`)], frameOf)
+          if (curRoom && boxes[1][3] > curRoom[3]) {
+            part = this.clearingFrame(op, children, box, boxes[1], frameOf, region === null, curRoom) ?? part
+          }
+        }
+      }
       if (part && child === '円' && this.yenFits(box)) part = null
       if (!part && child === '円' && op === '⿱' && i === 1 && !region && this.glyphRecord('靑')?.v === 1 && !this.yenFits(box)) {
         // With no cut to draw, 円 comes from the foot of the face's own 靑, unless drawn far larger.

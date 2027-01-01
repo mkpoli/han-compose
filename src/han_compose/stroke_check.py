@@ -5,6 +5,9 @@ measured on its own scale instead: the largest patch of one drawing that the oth
 half a stroke, leaves uncovered and that stays at least half a stroke thick, in squared stroke
 widths. Both drawings fill a frame of the piece's own proportions, so a part squeezed into a
 narrow column keeps the stroke width it is drawn with.
+
+A surround is drawn around what it holds: the head of 虍 is a third of 慮 and half of 虎. Its
+reference is compared once more with the hollow it leaves brought to the piece's own.
 """
 from __future__ import annotations
 
@@ -25,6 +28,20 @@ LIMIT = 1.0
 GLYPH_LIMIT = 2.0
 #: The most other cuts of a place a piece is compared with.
 PEERS = 12
+
+#: Where the part a surround holds lies in the surround's box, as the (column, row) of a cell of the
+#: box cut in thirds: 0 at the left or top, 1 in the middle, 2 at the right or bottom.
+HOLLOWS = {"⿴0": (1, 1), "⿵0": (1, 2), "⿶0": (1, 0), "⿷0": (2, 1), "⿼0": (0, 1),
+           "⿸0": (2, 2), "⿹0": (0, 2), "⿺0": (2, 0), "⿽0": (0, 0)}
+#: The least share of the box's side a hollow takes for its edges to be brought to another's.
+HOLLOW = 0.15
+#: The most one side of an edge is stretched or squeezed for that: 广 without its dot has a head half
+#: as high as a whole one, and must not be taken for one.
+STRETCH = 1.5
+#: `LIMIT` once the hollows are brought together: nothing is left then but a difference in strokes.
+FOLDED_LIMIT = 0.5
+#: The most of either drawing's ink left uncovered then: a thin bar's loss is too thin for a patch.
+FOLDED_SHARE = 0.05
 
 
 def aspect_key(aspect: float) -> int:
@@ -50,6 +67,102 @@ def framed(rings: list[np.ndarray], box: tuple[float, float, float, float], aspe
     else:
         sx, sy = w / aspect, h
     return fill(rings, size, (cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2)).astype(bool)
+
+
+def hollow(mask: np.ndarray, cell: tuple[int, int]) -> tuple[float, float, float, float] | None:
+    """The largest empty rectangle of a drawing that covers the middle of `cell` and reaches the
+    sides of the ink `cell` lies on: (left, top, right, bottom) as shares of the ink's box, or None
+    when the drawing leaves no such room."""
+    rows, cols = np.flatnonzero(mask.any(1)), np.flatnonzero(mask.any(0))
+    if not len(rows):
+        return None
+    ink = mask[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+    h, w = ink.shape
+    # Every span of rows the rectangle may take: anchored at the box's top or bottom where the cell
+    # is, else around the middle row.
+    tops, ends = {0: ([0], range(1, h + 1)), 1: (range(h // 2 + 1), range(h // 2 + 1, h + 1)),
+                  2: (range(h), [h])}[cell[1]]
+    best, found = 0, None
+    for top in tops:
+        for end in ends:
+            taken = np.flatnonzero(ink[top:end].any(0))
+            if cell[0] == 0:
+                left, right = 0, int(taken[0]) if len(taken) else w
+            elif cell[0] == 2:
+                left, right = int(taken[-1]) + 1 if len(taken) else 0, w
+            else:
+                middle = w // 2
+                before, after = taken[taken <= middle], taken[taken > middle]
+                left = int(before[-1]) + 1 if len(before) else 0
+                right = int(after[0]) if len(after) else w
+                if left > middle:
+                    continue
+            if right - left < HOLLOW * w or end - top < HOLLOW * h:
+                continue
+            area = (right - left) * (end - top)
+            if area > best:
+                best, found = area, (left / w, top / h, right / w, end / h)
+    return found
+
+
+def folds(mine: tuple[float, float, float, float], theirs: tuple[float, float, float, float],
+          ) -> tuple[tuple[list[float], list[float]], tuple[list[float], list[float]]] | None:
+    """What brings the edges of the hollow `theirs` to `mine`, across x and down y: the shares of the
+    box to move and where each goes. None when a side would be stretched or squeezed too far."""
+    out = []
+    for a in (0, 1):
+        source, target = [0.0], [0.0]
+        for k in (a, a + 2):
+            if 0 < theirs[k] < 1 and 0 < mine[k] < 1:
+                source.append(theirs[k])
+                target.append(mine[k])
+        source.append(1.0)
+        target.append(1.0)
+        for i in range(1, len(source)):
+            ratio = (target[i] - target[i - 1]) / max(source[i] - source[i - 1], 1e-6)
+            if not 1 / STRETCH <= ratio <= STRETCH:
+                return None
+        out.append((source, target))
+    return out[0], out[1]
+
+
+def folded(rings: list[np.ndarray], box: tuple[float, float, float, float], moves) -> list[np.ndarray]:
+    """`rings` (y up) with the edges of their hollow moved as `folds` says; edges crossing an
+    interior fold line are split there first so diagonal strokes stay invariant to collinear vertices."""
+    x0, y0, x1, y1 = box
+    w, h = max(x1 - x0, 1e-6), max(y1 - y0, 1e-6)
+    (xs, xt), (ys, yt) = moves
+    x_knots, y_knots = xs[1:-1], ys[1:-1]
+    out_rings: list[np.ndarray] = []
+    for ring in rings:
+        n = len(ring)
+        if n < 2:
+            out_rings.append(ring.copy())
+            continue
+        us = (ring[:, 0] - x0) / w
+        vs = (y1 - ring[:, 1]) / h
+        pts: list[tuple[float, float]] = []
+        for i in range(n):
+            j = (i + 1) % n
+            u0, v0, u1, v1 = float(us[i]), float(vs[i]), float(us[j]), float(vs[j])
+            ts = [0.0]
+            for k in x_knots:
+                if (u0 < k < u1) or (u0 > k > u1):
+                    ts.append((k - u0) / (u1 - u0))
+            for k in y_knots:
+                if (v0 < k < v1) or (v0 > k > v1):
+                    ts.append((k - v0) / (v1 - v0))
+            ts.sort()
+            prev = -1.0
+            for t in ts:
+                if t - prev < 1e-9:
+                    continue
+                prev = t
+                pts.append((u0 + t * (u1 - u0), v0 + t * (v1 - v0)))
+        arr = np.array(pts, dtype=float)
+        out_rings.append(np.column_stack((x0 + w * np.interp(arr[:, 0], xs, xt),
+                                          y1 - h * np.interp(arr[:, 1], ys, yt))))
+    return out_rings
 
 
 def shrunk(mask: np.ndarray, by: int) -> np.ndarray:
@@ -143,15 +256,38 @@ def agrees(piece: Drawing, reference: Drawing, limit: float = LIMIT) -> bool:
             and uncovered(piece.mask, reference.widened(by), width, limit) <= limit)
 
 
+def matches(piece: Drawing, reference: Drawing) -> bool:
+    """`agrees` for a reference whose hollow was brought to the piece's: held closer, by the largest
+    patch and by all the ink either leaves uncovered."""
+    by = max(1, round(pair_width(piece, reference) / 2))
+    return ((reference.mask & ~piece.widened(by)).sum() <= FOLDED_SHARE * reference.mask.sum()
+            and (piece.mask & ~reference.widened(by)).sum() <= FOLDED_SHARE * piece.mask.sum()
+            and agrees(piece, reference, FOLDED_LIMIT))
+
+
 def kept(piece: object, own: object | None, others: Sequence[object], drawing: Callable[[object, int], Drawing],
-         aspect: float, few: int, agree: int, share: float) -> bool:
+         aspect: float, few: int, agree: int, share: float, cell: tuple[int, int] | None = None,
+         refolded: Callable[[object, int, object], Drawing] | None = None) -> bool:
     """Whether a piece holds the strokes of its operand's own glyph `own`, or those of enough of the
     other cuts of its place (`share` of them and at least `agree`; of fewer than `few`, `agree` or
     all), so that a positional form its hosts share stands. With no glyph of its own and fewer than
-    `few` other cuts it stays; a lone cut unlike its glyph does not."""
+    `few` other cuts it stays; a lone cut unlike its glyph does not. A surround, whose held part lies
+    in `cell`, also agrees with a reference `refolded` to its own hollow."""
     key = aspect_key(aspect)
     me = drawing(piece, key)
-    if own is not None and agrees(me, drawing(own, key), LIMIT if len(others) >= few else GLYPH_LIMIT):
+    room = hollow(me.mask, cell) if cell is not None and refolded is not None else None
+
+    def alike(part: object, limit: float) -> bool:
+        reference = drawing(part, key)
+        if agrees(me, reference, limit):
+            return True
+        # A lost dot leaves a flat head as well: a piece with fewer outlines than its fellow has lost one.
+        whole = len(getattr(piece, "contours", None) or ()) >= len(getattr(part, "contours", None) or ())
+        theirs = hollow(reference.mask, cell) if room is not None and whole else None
+        moves = folds(room, theirs) if theirs is not None else None
+        return moves is not None and matches(me, refolded(part, key, moves))
+
+    if own is not None and alike(own, LIMIT if len(others) >= few else GLYPH_LIMIT):
         return True
     if own is None and len(others) < few:
         return True
@@ -169,6 +305,6 @@ def kept(piece: object, own: object | None, others: Sequence[object], drawing: C
     for other in others:
         if agreeing >= need:
             break
-        if agrees(me, drawing(other, key)):
+        if alike(other, LIMIT):
             agreeing += 1
     return agreeing >= need
