@@ -6315,6 +6315,9 @@ class Composer:
             sibling = self._form_sibling(op, children, region, at_root)
             if sibling is not None:
                 return sibling
+            hookless = self._hookless_bi(children, region)
+            if hookless is not None:
+                return hookless
         contact = parse_contact_modifier(node.ga) if isinstance(node, Noted) and node.ga else None
         if op in ENCLOSE and isinstance(node, Noted) and node.note:
             seated = self._gap_enclosure(op, children, node.note, region)
@@ -8149,6 +8152,36 @@ class Composer:
         _, r0, r1, c0, c1 = best
         w, h = (region[2] - region[0]) / size, (region[3] - region[1]) / size
         return (region[0] + c0 * w, region[3] - r1 * h, region[0] + c1 * w, region[3] - r0 * h)
+
+    def _hookless_bi(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Hookless 匕 (`⿺𠃊丿` / `⿺𠃊㇒`, as atop `慎 E0101` `⿰忄⿳⿺𠃊丿⿺𠃊目八`): `𠃊` is kept at
+        匕's compact horizontal proportion and paired with the face's native shallow `FALLING_TOP`
+        (`㇒T`) stroke rather than a crushed vertical `丿`."""
+        if len(children) != 2 or children[0] != "𠃊" or children[1] not in ("丿", "㇒"):
+            return None
+        inner = children[1]
+        assert isinstance(inner, str)
+        if "𠃊" in self.exclude or inner in self.exclude:
+            return None
+        outer_glyph = self._leaf_glyph("𠃊")
+        cut_fall = None if "㇒" in self.exclude else self._cut_stroke(FALLING_TOP)
+        slash_glyph = cut_fall or (None if "㇒" in self.exclude else self._leaf_glyph("㇒"))
+        inner_key = "㇒" if slash_glyph is not None else inner
+        inner_glyph = slash_glyph or self._leaf_glyph(inner)
+        if outer_glyph is None or inner_glyph is None:
+            return None
+        x0, y0, x1, y1 = region
+        w, h = x1 - x0, y1 - y0
+        bw = min(w, 1.85 * h)
+        bx0 = x0 + (w - bw) * 0.5
+        bx1 = bx0 + bw
+        outer_box = (bx0, y0, bx1, y1)
+        inner_box = (bx0 + 0.06 * bw, y0 + 0.44 * h, bx0 + 0.88 * bw, y0 + 0.80 * h)
+        origin = f"stroke {FALLING_TOP}" if cut_fall is not None else f"glyph {inner_key}"
+        return [
+            Placed(outer_glyph, outer_glyph.box, outer_box, native=self.ink("𠃊"), origin="glyph 𠃊"),
+            Placed(inner_glyph, inner_glyph.box, inner_box, native=self.ink(inner_key), origin=origin),
+        ]
 
     def _overlays(self, index: int | None, operand: str | None) -> list[tuple[str, Host, list[str]]]:
         """Two-operand overlays the font draws, cut into their operands: with `operand` at `index`,
