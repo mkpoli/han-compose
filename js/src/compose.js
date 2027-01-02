@@ -2298,7 +2298,6 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const key = keyOf(node)
     if (key === '⿱丆皿') { out.add('一'); out.add('血') }
-    if (key === '⿱㇒⿻一止' || key === '⿱丿⿻一止' || key === '⿱㇒⿻㇐止' || key === '⿱丿⿻㇐止') out.add(TICK_HOST)
     if (holdsInHalberd(node) && HALBERD_FRAMES[style]) out.add(HALBERD_FRAMES[style].char)
     if (node === '&VR-5902-02;') out.add('夊')
     if (node === '&VR-5902-06;') { out.add('文'); out.add('吝'); out.add('夊') }
@@ -6016,29 +6015,6 @@ export class Composer {
       this.fallen.add(fallen)
       const parts = this.node(fallen, region, atRoot, sideBySide)
       seatFallingTop(parts, fallen, this.cutStroke(FALLING_TOP), this.ink('㇒'))
-      // In a wide shallow band (e.g. under 畾 in ⿱畾⿱㇒⿻一止), 采's flat 5:1 top stroke distorts
-      // when narrowed; use the face's authentic short calligraphic head tick (舟's ㇒F) at its native
-      // aspect ratio, seated cleanly onto 止's stem top, without touching narrow-slot chars like 𡋨.
-      if (Array.isArray(node) && !node.note && node[0] === '⿱' && (node[1] === '㇒' || node[1] === '丿')
-          && Array.isArray(node[2]) && !node[2].note && node[2][0] === '⿻'
-          && (node[2][1] === '一' || node[2][1] === '㇐') && node[2][2] === '止' && parts.length === 3) {
-        const [slash, , stop] = parts
-        const box = region ?? this.face
-        const rw = box[2] - box[0], rh = box[3] - box[1]
-        const sw = slash.target[2] - slash.target[0], sh = slash.target[3] - slash.target[1]
-        const tick = !this.excluded(TICK_HOST) ? this.cutStroke(TICK) : null
-        if (rw > 1.3 * rh && rh > 0 && tick) {
-          const [tx0, ty0, tx1, ty1] = tick.box
-          const tw = tx1 - tx0, th = ty1 - ty0
-          if (tw > 0 && th > 0) {
-            const footY = stop.target[3] - 0.05 * rh
-            const newH = Math.min(Math.max(sh, 0.25 * rh), Math.max(box[3] - footY, 0.16 * rh))
-            const newW = newH * (tw / th) * 1.15
-            const stemX = (stop.target[0] + stop.target[2]) / 2
-            parts[0] = placed(tick, tick.box, [stemX - 0.22 * newW, footY, stemX + 0.78 * newW, footY + newH], this.ink(TICK_HOST), `cut ${TICK_HOST}`)
-          }
-        }
-      }
       return parts
     }
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
@@ -6071,6 +6047,69 @@ export class Composer {
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
+    }
+    // 《篇海》 row 70 (⿱畾⿱㇒⿻一止): flatten 畾 slightly (~44% height) to open vertical room, then
+    // seat each face's native slanting ㇒ (host 采) at 𡋨-like width (~42% of 一) and angle across 止's stem top.
+    if (Array.isArray(node) && !node.note && !node.ga && node[0] === '⿱' && node[1] === '畾'
+        && Array.isArray(node[2]) && !node[2].note && !node[2].ga && node[2][0] === '⿱'
+        && (node[2][1] === '㇒' || node[2][1] === '丿')
+        && Array.isArray(node[2][2]) && !node[2][2].note && !node[2][2].ga && node[2][2][0] === '⿻'
+        && (node[2][2][1] === '一' || node[2][2][1] === '㇐') && node[2][2][2] === '止'
+        && parts.length >= 4) {
+      const slashIdx = parts.length - 3, bar = parts[parts.length - 2], stop = parts[parts.length - 1]
+      const slash = parts[slashIdx]
+      if (stop.origin === 'glyph 止') {
+        const leiParts = parts.slice(0, slashIdx)
+        const topY1 = Math.max(...leiParts.map(p => p.target[3]))
+        const leiY0 = Math.min(...leiParts.map(p => p.target[1]))
+        const botY0 = stop.target[1], totalH = topY1 - botY0
+        if (totalH > 0 && topY1 > leiY0) {
+          const newLeiY0 = topY1 - 0.46 * totalH
+          if (leiY0 < newLeiY0) {
+            const sy = (topY1 - newLeiY0) / (topY1 - leiY0)
+            for (let i = 0; i < slashIdx; i++) {
+              const p = parts[i]
+              parts[i] = { ...p, target: [p.target[0], newLeiY0 + (p.target[1] - leiY0) * sy, p.target[2], newLeiY0 + (p.target[3] - leiY0) * sy] }
+            }
+          }
+          const leiFloor = Math.max(leiY0, newLeiY0)
+          // Locate 止's true vertical stem X from its top 15% head points (iterating Float64Array contours directly).
+          let stemX = (stop.target[0] + stop.target[2]) / 2
+          const contours = stop.part?.contours ?? []
+          let minY = Infinity, maxY = -Infinity
+          for (const c of contours) {
+            const pts = c.light
+            for (let i = 1; i < pts.length; i += 2) { if (pts[i] < minY) minY = pts[i]; if (pts[i] > maxY) maxY = pts[i] }
+          }
+          if (maxY > minY) {
+            const cutY = minY + 0.85 * (maxY - minY)
+            let sxSum = 0, sCount = 0
+            for (const c of contours) {
+              const pts = c.light
+              for (let i = 0; i < pts.length; i += 2) { if (pts[i + 1] >= cutY) { sxSum += pts[i]; sCount++ } }
+            }
+            const sw0 = stop.source[2] - stop.source[0]
+            if (sCount > 0 && sw0 > 0) stemX = stop.target[0] + ((sxSum / sCount) - stop.source[0]) * ((stop.target[2] - stop.target[0]) / sw0)
+          }
+          const barW = bar.target[2] - bar.target[0]
+          const srcW = slash.source[2] - slash.source[0], srcH = slash.source[3] - slash.source[1]
+          const nativeAspect = srcW / Math.max(srcH, 1)
+          const targetAspect = Math.min(Math.max(nativeAspect, 2.0), 2.7)
+          let newW = 0.39 * barW
+          let newH = newW / targetAspect
+          const maxTop = leiFloor - 0.02 * totalH
+          const maxH = (maxTop - stop.target[3]) / 0.62
+          if (maxH <= 0) {
+            newH = Math.max(0.05 * totalH, maxTop - (stop.target[3] - 0.04 * totalH))
+            newW = Math.min(newW, newH * 3.3)
+          } else if (newH > maxH) {
+            newH = maxH
+            newW = Math.min(newW, newH * 3.3)
+          }
+          const footY = Math.min(stop.target[3] - 0.38 * newH, maxTop - newH)
+          parts[slashIdx] = { ...slash, target: [stemX - 0.42 * newW, footY, stemX + 0.58 * newW, footY + newH] }
+        }
+      }
     }
     return parts
   }

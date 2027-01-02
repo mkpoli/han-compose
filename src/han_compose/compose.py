@@ -6435,23 +6435,6 @@ class Composer:
             parts = self._node_parts(fallen, region, at_root, regroup)
             seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
                              stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
-            if (type(node) is tuple and node[0] == "⿱" and node[1] in ("㇒", "丿")
-                    and isinstance(node[2], tuple) and node[2][0] == "⿻" and len(node[2]) == 3
-                    and node[2][1] in ("一", "㇐") and node[2][2] == "止" and len(parts) == 3):
-                slash, _, stop = parts
-                rw, rh = region[2] - region[0], region[3] - region[1]
-                sh = slash.target[3] - slash.target[1]
-                tick = None if TICK_HOST in self.exclude else self._cut_stroke(TICK)
-                if rw > 1.3 * rh and rh > 0 and tick is not None:
-                    tx0, ty0, tx1, ty1 = tick.box
-                    tw, th = tx1 - tx0, ty1 - ty0
-                    if tw > 0 and th > 0:
-                        foot_y = stop.target[3] - 0.05 * rh
-                        new_h = min(max(sh, 0.25 * rh), max(region[3] - foot_y, 0.16 * rh))
-                        new_w = new_h * (tw / th) * 1.15
-                        stem_x = (stop.target[0] + stop.target[2]) / 2.0
-                        parts[0] = Placed(tick, tick.box, (stem_x - 0.22 * new_w, foot_y, stem_x + 0.78 * new_w, foot_y + new_h),
-                                          native=self.ink(TICK_HOST), origin=f"cut {TICK_HOST}")
             return parts
         # Characters are described with 辶 whichever walk they draw, so the counted walks take their cuts.
         walked = type(node) is tuple and node[0] == "⿺" and node[1] in (ONE_DOT_WALK, TWO_DOT_WALK)
@@ -6467,6 +6450,53 @@ class Composer:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        # 《篇海》 row 70 (⿱畾⿱㇒⿻一止): flatten 畾 slightly (~44% height) to open vertical room, then
+        # seat each face's native slanting ㇒ (host 采) at 𡋨-like width (~42% of 一) and angle across 止's stem top.
+        if (type(node) is tuple and node[0] == "⿱" and node[1] == "畾"
+                and type(node[2]) is tuple and node[2][0] == "⿱" and node[2][1] in ("㇒", "丿")
+                and type(node[2][2]) is tuple and node[2][2][0] == "⿻" and len(node[2][2]) == 3
+                and node[2][2][1] in ("一", "㇐") and node[2][2][2] == "止" and len(parts) >= 4):
+            slash_idx = len(parts) - 3
+            slash, bar, stop = parts[slash_idx], parts[-2], parts[-1]
+            if stop.origin == "glyph 止" and bar.origin in ("glyph 一", "glyph ㇐"):
+                lei_parts = parts[:slash_idx]
+                top_y1 = max(p.target[3] for p in lei_parts)
+                lei_y0 = min(p.target[1] for p in lei_parts)
+                bot_y0 = stop.target[1]
+                total_h = top_y1 - bot_y0
+                if total_h > 0 and top_y1 > lei_y0:
+                    new_lei_y0 = top_y1 - 0.46 * total_h
+                    if lei_y0 < new_lei_y0:
+                        sy = (top_y1 - new_lei_y0) / (top_y1 - lei_y0)
+                        for i in range(slash_idx):
+                            p = parts[i]
+                            parts[i] = replace(p, target=(p.target[0], new_lei_y0 + (p.target[1] - lei_y0) * sy,
+                                                          p.target[2], new_lei_y0 + (p.target[3] - lei_y0) * sy))
+                    lei_floor = max(lei_y0, new_lei_y0)
+                    stem_x = (stop.target[0] + stop.target[2]) / 2.0
+                    s_pts = np.vstack([c.light for c in stop.part.contours]) if stop.part.contours else np.empty((0, 2))
+                    if len(s_pts) > 0:
+                        min_y, max_y = float(s_pts[:, 1].min()), float(s_pts[:, 1].max())
+                        head = s_pts[s_pts[:, 1] >= min_y + 0.85 * (max_y - min_y)]
+                        sw0 = stop.source[2] - stop.source[0]
+                        if len(head) > 0 and sw0 > 0:
+                            stem_x = stop.target[0] + (float(head[:, 0].mean()) - stop.source[0]) * ((stop.target[2] - stop.target[0]) / sw0)
+                    bar_w = bar.target[2] - bar.target[0]
+                    src_w, src_h = slash.source[2] - slash.source[0], slash.source[3] - slash.source[1]
+                    native_aspect = src_w / max(src_h, 1.0)
+                    target_aspect = min(max(native_aspect, 2.0), 2.7)
+                    new_w = 0.39 * bar_w
+                    new_h = new_w / target_aspect
+                    max_top = lei_floor - 0.02 * total_h
+                    max_h = (max_top - stop.target[3]) / 0.62
+                    if max_h <= 0:
+                        new_h = max(0.05 * total_h, max_top - (stop.target[3] - 0.04 * total_h))
+                        new_w = min(new_w, new_h * 3.3)
+                    elif new_h > max_h:
+                        new_h = max_h
+                        new_w = min(new_w, new_h * 3.3)
+                    foot_y = min(stop.target[3] - 0.38 * new_h, max_top - new_h)
+                    parts[slash_idx] = replace(slash, target=(stem_x - 0.42 * new_w, foot_y, stem_x + 0.58 * new_w, foot_y + new_h))
         return parts
 
     def _walk_apart(self, node: Node, parts: list[Placed], region: Box, at_root: bool, regroup: bool) -> list[Placed]:
