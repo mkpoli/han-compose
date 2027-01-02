@@ -17,10 +17,10 @@ from han_compose.web_export import part_record
 ROOT = Path(__file__).resolve().parents[1]
 # Ink bounds in the em, contour of the left fall in 父, widening of the fall and dot.
 FACES = {
-    "sans": ((38, 40, 959, 957), 2, 19, 0),
-    "serif": ((38, 43, 956, 954), 1, 10, 6),
-    "woodblock": ((49, 2, 941, 995), 0, 10, 0),
-    "fangsong": ((53, 80, 942, 986), 1, 8, 0),
+    "sans": ((38, 40, 959, 957), None, 10, 0),
+    "serif": ((38, 43, 956, 954), 1, 7, 3),
+    "woodblock": ((49, 2, 941, 995), 0, 4, 0),
+    "fangsong": ((53, 80, 942, 986), 1, 5, 0),
     "regular": ((89, 80, 908, 932), 1, 0, 0),
     "pen-writing": ((65, 81, 942, 964), 0, 7, 1),
 }
@@ -84,8 +84,22 @@ def stretch(path, xs=None, ys=None, shoulder=False):
     def shift(x, y):
         if shoulder:
             # Ease the long turn in TW-Kai towards the top of its short upright.
-            pull = axis(y, [(96, 0), (174, 0.92), (504, 0.95), (809, 0.87), (891, 0)])
-            x += pull * (axis(x, [(0, 0), (800, 800), (880, 859), (951, 974), (982, 974), (1000, 1000)]) - x)
+            pull = axis(y, [(96, 0), (200, 1), (809, 1), (891, 0)])
+            x += pull * (
+                axis(
+                    x,
+                    [
+                        (0, 0),
+                        (800, 800),
+                        (850, 854),
+                        (880, 854),
+                        (951, 974),
+                        (982, 974),
+                        (1000, 1000),
+                    ],
+                )
+                - x
+            )
         return (axis(x, xs), axis(y, ys))
 
     for op, pts in pen.value:
@@ -93,38 +107,60 @@ def stretch(path, xs=None, ys=None, shoulder=False):
     return out
 
 
-def layers(font):
-    style = font.style.name
-    bounds, index, fall_weight, dot_weight = FACES[style]
-    frame = drawing(font, "囗")
+def sans_frame(font, frame):
+    # Noto Sans closes the small counter in 回 flush on both sides. Its 弓
+    # also has a flush upper turn. Keep equal gaps between the three bars.
+    rails = [(0, 0), (99, 82), (897, 916), (1000, 1000)]
+    edge = stretch(frame, rails, [(0, 0), (87, 60), (848, 882), (935, 946), (991, 1000)])
+    foot = join(clip(edge, -1, -1, 200, 1001), clip(edge, -1, 850, 950, 1001))
+    upper = stretch(frame, rails, [(0, 0), (87, 60), (848, 136), (935, 196), (1000, 245)])
+    lower = stretch(frame, rails, [(0, 272), (87, 332), (848, 882), (935, 946), (991, 1000)])
+    upright = fit(clip(frame, -1, 200, 120, 800), 326, 136, 406, 332)
+    bow = join(
+        clip(upper, 150, -1, 1001, 100),
+        clip(upper, 350, 90, 1001, 196),
+        upright,
+        clip(lower, 350, 250, 1001, 500),
+        clip(lower, 900, 450, 1001, 1001),
+    )
+    small = clip(drawing(font, "回"), 200, 200, 800, 800)
+    inner = stretch(
+        small,
+        [(264, 162), (349, 232), (640, 764), (729, 836)],
+        [(264, 408), (341, 465), (602, 753), (678, 810)],
+    )
+    return bow, foot, inner
+
+
+def brush_frame(style, font, frame):
     # Work in screen coordinates relative to the outer ink bounds. Reuse both
     # shoulders and the projecting feet. Shorten only the long walls of 囗.
     # The middle turn starts on the left shoulder of a second, much shorter 囗.
     # Keep its terminals and set the three horizontals independently.
-    stem, top_end, bend, ceiling, bottom, side, inner_y, inner_b, low = {
-        "sans": (99, 230, 342, 376, 835, 0, 462, 755, 735),
-        "serif": (81, 230, 357, 371, 858, 0, 483, 788, 773),
-        "woodblock": (75, 233, 356, 371, 857, 0, 485, 788, 776),
-        "fangsong": (135, 226, 380, 393, 833, 0, 476, 770, 742),
-        "regular": (109, 210, 375, 393, 826, 8, 477, 771, 740),
-        "pen-writing": (96, 239, 360, 390, 829, 4, 487, 775, 745),
+    stem, top_end, bend, ceiling, bottom, side, inner_y, inner_b = {
+        "serif": (81, 230, 357, 371, 858, 0, 483, 782),
+        "woodblock": (75, 233, 356, 371, 857, 0, 485, 782),
+        "fangsong": (135, 224, 382, 400, 823, 3, 476, 776),
+        "regular": (109, 210, 379, 402, 820, 1, 477, 776),
+        "pen-writing": (96, 239, 360, 390, 829, 4, 487, 776),
     }[style]
     # The bottom bar sits just above the ends of the long uprights.
-    baseline = [(790, 824), (930, 947), (1000, 1000)]
+    baseline = [(790, 838), (930, 952), (1000, 1000)]
     edge = stretch(frame, ys=[(0, 0), (145, 110), *baseline])
     foot = join(clip(edge, -1, -1, 200, 1001), clip(edge, -1, 775, 920, 1001))
     top = stretch(frame, ys=[(0, 0), (145, 110), (810, 120), (950, top_end - 6), (1000, top_end)])
-    if style == "sans":
-        top = stretch(frame, ys=[(0, 0), (145, 110), (848, 162), (935, 219), (1000, 236)])
     if style == "regular":
         # The native foot turns in. Let the short upright carry the outer shoulder.
         top = stretch(
-            frame, ys=[(0, 0), (145, 110), (740, 151), (820, 152), (930, 217), (1000, 240)], shoulder=True
+            frame,
+            ys=[(0, 0), (145, 110), (740, 151), (820, 152), (930, 209), (1000, 221)],
+            shoulder=True,
         )
     upper = join(clip(top, 145, -1, 1001, 114), clip(top, 366, 96, 1001, 300))
     lower = stretch(frame, ys=[(0, 274 - side), (170, 406 - side), *baseline])
     corner = join(
-        clip(lower, 374 if style == "fangsong" else 365, 220, 1001, 510), clip(lower, 810, 460, 1001, 1001)
+        clip(lower, 374 if style == "fangsong" else 365, 220, 1001, 510),
+        clip(lower, 810, 460, 1001, 1001),
     )
     shoulder = stretch(frame, ys=[(0, 119), (170, 176), (800, 309), (1000, bend)])
     if style in ("regular", "fangsong"):
@@ -137,33 +173,58 @@ def layers(font):
         elbow = drawing(font, "𠃊")
         if style == "serif":
             elbow = clip(elbow, 0, 813, 129, 1000)
-            elbow = fit(elbow, 278, 242, 416, 373)
+            elbow = fit(elbow, 279, 242, 415, 373)
         else:
             elbow = clip(elbow, 0, 825, 165, 1000)
-            elbow = fit(elbow, 270, 240, 435, 376)
+            elbow = fit(elbow, 271, 240, 434, 376)
         knee = join(clip(knee, 300, 0, 440, 334), elbow)
     bow = join(upper, corner, knee)
+    left = 175 if style == "fangsong" else 155
+    right = {"regular": 812, "fangsong": 811}.get(style, 830)
     inner = stretch(
         frame,
-        [(0, 155), (170, 282), (830, 702), (1000, 830)],
-        [(0, ceiling), (150, inner_y), (820, inner_b - 10), (940, bottom - 18), (1000, bottom)],
+        [(0, left), (170, left + 122), (830, right - 118), (1000, right)],
+        [
+            (0, ceiling),
+            (150, inner_y),
+            (820, inner_b - 10),
+            (940, bottom - 18),
+            (1000, bottom),
+        ],
     )
     if style in ("regular", "fangsong", "pen-writing"):
-        inner = pressure(inner, 5)
+        inner = pressure(inner, 3)
+    return bow, foot, inner
+
+
+def layers(font):
+    style = font.style.name
+    bounds, index, fall_weight, dot_weight = FACES[style]
+    frame = drawing(font, "囗")
+    if style == "sans":
+        bow, foot, inner = sans_frame(font, frame)
+    else:
+        bow, foot, inner = brush_frame(style, font, frame)
     fall = drawing(font, "㇒") if style == "sans" else drawing(font, "父", index)
     dot = drawing(font, "丶")
     if style in ("regular", "woodblock"):
         # Reduce the dot across its diagonal, retaining the loaded brush tip.
-        dot = dot.transform(0.84, 0, 0.16, 1, 0, 0)
+        dot = dot.transform(0.73, 0, 0.27, 1, 0, 0)
     if style == "sans":
-        dot = dot.transform(0.91, 0, 0.09, 1, 0, 0)
-    high = {"fangsong": 481, "regular": 469, "sans": 457, "pen-writing": 465}.get(style, 452)
-    first = pressure(
-        fit(fall, 288 if style == "fangsong" else 273, high, 565, low - (61 if style == "sans" else 77)),
-        fall_weight,
-    )
-    second = pressure(fit(fall, 330 if style == "sans" else 315, 524 + side, 687, low), fall_weight)
-    sweep = pressure(fit(dot, 286, 509 + side, 649, low), dot_weight)
+        dot = dot.transform(0.88, 0, 0.12, 1, 0, 0)
+    # Leave daylight above the first fall and below the tip of the dot.
+    high, low, offset = {
+        "sans": (490, 729, -6),
+        "serif": (465, 757, 0),
+        "woodblock": (463, 760, 0),
+        "fangsong": (488, 736, 12),
+        "regular": (484, 730, 12),
+        "pen-writing": (477, 736, 5),
+    }[style]
+    start = 302 if style == "fangsong" else 277
+    first = pressure(fit(fall, start, high, 556, low - 66), fall_weight)
+    second = pressure(fit(fall, 334, high + 57, 692, low), fall_weight)
+    sweep = pressure(fit(dot, max(start, 293), 511 + offset, 655, low), dot_weight)
     l, t, r, b = bounds
     return [
         p.transform((r - l) / 1000, 0, 0, -(b - t) / 1000, l, 880 - t)
@@ -197,6 +258,7 @@ def main():
             raise ValueError(f"Broken enclosure in {style}")
         origins = ["囗", "囗", "囗", "父", "父", "丶"]
         if style == "sans":
+            origins[2] = "回"
             origins[3:5] = ["㇒", "㇒"]
         if style in ("woodblock", "serif"):
             origins[0] += "𠃊"

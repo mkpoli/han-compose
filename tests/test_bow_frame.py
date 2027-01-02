@@ -63,3 +63,18 @@ def test_bow_frame_without_fallbacks(style):
     font.sha256 = "other"
     with pytest.raises(LookupError):
         C.Composer(font, {}).compose(SEQUENCE)
+
+
+def test_sans_flush_turns_and_even_spacing():
+    parts = [C._decode_packed_part(r) for r in C._bow_frames()["sans"]["parts"][:3]]
+    bow, foot, box = [C.raster([C.Placed(p, p.box, p.box)], 512) for p in parts]
+    # Across the center there are three turns, two sides of the box, and the base.
+    center = (bow | foot | box)[:, 256]
+    bars = np.flatnonzero(np.diff(center)).reshape(6, 2)
+    gaps = bars[1:, 0] - bars[:-1, 1]
+    assert np.ptp(bars[:3, 1] - bars[:3, 0]) <= 1
+    assert np.ptp(gaps[[0, 1, 2, 4]]) <= 3
+    # The closed box from 回 has no feet. The top and bottom span its full width.
+    rows = box[box.any(axis=1)]
+    assert np.array_equal(rows[0], box.any(axis=0))
+    assert np.array_equal(rows[-1], rows[0])
