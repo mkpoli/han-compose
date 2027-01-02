@@ -2514,12 +2514,15 @@ export const COMPONENT_FIXES = {
   '⿻一止': {
     glyphs: { '止': ['0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44', '90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b',
       '9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e', '54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2',
-      '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4'] },
-    apply(parts) {
+      '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4', 'cc19fd50d92b79a72d0e2a51b1e8a9279bb8d4627dea82dd38e16d48618deb9d'] },
+    apply(parts, _composer, region) {
       const stop = partFrom(parts, 'glyph 止'), bar = parts.find(part => part !== stop)
-      if (!stop || !bar || heightOf(bar.target) > 0.2 * widthOf(bar.target)) return parts
+      if (!stop || !bar) return parts
+      const left = region ? Math.min(bar.target[0], region[0] + 0.02 * (region[2] - region[0])) : bar.target[0]
+      const right = region ? Math.max(bar.target[2], region[2] - 0.02 * (region[2] - region[0])) : bar.target[2]
+      if (heightOf(bar.target) > 0.2 * (right - left)) return parts
       const [, y, , top] = boxOf(stop), height = top - y, thickness = heightOf(bar.target)
-      const across = (/** @type {number} */ down) => ({ ...bar, target: [bar.target[0], top - down * height - thickness / 2, bar.target[2], top - down * height + thickness / 2] })
+      const across = (/** @type {number} */ down) => ({ ...bar, target: [left, top - down * height - thickness / 2, right, top - down * height + thickness / 2] })
       const layout = stopLayout(stop)
       if (!layout) return parts
       const { stem, width, baseTop, leftTop } = layout, [low, high] = layout.bar, band = (high - low) / 2
@@ -2895,7 +2898,7 @@ function matches(fix, composer) {
 /** `parts`, with the correction a description carries applied where the outlines are the ones it
  *  was read against. */
 export function componentFix(sequence, parts, composer, region = composer.face) {
-  const fix = COMPONENT_FIXES[sequence]
+  const fix = COMPONENT_FIXES[sequence === '⿻㇐止' ? '⿻一止' : sequence]
   if (!fix || !matches(fix, composer)) return parts
   if (composer.ruleOn && !composer.ruleOn('component-fixes', `component-fixes:${sequence}`)) return parts
   return fix.apply(parts, composer, region)

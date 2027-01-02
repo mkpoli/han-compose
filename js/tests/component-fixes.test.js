@@ -1031,8 +1031,22 @@ describe('C080 ⿻一止', () => {
     const parts = [line(), three]
     expect(fix.apply(parts)).toBe(parts)
   })
-  it('lists the five faces’ 止 and leaves any other outline alone', () => {
-    expect(fix.glyphs['止']).toHaveLength(5)
+  it('widens a narrow 一 bar across the available region when composed under a wide top', () => {
+    const region = [100, 100, 900, 420]
+    const narrowBar = part('glyph 一', [65, 674, 931, 743], [320, 260, 680, 300], [[65, 674, 931, 743]])
+    const centeredStop = part('glyph 止', [38, -82, 967, 840], [310, 100, 690, 420], ORDERS.serif.map(name => STROKES[name]))
+    const [bar] = fix.apply([narrowBar, centeredStop], null, region)
+    expect(bar.target[0]).toBeCloseTo(116, 6)
+    expect(bar.target[2]).toBeCloseTo(884, 6)
+    // Stroke alias ⿻㇐止 routes to the same crossing layout.
+    const aliasFix = componentFix('⿻㇐止', [narrowBar, centeredStop], {
+      glyphRecord: ch => ch === '止' ? { p: [['M', []]] } : null,
+      face: region,
+    }, region)
+    expect(aliasFix).toEqual([narrowBar, centeredStop])
+  })
+  it('lists all six faces’ 止 and leaves any other outline alone', () => {
+    expect(fix.glyphs['止']).toHaveLength(6)
     const other = [[0, 0]]
     expect(fix.glyphs['止']).not.toContain(outlineDigest(other))
     const parts = [line(), stop(ORDERS.serif)]
