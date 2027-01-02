@@ -69,6 +69,24 @@ from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .ga_contact import ContactSpec, ga_modifier_at, is_ga_modifier, parse_contact_modifier
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .one_dot_walk import ONE_DOT_WALK, TWO_DOT_WALK, seat_one_dot, seat_two_dots, whole_glyph
+from .lone_dot import (
+    DOT_HELD_PARTS,
+    DOT_MOST,
+    DOT_SIZE,
+    LONE_DOTS,
+    SEAT_GRID,
+    SHAPE_GRID,
+    SPOTS,
+    TIGHT_REACH,
+    TRIES,
+    WIDTHS,
+    dot_seat,
+    narrowed,
+    on_side,
+    squeezed,
+    touching,
+    well_seated,
+)
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .bent_stroke import THREE, Bent, bent_part, bent_room, bent_seat, bent_stroke
@@ -678,6 +696,33 @@ CHAIN_CORRECTIONS = {
 
 
 @cache
+def _regular_latin() -> dict[str, tuple[Part, float]]:
+    """Matched OFL Fraunces Latin outlines and optical scale for Regular Kai (`data/sources/regular-latin/outlines.json.gz`)."""
+    import base64
+    import gzip
+    from .decompose_cuts import _decode_ops
+
+    path = ROOT / "data" / "sources" / "regular-latin" / "outlines.json.gz"
+    if not path.exists():
+        return {}
+    payload = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+    out: dict[str, tuple[Part, float]] = {}
+    for ch, rec in payload.get("records", {}).items():
+        g = rec.get("G")
+        if not g or not g.get("p"):
+            continue
+        w = tuple(float(v) for v in g["w"]) if g.get("w") else None
+        contours = []
+        for ops_s, light_b64, delta_b64 in g["p"]:
+            light = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+            delta = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+            contours.append(Contour(_decode_ops(ops_s), light, light + delta, width=w))
+        if contours:
+            out[ch] = (Part(contours), float(rec.get("os", 1.0)))
+    return out
+
+
+@cache
 def _open_chong(style: str) -> tuple[tuple[str, ...], Part] | None:
     """The open 䖝 cut from each face that lacks 𭕿, shared with the JS composer."""
     from .decompose_cuts import _decode_ops
@@ -949,6 +994,21 @@ def renoded(node: tuple, operands: Iterable[Node]) -> tuple:
     """`node` with other operands, its operator's modifier kept."""
     items = (node[0], *operands)
     return Noted(items, node.note, node.ga) if isinstance(node, Noted) else items
+
+
+def has_ga(node: Node) -> bool:
+    """Whether `node` or any descendant carries a GA-IDS `[@…]` modifier."""
+    if not isinstance(node, tuple):
+        return False
+    return bool(isinstance(node, Noted) and node.ga) or any(has_ga(child) for child in node[1:])
+
+
+def strip_ga(node: Node) -> Node:
+    """Copy `node` with all GA-IDS `[@…]` modifiers removed, preserving `.note`."""
+    if not isinstance(node, tuple):
+        return node
+    items = (node[0], *(strip_ga(child) for child in node[1:]))
+    return Noted(items, node.note) if isinstance(node, Noted) and node.note else items
 
 
 def _modifier(chars: list[str], at: int) -> str:
@@ -2978,6 +3038,8 @@ class Composer:
     #: draws each such character three times, so it suits builds that store their results.
     rerank: bool = False
     #: Internal comparison sketches keep the ink-only shares at every depth.
+    #: How many drawings of a part beside its dot the one at work is nested in (`_dot_held`).
+    _dots_deep: int = field(default=0, init=False, repr=False)
     _reference_only: bool = field(default=False, init=False, repr=False)
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
@@ -5572,18 +5634,29 @@ class Composer:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
-        if not marks and any(p.origin.endswith(", pen") for p in placed):
-            self._keep_bent_extent(sequence, placed)
+        if "⿵[@" in sequence and getattr(getattr(self.font, "style", None), "name", None) == "fangsong":
+            from .di_contact import fit_contact_donors
+            fit_contact_donors(self, tree, placed)
+        pen = not self._measuring_bends and any(p.origin.endswith(", pen") for p in placed)
+        if pen:
+            self._keep_bent_extent(sequence, placed, tree)
         if dot_pairs and len(placed) == len(_leaves(tree)):
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
+        if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
+            _keep_wave_inside(placed)
         return placed
 
-    def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:
+    def _keep_bent_extent(self, sequence: str, placed: list[Placed], tree: Node) -> None:
         """Fit the joined pen drawing to the ordinary chain's visible size, including its neighbours."""
         if self._measuring_bends or any(p.cut for p in placed):
             return
+        # Two isolated strokes take their own compact height, like a wave on its own.
+        if isinstance(tree, tuple) and tree[0] == "⿱" and len(placed) == 2 and placed[1].fixed:
+            head, foot = (bent_stroke(child) if isinstance(child, str) else None for child in tree[1:])
+            if foot and foot.lying_wave and (_is_stroke(tree[1]) or (head and head.lying_wave)):
+                return
         self._measuring_bends = True
         try:
             before = self.compose(sequence)
@@ -5600,15 +5673,37 @@ class Composer:
             return (*points.min(axis=0), *points.max(axis=0))
 
         target = ink(before)
+        solo = bent_stroke(sequence)
+        if solo and solo.lying_wave:
+            target = bent_room(solo, target)
         if sequence == THREE and len(placed) == 1 and _area(target) > 0:
             # Keep the native pen width when drawing a narrow bowl.
             part = bent_part(bent_stroke(THREE), self.font.style.name, target, self.font.stem[0])
             placed[0] = replace(placed[0], part=part, source=part.box, target=part.box,
                                 native=self.ink(sequence, part))
-        source = ink(placed)
-        if _area(source) > 0 and _area(target) > 0:
-            for p in placed:
-                p.target = mapped(p.target, source, target)
+
+        def fit() -> None:
+            source = ink(placed)
+            if _area(source) > 0 and _area(target) > 0:
+                for p in placed:
+                    p.target = mapped(p.target, source, target)
+
+        fit()
+        # Set the horizontal pen at the final span. Only the overshoot of the round ends remains.
+        if not isinstance(tree, tuple) or tree[0] != "⿱" or getattr(tree, "ga", None) or len(placed) < 2:
+            return
+        head, foot = (bent_stroke(child) if isinstance(child, str) else None for child in tree[1:])
+        if foot and foot.lying_wave and placed[-1].origin.endswith(", pen"):
+            groups = [placed[:-1], [placed[-1]]]
+            self._fit_above_wave(groups, foot, target, tree[1])
+            placed[0], placed[-1] = groups[0][0], groups[1][0]
+        elif head and head.lying_wave and placed[0].origin.endswith(", pen"):
+            groups = [[placed[0]], placed[1:]]
+            self._fit_under_wave(groups, head)
+            placed[0] = groups[0][0]
+        else:
+            return
+        fit()
 
     def _keep_shared_extent(self, sequence: str, placed: list[Placed]) -> None:
         """Shared frames and joined strokes keep the ink extent of the ordinary layout."""
@@ -6202,6 +6297,8 @@ class Composer:
             return yen
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
+        if self._style_name == "regular" and char not in self.exclude and (latin := _regular_latin().get(char)) is not None:
+            return latin[0]
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
@@ -6247,21 +6344,25 @@ class Composer:
         # In a stack the 3 stands clear of the bar over or under it.
         x0, y0, x1, y1 = region
         clear = min(0.45 * self.font.stem[0][0], 0.12 * (y1 - y0)) if bent.kind == "three" and y1 - y0 < 0.85 * (x1 - x0) else 0
-        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[0])
+        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[1 if bent.lying_wave else 0], upright=self.font.stem[0])
         placed = Placed(part, part.box, part.box, origin=f"chain {node}, pen")
         placed.native = self.ink(node, part)
         return [placed]
 
-    def _under_cover(self, op: str, children: list[Node], groups: list[list[Placed]]) -> None:
+    def _under_cover(self, op: str, children: list[Node], groups: list[list[Placed]], region: Box | None = None) -> None:
         """The part under a lying bent stroke, or under a cover, brought to it."""
         if self._measuring_bends:
             return _fit_under_cover(op, children, groups)
         if op == "⿰" and len(children) == 2:
             self._fit_beside_bent(children, groups)
-        if op == "⿱" and len(groups) == 2 and len(groups[0]) == 1 and groups[1] and isinstance(children[0], str):
-            bent = bent_stroke(children[0])
-            if bent is not None and bent.kind == "lie":
-                self._fit_under_wave(groups, bent)
+        if op == "⿱" and len(groups) == 2 and groups[0] and groups[1]:
+            foot = bent_stroke(children[1]) if isinstance(children[1], str) else None
+            if len(groups[1]) == 1 and groups[1][0].origin.endswith(", pen") and foot and foot.lying_wave:
+                self._fit_above_wave(groups, foot, region, children[0])
+                return
+            head = bent_stroke(children[0]) if isinstance(children[0], str) else None
+            if len(groups[0]) == 1 and head and head.kind == "lie":
+                self._fit_under_wave(groups, head)
                 return
         _fit_under_cover(op, children, groups)
 
@@ -6281,21 +6382,69 @@ class Composer:
         groups[i][0] = replace(groups[i][0], part=part, source=part.box, target=part.box,
                                native=self.ink(children[i], part))
 
+    def _fit_above_wave(self, groups: list[list[Placed]], bent: Bent, region: Box | None, head: Node) -> None:
+        """A low wave below a group leaves the rest of the column for the upper ink."""
+        upper, wave = groups[0], groups[1][0]
+        base = _ink_box(upper)
+        if _area(base) <= 0:
+            return
+        left, low, right, high = _ink_box([*upper, wave])
+        bottom, top = (region[1], region[3]) if region else (low, high)
+        stem = self.font.stem[1]
+        other = bent_stroke(head) if isinstance(head, str) else None
+        pair = other and other.lying_wave and len(upper) == 1 and upper[0].origin.endswith(", pen")
+        stroke = _is_stroke(head)
+        inset = 0 if pair or stroke else (right - left) * 0.035
+        room = bent_room(bent, (left + inset, bottom, right - inset, top))
+        height = min(room[3] - room[1], (top - bottom) * 0.4)
+        gap = min(0.2 * (top - bottom), max(0.055 * (top - bottom), WAVE_GAP * stem[0]))
+        spare = top - bottom - height - gap
+        if spare <= 0:
+            return
+        head_room = bent_room(other, (left, bottom, right, top)) if pair else base
+        head_height = min(head_room[3] - head_room[1], (top - bottom) * 0.4) if pair else base[3] - base[1]
+        pad = max(0, (spare - head_height) / 2) if pair or stroke else 0
+        foot = bottom + pad + height + gap
+
+        def draw(p: Placed, shape: Bent, y: float, size: float) -> Placed:
+            part = bent_part(shape, self.font.style.name, (room[0], y, room[2], y + size), stem, upright=self.font.stem[0])
+            return replace(p, part=part, source=part.box, target=part.box, fixed=True,
+                           native=sum(c.length for c in part.contours))
+
+        groups[1][0] = draw(wave, bent, bottom + pad, height)
+        if pair:
+            upper[0] = draw(upper[0], other, top - pad - head_height, head_height)
+            return
+        # Keep a single dot or bar at its own size.
+        growth = 1 if stroke else WAVE_GROWTH
+        width = min(right - left, growth * (base[2] - base[0]))
+        mid = (left + right) / 2
+        goal = (mid - width / 2, max(foot, top - pad - growth * (base[3] - base[1])), mid + width / 2, top - pad)
+        for p in upper:
+            p.target = mapped(p.target, base, goal)
+
     def _fit_under_wave(self, groups: list[list[Placed]], bent: Bent) -> None:
         """A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
         written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
         down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111)."""
-        lower, stem = groups[1], self.font.stem[0]
+        lower, stem = groups[1], self.font.stem[1 if bent.lying_wave else 0]
         base, wave = _ink_box(lower), _ink_box(groups[0])
         frame = (min(base[0], wave[0]), min(base[1], wave[1]), max(base[2], wave[2]), max(base[3], wave[3]))
         if base[3] <= base[1]:
             return
-        bar = _top_bar(lower) or base
+
+        # Thickening can close the slit below a short sloping bar in the mask (Regular 平).
+        bar = _top_bar(lower)
+        if bar is None and bent.lying_wave and any(any(p.weight) for p in lower):
+            bar = _top_bar([replace(p, weight=(0., 0.)) for p in lower])
+        bar = bar or base
         # As wide as the bar, or as a bar of common length where a brush writes it short.
         spread = min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
         wide = spread * max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
         room = bent_room(bent, (0, frame[1], wide, frame[3]))
-        high, gap = min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), stem[0] * WAVE_GAP
+        landing = bent.ends_low and len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
+        high = min(room[3] - room[1], 0.3 * (frame[3] - frame[1]))
+        gap = 0.45 * stem[0] if bent.lying_wave and landing else self.font.stem[0][0] * WAVE_GAP
         top = frame[3] - high - gap
         if top <= base[1]:
             return
@@ -6307,19 +6456,25 @@ class Composer:
             x0, y0, x1, y1 = p.target
             p.target = (goal + (x0 - base[0]) * across, base[1] + (y0 - base[1]) * share,
                         goal + (x1 - base[0]) * across, base[1] + (y1 - base[1]) * share)
-        bar = _top_bar(lower) or _ink_box(lower)
+        # Carry the same bar and landing through the change of scale.
+        if bent.lying_wave:
+            edge = bar[4] if landing else bar[3]
+            bar = (goal + (bar[0] - base[0]) * across, base[1] + (bar[1] - base[1]) * share,
+                   goal + (bar[2] - base[0]) * across, base[1] + (bar[3] - base[1]) * share,
+                   base[1] + (edge - base[1]) * share)
+        else:
+            bar = _top_bar(lower) or _ink_box(lower)
         grown = _ink_box(lower)
         foot, wide = grown[3] + gap, max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
         # Its right end stays over the end of the bar, for the last leg to come down there.
         middle_x = (grown[0] + grown[2]) / 2
         left = max(grown[0], min(bar[2] + 0.02 * (grown[2] - grown[0]) - wide / 2, middle_x) - wide / 2)
         # The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
-        clear = len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
-        lands = bent.ends_low and clear
+        lands = landing if bent.lying_wave else bent.ends_low and len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
-                         (bar[2] - 0.65 * stem[0], bar[4] - WAVE_REACH * stem[0]) if lands else None)
-        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box,
+                         (bar[2] - 0.65 * self.font.stem[0][0], bar[4] - WAVE_REACH * stem[0]) if lands else None, self.font.stem[0])
+        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box, fixed=bent.lying_wave,
                                native=sum(c.length for c in part.contours))
         if lands:
             # The two are written touching, so `_clear` keeps no gap between them.
@@ -6446,6 +6601,10 @@ class Composer:
             seat_one_dot(parts)
         elif walked and not seat_two_dots(parts):
             parts = self._walk_apart(walk, parts, region, at_root, regroup)
+        if (type(node) is tuple and node[0] in SPOTS and len(node) == 3
+                and isinstance(node[1], str) and node[1] in DOT_HELD_PARTS
+                and node[2] in LONE_DOTS and len(parts) > 1):
+            return self._dot_held(node, parts, region, at_root)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
@@ -6497,6 +6656,66 @@ class Composer:
                         new_w = min(new_w, new_h * 3.3)
                     foot_y = min(stop.target[3] - 0.38 * new_h, max_top - new_h)
                     parts[slash_idx] = replace(slash, target=(stem_x - 0.42 * new_w, foot_y, stem_x + 0.58 * new_w, foot_y + new_h))
+        if (self._style_name == "regular" and type(node) is tuple and node[0] == "⿸"
+                and node[1] in ("厂", "疒", "广") and isinstance(node[2], str) and len(parts) == 2):
+            entry = _regular_latin().get(node[2])
+            if entry is not None and entry[0] is parts[1].part:
+                oy0 = parts[0].target[1]
+                oh = parts[0].target[3] - oy0
+                ix0, iy0, ix1, iy1 = parts[1].target
+                roof = oy0 + (0.80 if node[1] == "厂" else 0.72) * oh
+                new_y0 = max(iy0, oy0 - 8.0)
+                new_y1 = min(roof, max(iy1 + (new_y0 - iy0), iy1))
+                if new_y0 != iy0 or new_y1 != iy1:
+                    parts[1] = replace(parts[1], target=fitted(parts[1].part.box, (ix0, new_y0, ix1, new_y1)))
+        # Keep wide-base left bars (二/三/工/土) clear of sweeping right legs (欠/攵), and keep the top
+        # pair's feet clear of a lower base (貝/心/皿) in stacks like ⿱⿰二欠貝.
+        if (type(node) is tuple and node[0] == "⿱"
+                and type(node[1]) is tuple and node[1][0] == "⿰"
+                and node[1][1] in ("二", "三", "工", "土") and node[1][2] in ("欠", "攵")
+                and node[2] in ("貝", "心", "皿") and len(parts) in (2, 3)):
+            rw, rh = region[2] - region[0], region[3] - region[1]
+            if rw > 0 and rh > 0:
+                if len(parts) == 3:
+                    left, right = parts[0], parts[1]
+                    h_gap = 0.032 * rw
+                    overlap = (left.target[2] + h_gap) - right.target[0]
+                    if overlap > 0:
+                        min_lw, min_rw = 0.26 * rw, 0.42 * rw
+                        max_trim_l = max(0.0, (left.target[2] - left.target[0]) - min_lw)
+                        trim_l = min(0.7 * overlap, max_trim_l)
+                        max_nudge_r = max(0.0, (right.target[2] - right.target[0]) - min_rw)
+                        nudge_r = min(overlap - trim_l, max_nudge_r)
+                        extra_l = min(overlap - trim_l - nudge_r, max(0.0, max_trim_l - trim_l))
+                        if trim_l + extra_l > 0:
+                            parts[0] = replace(left, target=(left.target[0], left.target[1], left.target[2] - trim_l - extra_l, left.target[3]))
+                        if nudge_r > 0:
+                            parts[1] = replace(right, target=(right.target[0] + nudge_r, right.target[1], right.target[2], right.target[3]))
+                top_parts, bot = parts[:-1], parts[-1]
+                top_y0 = min(p.target[1] for p in top_parts)
+                top_y1 = max(p.target[3] for p in top_parts)
+                v_gap = 0.035 * rh
+                need = v_gap - (top_y0 - bot.target[3])
+                if need > 0 and top_y1 > top_y0 and bot.target[3] > bot.target[1]:
+                    lift = min(0.65 * need, (top_y1 - top_y0) * 0.22)
+                    drop = min(need - lift, (bot.target[3] - bot.target[1]) * 0.22)
+                    new_top_y0 = top_y0 + lift
+                    scale_y = (top_y1 - new_top_y0) / (top_y1 - top_y0)
+                    for i, p in enumerate(top_parts):
+                        parts[i] = replace(p, target=(p.target[0], new_top_y0 + (p.target[1] - top_y0) * scale_y,
+                                                      p.target[2], new_top_y0 + (p.target[3] - top_y0) * scale_y))
+                    parts[-1] = replace(bot, target=(bot.target[0], bot.target[1], bot.target[2], bot.target[3] - drop))
+        if isinstance(node, tuple) and has_ga(node) and len(parts) > 1:
+            bare = strip_ga(node)
+            bare_encoded = self.by_sequence.get(key(bare)) or self.by_sequence.get(key(self._joined(bare)))
+            if bare_encoded is not None and bare_encoded not in self.exclude and not self._foreign(bare_encoded):
+                bare_glyph = self.font.glyph(bare_encoded)
+                if bare_glyph is not None:
+                    want_box = fitted(bare_glyph.box, region)
+                    got_box = _ink_box(parts)
+                    if got_box[2] > got_box[0] and got_box[3] > got_box[1] and want_box[2] > want_box[0] and want_box[3] > want_box[1]:
+                        for p in parts:
+                            p.target = mapped(p.target, got_box, want_box)
         return parts
 
     def _walk_apart(self, node: Node, parts: list[Placed], region: Box, at_root: bool, regroup: bool) -> list[Placed]:
@@ -6525,10 +6744,60 @@ class Composer:
         scale = DOT_SIZE * min(width, height) / max(w, h)
         middle = min((box[0] + box[2]) / 2, region[2] - w * scale / 2)
         target = (middle - w * scale / 2, box[3] - h * scale, middle + w * scale / 2, box[3])
+        fixed = getattr(getattr(self.font, "style", None), "name", None) in ("regular", "fangsong", "pen-writing")
+        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}", fixed=fixed)
+
+    def _dot_held(self, node: Node, parts: list[Placed], region: Box, at_root: bool) -> list[Placed]:
+        """The `parts` of a part and the dot it holds at a corner (⿺光丶, ⿸中丶), the dot kept the size of one
+        and the other part the size it has alone (`dot_seat`)."""
+        char = node[2]
+        own = None if char in self.exclude else self._leaf_glyph(char)
+        # The held part is drawn again at several widths, so a dot nested in two such drawings keeps its first
+        # place. In a frame laid out as a row or a stack the dot is no last part, and has a cell of its own.
+        if own is None or len(parts[-1].part.contours) > 1 or self._dots_deep > 1:
+            return parts
+        # Where the frame is spelled as such a row, a mark in the dot's place tells whether it comes last.
+        if not key(self._respelled(renoded(node, [node[1], "〓"]))).endswith("〓"):
+            return parts
+        self._dots_deep += 1
+        try:
+            return self._dot_seated(node, parts, own, region, at_root)
+        finally:
+            self._dots_deep -= 1
+
+    def _dot_seated(self, node: Node, parts: list[Placed], own: Part, region: Box, at_root: bool) -> list[Placed]:
+        """The drawing `_dot_held` asks for, `own` the face's own dot."""
+        op, held, char = node
+        full = self._node(held, region, at_root)
+        if not full:
+            return parts
+
+        def ink(group: list[Placed], size: int = SEAT_GRID, box: Box = region) -> np.ndarray:
+            return fill([ring for p in group for ring in _rings(p.part.contours, p.contours())], size, box)
+
+        kept, box = parts[:-1], _ink_box(parts[-1:])
+        redrawn = (squeezed(_ink_box(kept), _ink_box(full))
+                   # An opened frame gives its strokes to a bay the dot does not need.
+                   or any(p.origin.startswith("enclosure glyph") for p in kept))
+        if not redrawn and well_seated(op, box, region) and not touching(ink(kept), ink(parts[-1:])):
+            return parts
+        shape = ink([Placed(own, own.box, own.box, native=self.ink(char))], SHAPE_GRID, own.box)
+        near = (None if redrawn or op == "⿺" or not on_side(op, box, region)
+                else ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2))
         # A brush dot's width is no stem's: balanced by it, Pen's comes out a hairline.
-        style = getattr(getattr(self.font, "style", None), "name", None)
-        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}",
-                      fixed=style in ("regular", "fangsong", "pen-writing"))
+        fixed = getattr(getattr(self.font, "style", None), "name", None) in ("regular", "fangsong", "pen-writing")
+        shares = WIDTHS if redrawn else (0, *WIDTHS)
+        candidates = [(share, kept if not share else full if share == 1 else self._node(held, narrowed(op, region, share))) for share in shares]
+        # Prefer a full-size dot near the operator's corner across widths before shrinking or letting it drift.
+        for share, outer in candidates:
+            seat = dot_seat(op, ink(outer), shape, own.box, region, None if share else near, tries=(TRIES[0],), reach=TIGHT_REACH if share else None)
+            if seat is not None:
+                return [*outer, Placed(own, own.box, seat, native=self.ink(char), origin=f"glyph {char}", fixed=fixed)]
+        for share, outer in candidates:
+            seat = dot_seat(op, ink(outer), shape, own.box, region, None if share else near, share == WIDTHS[-1])
+            if seat is not None:
+                return [*outer, Placed(own, own.box, seat, native=self.ink(char), origin=f"glyph {char}", fixed=fixed)]
+        return parts
 
     def _node_parts(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region`; at the root, the whole character, laid out in the em. A row or
@@ -6597,6 +6866,18 @@ class Composer:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
             # sequence is ⿱艹喃) is that character.
             encoded = self.by_sequence.get(key(self._joined(node)))
+        if encoded is None and isinstance(node, tuple) and key(node) not in self.spelled and has_ga(node):
+            bare = strip_ga(node)
+            bare_encoded = self.by_sequence.get(key(bare)) or self.by_sequence.get(key(self._joined(bare)))
+            if bare_encoded is not None and bare_encoded not in self.exclude and bare_encoded not in self._expanding and not self._foreign(bare_encoded):
+                bare_glyph = self.font.glyph(bare_encoded)
+                if bare_glyph is not None:
+                    if self._native_satisfies_ga(bare_glyph, node):
+                        encoded = bare_encoded
+                    else:
+                        adjusted = self._adjust_native_ga(bare_glyph, node)
+                        if adjusted is not None:
+                            return [self._place(adjusted, region, self.ink(bare_encoded), f"glyph {bare_encoded}")]
         if encoded is None and type(node) is tuple and key(node) not in self.spelled:
             base = self._base_surround(node)
             if base is not None:
@@ -6912,7 +7193,7 @@ class Composer:
             # No host holds 丶㇐ in 冂: a template would lend it 亠 from another part.
             return self._shares(op, children, region, at_root, contact=contact)
         own_frame = self._lower_right_frame(op, children[0], region) is not None or self._door_form(op, children[0]) is not None
-        found = None if contact is not None or unknown or own_frame else self._template(op, children, region, absolute=at_root)
+        found = None if unknown or own_frame else self._template(op, children, region, absolute=at_root)
         if found is None:
             return self._shares(op, children, region, at_root, contact=contact)
         host, same = found
@@ -6974,7 +7255,7 @@ class Composer:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
             else:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
-        self._under_cover(op, children, groups)
+        self._under_cover(op, children, groups, region)
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
         return [p for group in groups for p in group]
@@ -7408,7 +7689,7 @@ class Composer:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
             self._space(AXIS[op], groups)
-        self._under_cover(op, children, groups)
+        self._under_cover(op, children, groups, region)
         if op == "⿱" and children[-1] in BARRED_FEET:
             self._clear_of_legs(children[-1], groups)
         if contact is not None:
@@ -9959,7 +10240,14 @@ class Composer:
 
     def _place(self, part: Part, target: Box, native: float, origin: str) -> Placed:
         """A whole glyph drawn into `target`, its proportions changed by at most `STRETCH`."""
-        return Placed(part, part.box, fitted(part.box, target), native=native, origin=origin)
+        box = target
+        if self._style_name == "regular" and origin.startswith("glyph "):
+            entry = _regular_latin().get(origin[6:])
+            if entry is not None and entry[0] is part and 0.0 < entry[1] < 1.0:
+                dx = (target[2] - target[0]) * (1.0 - entry[1]) / 2.0
+                dy = (target[3] - target[1]) * (1.0 - entry[1]) / 2.0
+                box = (target[0] + dx, target[1] + dy, target[2] - dx, target[3] - dy)
+        return Placed(part, part.box, fitted(part.box, box), native=native, origin=origin)
 
     def _row(self, child: Node, box: Box, children: list[Node]) -> list[Placed]:
         """`child` drawn into `box` as one of the aligned operands `children`; in a narrow row
@@ -10577,10 +10865,559 @@ class Composer:
                   and self._join_corner_strokes(children, groups, region))
         if not sweeping and not joined:
             self._space(axis, groups)
-        self._under_cover(op, children, groups)
+        self._under_cover(op, children, groups, region)
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
         return [p for i, group in enumerate(groups) if i not in omit for p in group]
+
+    def _collect_ga_nodes(self, node: Node, box: Box, out: list[tuple[str, ContactSpec, Box, Node]] | None = None) -> list[tuple[str, ContactSpec, Box, Node]]:
+        if out is None:
+            out = []
+        if not isinstance(node, tuple):
+            return out
+        op, kids = node[0], node[1:]
+        if isinstance(node, Noted) and node.ga:
+            contact = parse_contact_modifier(node.ga)
+            if contact is not None:
+                out.append((op, contact, box, node))
+        x0, y0, x1, y1 = box
+        w, h = x1 - x0, y1 - y0
+        for i, child in enumerate(kids):
+            if op == "⿱" and len(kids) == 2:
+                cbox = (x0, y0 + 0.45 * h, x1, y1) if i == 0 else (x0, y0, x1, y0 + 0.65 * h)
+            elif op == "⿳" and len(kids) == 3:
+                cbox = (x0, y0 + 0.65 * h, x1, y1) if i == 0 else (x0, y0 + 0.30 * h, x1, y0 + 0.75 * h) if i == 1 else (x0, y0, x1, y0 + 0.65 * h)
+            elif op == "⿰" and len(kids) == 2:
+                cbox = (x0, y0, x0 + 0.55 * w, y1) if i == 0 else (x0 + 0.45 * w, y0, x1, y1)
+            elif op == "⿲" and len(kids) == 3:
+                cbox = (x0, y0, x0 + 0.38 * w, y1) if i == 0 else (x0 + 0.30 * w, y0, x0 + 0.70 * w, y1) if i == 1 else (x0 + 0.62 * w, y0, x1, y1)
+            elif op in ENCLOSE and len(kids) == 2:
+                if has_ga(child):
+                    out.append(("nested-enclose", parse_contact_modifier("c"), box, child))
+                continue
+            else:
+                cbox = box
+            self._collect_ga_nodes(child, cbox, out)
+        return out
+
+    def _native_satisfies_ga(self, glyph: Part, node: Node) -> bool:
+        """Whether a native glyph already satisfies all GA-IDS enclosure contact constraints in `node`."""
+        items = self._collect_ga_nodes(node, glyph.box)
+        if not items:
+            return False
+        stem = self.font.stem[0][0]
+        touch_tol = detach_tol = 0.25 * stem
+        placed_g = Placed(glyph, glyph.box, glyph.box, native=1.0, origin="")
+        rings = _rings(glyph.contours, placed_g.contours())
+        for op, contact, sub, _ in items:
+            if op not in ENCLOSE:
+                return False
+            if contact.pairs:
+                return False
+            if contact.vector and not (len(contact.boundaries) == 1 and len(contact.vector) == 4):
+                return False
+            sx0, sy0, sx1, sy1 = sub
+            sw, sh = sx1 - sx0, sy1 - sy0
+            if not (sw > 0 and sh > 0):
+                return False
+            size = 96
+            ink = fill(rings, size, sub)
+            dx, dy = sw / size, sh / size
+            closed = ENCLOSE[op]
+            sides = contact.sides
+            col_cov = lambda c, r0, r1: float(ink[r0:r1, c].sum()) / max(1, r1 - r0)
+            row_cov = lambda r, c0, c1: float(ink[r, c0:c1].sum()) / max(1, c1 - c0)
+            r_mid0, r_mid1 = int(size * 0.35), int(size * 0.85)
+            leg_l = 0
+            if "L" in closed:
+                for c in range(int(size * 0.35)):
+                    if col_cov(c, r_mid0, r_mid1) > 0.45:
+                        leg_l = c
+                    elif leg_l > 0:
+                        break
+            leg_r = size - 1
+            if "R" in closed:
+                for c in range(size - 1, int(size * 0.65), -1):
+                    if col_cov(c, r_mid0, r_mid1) > 0.45:
+                        leg_r = c
+                    elif leg_r < size - 1:
+                        break
+            pad = max(2, round(size * 0.04))
+            in_l = min(size - 2, leg_l + pad)
+            in_r = max(in_l + 1, leg_r - pad)
+
+            def check_h_wall(from_top: bool, want: bool) -> bool:
+                w_start = w_end = -1
+                rng = range(int(size * 0.50)) if from_top else range(size - 1, int(size * 0.50), -1)
+                for r in rng:
+                    if row_cov(r, in_l, in_r + 1) > 0.55:
+                        if w_start < 0:
+                            w_start = r
+                        w_end = r
+                    elif w_start >= 0:
+                        break
+                if w_start < 0:
+                    return False
+                runs_list: list[int] = []
+                gaps_list: list[int] = []
+                for c in range(in_l, in_r + 1):
+                    r0 = r1 = -1
+                    if from_top:
+                        for r in range(max(0, w_start - 2), size):
+                            if ink[r, c]:
+                                if r0 < 0:
+                                    r0 = r
+                                r1 = r
+                            elif r0 >= 0:
+                                break
+                        if 0 <= r0 <= w_end + 2:
+                            runs_list.append(r1 - r0 + 1)
+                            r2 = next((r for r in range(r1 + 1, size) if ink[r, c]), -1)
+                            gaps_list.append(r2 - r1 - 1 if r2 >= 0 else size)
+                    else:
+                        for r in range(min(size - 1, w_start + 2), -1, -1):
+                            if ink[r, c]:
+                                if r0 < 0:
+                                    r0 = r
+                                r1 = r
+                            elif r0 >= 0:
+                                break
+                        if r0 >= 0 and r0 >= w_end - 2:
+                            runs_list.append(r0 - r1 + 1)
+                            r2 = next((r for r in range(r1 - 1, -1, -1) if ink[r, c]), -1)
+                            gaps_list.append(r1 - r2 - 1 if r2 >= 0 else size)
+                if not runs_list:
+                    return False
+                s_runs = sorted(runs_list)
+                wall_thick = min(s_runs[int(len(s_runs) * 0.4)] or 1, max(2, round(1.8 * stem / dy)))
+                joined = max(runs_list) > max(wall_thick * 2.2, wall_thick + 4)
+                eff_gap = 0.0 if joined else min(gaps_list) * dy
+                return (joined or eff_gap <= touch_tol) if want else (not joined and eff_gap >= detach_tol)
+
+            top_wall = 0
+            if "T" in closed:
+                for r in range(int(size * 0.45)):
+                    if row_cov(r, in_l, in_r + 1) > 0.55:
+                        top_wall = r
+                    elif top_wall > 0:
+                        break
+            bot_wall = size - 1
+            if "B" in closed:
+                for r in range(size - 1, int(size * 0.55), -1):
+                    if row_cov(r, in_l, in_r + 1) > 0.55:
+                        bot_wall = r
+                    elif bot_wall < size - 1:
+                        break
+            corner_pad = max(pad, round(size * 0.12))
+            in_t = min(size - 2, top_wall + (corner_pad if "T" in closed else pad))
+            in_b = max(in_t + 1, bot_wall - corner_pad) if "B" in closed else max(in_t + 1, int(size * 0.78))
+
+            def check_v_wall(from_left: bool, want: bool) -> bool:
+                w_start = w_end = -1
+                rng = range(int(size * 0.40)) if from_left else range(size - 1, int(size * 0.60), -1)
+                for c in rng:
+                    if col_cov(c, in_t, in_b + 1) > 0.45:
+                        if w_start < 0:
+                            w_start = c
+                        w_end = c
+                    elif w_start >= 0:
+                        break
+                if w_start < 0:
+                    return False
+                runs_list: list[int] = []
+                gaps_list: list[int] = []
+                for r in range(in_t, in_b + 1):
+                    c0 = c1 = -1
+                    if from_left:
+                        for c in range(max(0, w_start - 2), size):
+                            if ink[r, c]:
+                                if c0 < 0:
+                                    c0 = c
+                                c1 = c
+                            elif c0 >= 0:
+                                break
+                        if 0 <= c0 <= w_end + 2:
+                            runs_list.append(c1 - c0 + 1)
+                            c2 = next((c for c in range(c1 + 1, size) if ink[r, c]), -1)
+                            gaps_list.append(c2 - c1 - 1 if c2 >= 0 else size)
+                    else:
+                        for c in range(min(size - 1, w_start + 2), -1, -1):
+                            if ink[r, c]:
+                                if c0 < 0:
+                                    c0 = c
+                                c1 = c
+                            elif c0 >= 0:
+                                break
+                        if c0 >= 0 and c0 >= w_end - 2:
+                            runs_list.append(c0 - c1 + 1)
+                            c2 = next((c for c in range(c1 - 1, -1, -1) if ink[r, c]), -1)
+                            gaps_list.append(c1 - c2 - 1 if c2 >= 0 else size)
+                if not runs_list:
+                    return False
+                s_runs = sorted(runs_list)
+                wall_thick = min(s_runs[int(len(s_runs) * 0.4)] or 1, max(2, round(1.8 * stem / dx)))
+                joined = max(runs_list) > max(wall_thick * 2.2, wall_thick + 4)
+                eff_gap = 0.0 if joined else min(gaps_list) * dx
+                return (joined or eff_gap <= touch_tol) if want else (not joined and eff_gap >= detach_tol)
+
+            if "T" in closed and sides.top is not None and not check_h_wall(True, sides.top):
+                return False
+            if "B" in closed and sides.bottom is not None and not check_h_wall(False, sides.bottom):
+                return False
+            if "L" in closed and sides.left is not None and not check_v_wall(True, sides.left):
+                return False
+            if "R" in closed and sides.right is not None and not check_v_wall(False, sides.right):
+                return False
+        return True
+
+    @staticmethod
+    def _detach_sans_gu(inner: list[Contour], drop: float) -> bool:
+        """Shorten the Sans stem and share the lost space around 一 without scaling 一 or 口."""
+        if len(inner) < 3 or drop <= 0 or any(not len(c.light) or not len(c.heavy) for c in inner):
+            return False
+        shaft, bar, *mouth = sorted(inner, key=lambda c: c.light[:, 1].max(), reverse=True)
+        if any(len(c.ops) != 4 or any(op not in ("moveTo", "lineTo") for op, *_ in c.ops) for c in (shaft, bar)):
+            return False
+        moves = []
+        for master in ("light", "heavy"):
+            upright, rail = getattr(shaft, master), getattr(bar, master)
+            for points in (upright, rail):
+                if len(points) != 4 or not (np.count_nonzero(points - np.roll(points, 1, axis=0), axis=1) == 1).all():
+                    return False
+            x0, y0 = upright.min(axis=0)
+            x1, y1 = upright.max(axis=0)
+            l, b = rail.min(axis=0)
+            r, t = rail.max(axis=0)
+            lip = max(getattr(c, master)[:, 1].max() for c in mouth)
+            gap = (y1 - drop - lip - (t - b)) / 2
+            if not (l < x0 < x1 < r and b < t and y0 <= lip and gap > 0):
+                return False
+            moves.append((upright, rail, y1, lip + gap - b))
+        for upright, rail, tip, shift in moves:
+            upright[upright[:, 1] == tip, 1] -= drop
+            rail[:, 1] += shift
+        return True
+
+    def _adjust_native_ga(self, glyph: Part, node: Node) -> Part | None:
+        """Adjust only separable inner contours of a native glyph to satisfy GA-IDS enclosure
+        contact constraints, keeping the outer frame and surrounding components identical to bare."""
+        items = self._collect_ga_nodes(node, glyph.box)
+        if not items:
+            return None
+        stem = self.font.stem[0][0]
+        touch_tol, detach_tol = 0.25 * stem, 0.40 * stem
+        contours = [replace(c, light=c.light.copy(), heavy=c.heavy.copy()) for c in glyph.contours]
+        changed = False
+        placed_g = Placed(glyph, glyph.box, glyph.box, native=1.0, origin="")
+        rings = _rings(glyph.contours, placed_g.contours())
+        for op, contact, sub, local in items:
+            if op not in ENCLOSE or contact.pairs:
+                return None
+            if contact.vector and not (len(contact.boundaries) == 1 and len(contact.vector) == 4):
+                return None
+            sx0, sy0, sx1, sy1 = sub
+            sw, sh = sx1 - sx0, sy1 - sy0
+            if not (sw > 0 and sh > 0):
+                return None
+            size = 96
+            ink = fill(rings, size, sub)
+            dx, dy = sw / size, sh / size
+            closed = ENCLOSE[op]
+            sides = contact.sides
+            col_cov = lambda c, r0, r1: float(ink[r0:r1, c].sum()) / max(1, r1 - r0)
+            row_cov = lambda r, c0, c1: float(ink[r, c0:c1].sum()) / max(1, c1 - c0)
+            r_mid0, r_mid1 = int(size * 0.35), int(size * 0.85)
+            leg_l = 0
+            if "L" in closed:
+                for c in range(int(size * 0.35)):
+                    if col_cov(c, r_mid0, r_mid1) > 0.45:
+                        leg_l = c
+                    elif leg_l > 0:
+                        break
+            leg_r = size - 1
+            if "R" in closed:
+                for c in range(size - 1, int(size * 0.65), -1):
+                    if col_cov(c, r_mid0, r_mid1) > 0.45:
+                        leg_r = c
+                    elif leg_r < size - 1:
+                        break
+            pad = max(2, round(size * 0.04))
+            in_l = min(size - 2, leg_l + pad)
+            in_r = max(in_l + 1, leg_r - pad)
+            top_s = top_e = -1
+            if "T" in closed:
+                for r in range(int(size * 0.50)):
+                    if row_cov(r, in_l, in_r + 1) > 0.55:
+                        if top_s < 0:
+                            top_s = r
+                        top_e = r
+                    elif top_s >= 0:
+                        break
+                if top_s < 0:
+                    return None
+            bot_s = bot_e = -1
+            if "B" in closed:
+                for r in range(size - 1, int(size * 0.50), -1):
+                    if row_cov(r, in_l, in_r + 1) > 0.55:
+                        if bot_s < 0:
+                            bot_s = r
+                        bot_e = r
+                    elif bot_s >= 0:
+                        break
+                if bot_s < 0:
+                    return None
+            leg_lx = sx0 + (leg_l + 1) * dx if "L" in closed else sx0
+            leg_rx = sx0 + leg_r * dx if "R" in closed else sx1
+            wall_top_inner_y = sy1 - (top_e + 1) * dy if top_e >= 0 else sy1
+            wall_top_outer_y = sy1 - top_s * dy if top_s >= 0 else sy1
+            wall_bot_inner_y = sy1 - bot_e * dy if bot_e >= 0 else sy0
+            wall_bot_outer_y = sy1 - (bot_s + 1) * dy if bot_s >= 0 else sy0
+            if not (leg_rx > leg_lx and wall_top_inner_y > wall_bot_inner_y):
+                return None
+
+            inner_idx: list[int] = []
+            ix0 = iy0 = float("inf")
+            ix1 = iy1 = float("-inf")
+            for idx, c in enumerate(contours):
+                cx0, cy0 = float(c.light[:, 0].min()), float(c.light[:, 1].min())
+                cx1, cy1 = float(c.light[:, 0].max()), float(c.light[:, 1].max())
+                if (cx0 >= leg_lx - 0.15 * stem and cx1 <= leg_rx + 0.15 * stem
+                        and cy1 <= wall_top_outer_y + 0.15 * stem and cy0 >= wall_bot_outer_y - 0.15 * stem):
+                    inner_idx.append(idx)
+                    ix0, iy0 = min(ix0, cx0), min(iy0, cy0)
+                    ix1, iy1 = max(ix1, cx1), max(iy1, cy1)
+            open_w, open_h = leg_rx - leg_lx, wall_top_inner_y - wall_bot_inner_y
+            if not inner_idx or len(inner_idx) == len(contours) or ix1 - ix0 < 0.30 * open_w or iy1 - iy0 < 0.35 * open_h:
+                if "T" not in closed or sides.top is not False:
+                    return None
+                merged_idx = -1
+                for idx, c in enumerate(contours):
+                    cx0, cy0 = float(c.light[:, 0].min()), float(c.light[:, 1].min())
+                    cx1, cy1 = float(c.light[:, 0].max()), float(c.light[:, 1].max())
+                    if cx0 < leg_lx and cx1 > leg_rx and cy1 >= wall_top_outer_y:
+                        merged_idx = idx
+                        break
+                if merged_idx < 0:
+                    return None
+                # Split the merged stem at the ends of the ceiling underside.
+                merged = contours[merged_idx]
+                for a, b in self._bar_gaps(merged, stem):
+                    inner = self._contour_arc(merged, a, b)
+                    l, bottom = inner.light.min(axis=0)
+                    r, top = inner.light.max(axis=0)
+                    if (wall_top_inner_y - top >= detach_tol or top - wall_top_inner_y > 0.5 * stem
+                            or min(inner.light[0, 1], inner.light[-1, 1]) < top - 0.45 * stem
+                            or l < leg_lx or r > leg_rx or bottom < wall_bot_outer_y - 0.15 * stem
+                            or r - l < 0.25 * open_w or top - bottom < 0.30 * open_h):
+                        continue
+                    contours[merged_idx] = self._contour_arc(merged, b, a)
+                    inner_idx.append(len(contours))
+                    contours.append(inner)
+                    ix0, ix1 = min(ix0, l), max(ix1, r)
+                    iy0, iy1 = min(iy0, bottom), max(iy1, top)
+                    break
+                else:
+                    return None
+
+            ib = (ix0, iy0, ix1, iy1)
+            style_name = getattr(getattr(self.font, "style", None), "name", None)
+            if (style_name not in (None, "sans") and "T" in closed and sides.top is True
+                    and (ib[3] < wall_top_inner_y - touch_tol or ib[3] > wall_top_outer_y)
+                    and not ("B" in closed and sides.bottom is True)
+                    and not ("L" in closed and sides.left is True)
+                    and not ("R" in closed and sides.right is True)):
+                target_top_y = min(wall_top_outer_y - 0.15 * stem, wall_top_inner_y + 0.45 * stem)
+                if self._replace_stem_top(contours, inner_idx, target_top_y, stem, True):
+                    changed = True
+                    ib = (*ib[:3], target_top_y)
+            nx0, ny0, nx1, ny1 = ib
+            gap_y, gap_x = max(0.09 * sh, 1.0 * stem), max(0.07 * sw, 0.9 * stem)
+            detach_top_cap = False
+            if "T" in closed and sides.top is not None:
+                if sides.top:
+                    if ib[3] < wall_top_inner_y - touch_tol or ib[3] > wall_top_outer_y:
+                        ny1 = min(wall_top_outer_y - 0.15 * stem, wall_top_inner_y + 0.50 * stem)
+                elif wall_top_inner_y - ib[3] < detach_tol:
+                    ny1 = wall_top_inner_y - gap_y
+                    detach_top_cap = style_name not in (None, "sans")
+            if "B" in closed and sides.bottom is not None:
+                if sides.bottom:
+                    if ib[1] > wall_bot_inner_y + touch_tol:
+                        ny0 = max(wall_bot_outer_y + 0.15 * stem, wall_bot_inner_y - 0.50 * stem)
+                elif ib[1] - wall_bot_inner_y < detach_tol:
+                    ny0 = max(ny0, wall_bot_inner_y + gap_y)
+            if "L" in closed and sides.left is not None:
+                if sides.left:
+                    if ib[0] > leg_lx + touch_tol:
+                        nx0 = max(sx0 + 0.15 * stem, leg_lx - 0.50 * stem)
+                elif ib[0] - leg_lx < touch_tol:
+                    nx0 = max(nx0, leg_lx + gap_x)
+            if "R" in closed and sides.right is not None:
+                if sides.right:
+                    if ib[2] < leg_rx - touch_tol:
+                        nx1 = min(sx1 - 0.15 * stem, leg_rx + 0.50 * stem)
+                elif leg_rx - ib[2] < touch_tol:
+                    nx1 = min(nx1, leg_rx - gap_x)
+            if (nx0, ny0, nx1, ny1) == ib:
+                continue
+            if not (nx1 - nx0 > 0.15 * open_w and ny1 - ny0 > 0.15 * open_h):
+                return None
+            hook_rise = 0.0
+            if (op == "⿵" and sides.top is False and ny1 < ib[3] and (nx0, ny0, nx1) == ib[:3]
+                    and key(strip_ga(local)) == "⿵冂古"):
+                drop = ib[3] - wall_top_inner_y + 0.55 * stem
+                if style_name == "sans" and self._detach_sans_gu([contours[i] for i in inner_idx], drop):
+                    changed = True
+                    continue
+                # The heavy hook rises by another horizontal stroke increment. Hold the tip fixed.
+                if style_name == "serif":
+                    ny0 += 0.35 * stem
+                    ny1 += 0.35 * stem
+                    hook_rise = min(0.15 * (ny1 - ny0), max(0.0, self.font.stem[1][1] - self.font.stem[1][0]))
+            sx = (nx1 - nx0) / max(ib[2] - ib[0], 1.0)
+            sy = (ny1 - ny0) / max(ib[3] - ib[1], 1.0)
+            # Find shoulders before compression so the cap follows both side corrections.
+            if detach_top_cap:
+                self._replace_stem_top(contours, inner_idx, ib[3], stem, False, sx / sy)
+            for idx in inner_idx:
+                c = contours[idx]
+                for arr in (c.light, c.heavy):
+                    arr[:, 0] = nx0 + (arr[:, 0] - ib[0]) * sx
+                    y = ny0 + (arr[:, 1] - ib[1]) * sy
+                    if hook_rise and arr is c.heavy:
+                        y += hook_rise * (ib[3] - arr[:, 1]) / (ib[3] - ib[1])
+                    arr[:, 1] = y
+            changed = True
+        return Part(contours) if changed else None
+
+    @staticmethod
+    def _bar_gaps(c: Contour, stem: float) -> Iterator[tuple[int, int]]:
+        """Pairs of nearly level corners where a stem interrupts a horizontal stroke.
+        Leave short bevels on the discarded head. Use the same indices in both masters."""
+        points = [pts[-1] for _, pts in _segments(c.ops, c.light)]
+        n = len(points)
+        arms = {}
+        for i, p in enumerate(points):
+            dx, dy = points[(i + 1) % n] - p
+            if abs(dx) >= 0.45 * stem and abs(dy) <= 0.4 * abs(dx):
+                arms[i] = dx
+        for i, incoming in arms.items():
+            a = (i + 1) % n
+            for b, outgoing in arms.items():
+                dx, dy = points[b] - points[a]
+                if (incoming * outgoing > 0 and dx * incoming > 0
+                        and 0.3 * stem <= abs(dx) <= 1.8 * stem and abs(dy) < 0.45 * stem):
+                    yield a, b
+
+    @staticmethod
+    def _contour_arc(c: Contour, start: int, end: int) -> Contour:
+        """Keep the original curves along a directed arc, including across closePath."""
+        def arc(points: np.ndarray) -> list[tuple[str, list[np.ndarray]]]:
+            path = _segments(c.ops, points)
+            out = [("M", [path[start][1][-1]])]
+            i = start
+            while i != end:
+                i = (i + 1) % len(path)
+                out.append(("L", path[i][1]) if path[i][0] == "M" else path[i])
+            return out
+
+        light = arc(c.light)
+        names = {"M": "moveTo", "L": "lineTo", "Q": "qCurveTo", "C": "curveTo"}
+        return replace(c, ops=[(names[op], len(pts), False) for op, pts in light],
+                       light=np.vstack([pts for _, pts in light]), heavy=np.vstack([pts for _, pts in arc(c.heavy)]))
+
+    def _stem_body(self, c: Contour, stem: float) -> Contour | None:
+        """The open body runs between the two shoulders, or the foot of a separate vertical."""
+        x0, y0 = c.light.min(axis=0)
+        x1, y1 = c.light.max(axis=0)
+        # A separate upright can have a flared entry (Serif 古). Find the foot
+        # between its two long vertical sides independently of the head.
+        if x1 - x0 <= 2.4 * stem and y1 - y0 > 2 * (x1 - x0):
+            path = _segments(c.ops, c.light)
+            p = [pts[-1] for _, pts in path]
+            n = len(p)
+            for i in range(n):
+                j = (i + 1) % n
+                prev, after = p[i - 1], p[(j + 1) % n]
+                if (p[i][1] == p[j][1] == y0 and p[i][0] != p[j][0]
+                        and p[i][0] == prev[0] and p[j][0] == after[0] and min(prev[1], after[1]) > (y0 + y1) / 2
+                        and all(path[k][0] in ("M", "L") for k in (i, j, (j + 1) % n))):
+                    return self._contour_arc(c, i, j)
+        for a, b in self._bar_gaps(c, stem):
+            head = self._contour_arc(c, a, b).light
+            l, bottom = head.min(axis=0)
+            r, top = head.max(axis=0)
+            if (top != y1 or r - l > 2.4 * stem or top - bottom < 0.5 * stem
+                    or bottom < min(head[0, 1], head[-1, 1]) - 0.15 * stem):
+                continue
+            body = self._contour_arc(c, b, a)
+            if body.light[:, 1].max() <= top - 0.2 * stem:
+                return body
+        return None
+
+    @staticmethod
+    def _stroke_entry(shu: Contour, body: np.ndarray, top: float, aspect: float) -> np.ndarray | None:
+        """Map the two intersections of 丨 with a shaft cut to the body's two walls."""
+        rings = _rings([shu], [shu.light], 12)
+        if not rings:
+            return None
+        flat = rings[0]
+        low, high = flat[:, 1].min(), flat[:, 1].max()
+        cut = high - 0.14 * (high - low)
+        above = flat[:, 1] > cut
+        starts = np.flatnonzero(above & ~np.roll(above, 1))
+        if len(starts) != 1:
+            return None
+        pts = np.roll(flat, -int(starts[0]), axis=0)
+        n = int(above.sum())
+
+        def hit(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
+            return a[0] + (cut - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), cut
+
+        arc = np.vstack([hit(pts[-1], pts[0]), pts[:n], hit(pts[n - 1], pts[n])])
+        left, right = sorted((arc[0, 0], arc[-1, 0]))
+        start, end = body[-1, 0], body[0, 0]
+        room = top - max(body[-1, 1], body[0, 1])
+        if right - left <= 1 or abs(end - start) <= 1 or room <= 1:
+            return None
+        if (end - start) * (arc[-1, 0] - arc[0, 0]) < 0:
+            arc = arc[::-1]
+        sx = abs(end - start) / (right - left)
+        arc[:, 0] = min(start, end) + (arc[:, 0] - left) * sx
+        # Fit each side to its shoulder on a sloping crossbar.
+        t = np.clip((arc[:, 0] - start) / (end - start), 0, 1)
+        base = body[-1, 1] + t * (body[0, 1] - body[-1, 1])
+        arc[:, 1] = top + (arc[:, 1] - high) * np.minimum(sx * aspect, (top - base) / (high - cut))
+        return arc
+
+    def _replace_stem_top(self, contours: list[Contour], indices: list[int], top: float, stem: float, attach: bool,
+                          aspect: float = 1.0) -> bool:
+        if not indices:
+            return False
+        highest = max(contours[i].light[:, 1].max() for i in indices)
+        candidates = [i for i in indices if contours[i].light[:, 1].max() == highest]
+        if len(candidates) != 1:
+            return False
+        idx = candidates[0]
+        body = self._stem_body(contours[idx], stem)
+        if body is None or top <= max(body.light[0, 1], body.light[-1, 1], body.heavy[0, 1], body.heavy[-1, 1]):
+            return False
+        if attach:
+            light = np.array([[body.light[-1, 0], top], [body.light[0, 0], top]])
+            heavy = np.array([[body.heavy[-1, 0], top], [body.heavy[0, 0], top]])
+        else:
+            if "丨" in self.exclude:
+                return False
+            shu = self.font.glyph("丨")
+            if shu is None or not shu.contours:
+                return False
+            light = self._stroke_entry(shu.contours[0], body.light, top, aspect)
+            heavy = self._stroke_entry(shu.contours[0], body.heavy, top, aspect)
+            if light is None or heavy is None:
+                return False
+        contours[idx] = replace(body, ops=body.ops + [("lineTo", 1, False)] * len(light),
+                                light=np.vstack([body.light, light]), heavy=np.vstack([body.heavy, heavy]))
+        return True
 
     def _apply_contact(self, op: str, groups: list[list[Placed]], frame_of: Box, contact: ContactSpec) -> None:
         """Apply GA-IDS [@…] contact geometry to placed operand groups (`[outer, inner]` or `[a, b]`)."""
@@ -10621,8 +11458,9 @@ class Composer:
             has_col = lambda c: bool(ink[ry0:ry1 + 1, c].any())
 
             nx0, ny0, nx1, ny1 = ib
-            gap_y = max(0.13 * fh, 1.4 * stem)
-            gap_x = max(0.08 * fw, 1.1 * stem)
+            gap_y = max(0.09 * fh, 1.0 * stem)
+            gap_x = max(0.07 * fw, 0.9 * stem)
+            touch_tol, detach_tol = 0.25 * stem, 0.40 * stem
 
             if "T" in closed and sides.top is not None:
                 r_inner = r_outer = -1
@@ -10636,8 +11474,28 @@ class Composer:
                 wall_inner_y = ob[3] - (r_inner + 1) * dy if r_inner >= 0 else ob[3] - stem
                 wall_outer_y = ob[3] - r_outer * dy if r_outer >= 0 else ob[3]
                 if sides.top:
-                    ny1 = min(wall_outer_y - 0.15 * stem, wall_inner_y + 0.50 * stem)
-                else:
+                    if ib[3] < wall_inner_y - touch_tol or ib[3] > wall_outer_y:
+                        target_top_y = min(wall_outer_y - 0.15 * stem, wall_inner_y + 0.45 * stem)
+                        style_name = getattr(getattr(self.font, "style", None), "name", None)
+                        extended = False
+                        if (style_name not in (None, "sans") and len(inner) == 1
+                                and not ("B" in closed and sides.bottom is True)
+                                and not ("L" in closed and sides.left is True)
+                                and not ("R" in closed and sides.right is True)):
+                            part = inner[0]
+                            sx0, sy0, sx1, sy1 = part.source
+                            tx0, ty0, tx1, ty1 = part.target
+                            scale_x = (tx1 - tx0) / max(sx1 - sx0, 1.0)
+                            scale_y = (ty1 - ty0) / max(sy1 - sy0, 1.0)
+                            local_target_y = sy0 + (target_top_y - ty0) / max(scale_y, 1e-6)
+                            local_stem = stem / max(scale_x, 1e-6)
+                            next_contours = [replace(c, light=c.light.copy(), heavy=c.heavy.copy()) for c in part.part.contours]
+                            if self._replace_stem_top(next_contours, list(range(len(next_contours))), local_target_y, local_stem, True):
+                                part.part = Part(next_contours)
+                                extended = True
+                        if not extended:
+                            ny1 = min(wall_outer_y - 0.15 * stem, wall_inner_y + 0.50 * stem)
+                elif wall_inner_y - ib[3] < detach_tol:
                     ny1 = wall_inner_y - gap_y
                     if "B" not in closed and ny1 - ny0 < 0.72 * (ib[3] - ib[1]):
                         ny0 = max(ob[1] + 0.04 * oh, ny1 - 0.72 * (ib[3] - ib[1]))
@@ -10654,8 +11512,9 @@ class Composer:
                 wall_inner_y = ob[3] - r_inner * dy if r_inner >= 0 else ob[1] + stem
                 wall_outer_y = ob[3] - (r_outer + 1) * dy if r_outer >= 0 else ob[1]
                 if sides.bottom:
-                    ny0 = max(wall_outer_y + 0.15 * stem, wall_inner_y - 0.50 * stem)
-                else:
+                    if ib[1] > wall_inner_y + touch_tol or ib[1] < wall_outer_y:
+                        ny0 = max(wall_outer_y + 0.15 * stem, wall_inner_y - 0.50 * stem)
+                elif ib[1] - wall_inner_y < detach_tol:
                     ny0 = max(ny0, wall_inner_y + gap_y)
 
             if "L" in closed and sides.left is not None:
@@ -10670,8 +11529,9 @@ class Composer:
                 wall_inner_x = ob[0] + (c_inner + 1) * dx if c_inner >= 0 else ob[0] + stem
                 wall_outer_x = ob[0] + c_outer * dx if c_outer >= 0 else ob[0]
                 if sides.left:
-                    nx0 = max(wall_outer_x + 0.15 * stem, wall_inner_x - 0.50 * stem)
-                else:
+                    if ib[0] > wall_inner_x + touch_tol or ib[0] < wall_outer_x:
+                        nx0 = max(wall_outer_x + 0.15 * stem, wall_inner_x - 0.50 * stem)
+                elif ib[0] - wall_inner_x < detach_tol:
                     nx0 = max(nx0, wall_inner_x + gap_x)
 
             if "R" in closed and sides.right is not None:
@@ -10686,9 +11546,13 @@ class Composer:
                 wall_inner_x = ob[0] + c_inner * dx if c_inner >= 0 else ob[2] - stem
                 wall_outer_x = ob[0] + (c_outer + 1) * dx if c_outer >= 0 else ob[2]
                 if sides.right:
-                    nx1 = min(wall_outer_x - 0.15 * stem, wall_inner_x + 0.50 * stem)
-                else:
+                    if ib[2] < wall_inner_x - touch_tol or ib[2] > wall_outer_x:
+                        nx1 = min(wall_outer_x - 0.15 * stem, wall_inner_x + 0.50 * stem)
+                elif wall_inner_x - ib[2] < detach_tol:
                     nx1 = min(nx1, wall_inner_x - gap_x)
+
+            if (nx0, ny0, nx1, ny1) == ib:
+                return
 
             if nx1 - nx0 > 0.15 * fw and ny1 - ny0 > 0.15 * fh:
                 next_box = (nx0, ny0, nx1, ny1)
@@ -11311,6 +12175,24 @@ def _ink_box(group: list[Placed]) -> Box:
             max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
+def _keep_wave_inside(placed: list[Placed]) -> None:
+    """Fit the final weighted drawing as one, including the wave's Bézier controls."""
+    inked = [p for p in placed if not p.cut and p.part.contours]
+    if not inked:
+        return
+    box = _ink_box(inked)
+    room = list(box)
+    # Match keepInside in JS. Leave four units on an axis that would clip after SVG rounding.
+    for axis, low in enumerate((0, ASCENT - EM)):
+        high = low + EM
+        if box[axis] <= low + 0.05 or box[axis + 2] >= high - 0.05:
+            room[axis] = max(box[axis], low + 4)
+            room[axis + 2] = min(box[axis + 2], high - 4)
+    if tuple(room) != box:
+        for p in placed:
+            p.target = mapped(p.target, box, tuple(room))
+
+
 def _masters(part: Part) -> tuple:
     """A part's rings and points in both weight masters, light first."""
     light, heavy = [c.light for c in part.contours], [c.heavy for c in part.contours]
@@ -11367,12 +12249,6 @@ def _replaced(tree: Node, path: tuple, node: Node) -> Node:
     kids = list(tree[1:])
     kids[path[0]] = _replaced(kids[path[0]], path[1:], node)
     return renoded(tree, kids)
-
-
-#: A dot held by ⿺: the share of the cell it may measure before it is redrawn, and the share its longer
-#: side then takes.
-DOT_MOST, DOT_SIZE = 0.32, 0.23
-LONE_DOTS = ("丶", "㇔")
 
 
 def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:
