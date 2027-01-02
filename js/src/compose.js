@@ -12,6 +12,7 @@ import { shiTopPart } from './shi-part.js'
 import { resolveGaoForm } from './gao-forms.js'
 import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
+import extensionForms from '../data/extension-forms.json' with { type: 'json' }
 import jiVariant from './ji-variant.json' with { type: 'json' }
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
@@ -127,6 +128,7 @@ import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedR
 import { fullFormOf } from './full-forms.js'
 import { airedBox, insetBox, HALBERD_FRAMES, holdsInHalberd, isBox, isDense, isFlat, openedAcross, roomFor, GAINED, NARROWER } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
+import pigBranches from './pig-branches.json' with { type: 'json' }
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
 import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
@@ -2101,6 +2103,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𧰧') out.add('豕')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -2723,6 +2726,10 @@ export class Composer {
     this.separate = separate
     this.carSlots = carSlots
     this.fontStyle = fontStyle
+    const extensions = extensionForms[fontStyle]
+    const fonts = data.manifest?.composer?.font_sha256
+    if (extensions && fonts && (!data.manifest.style || data.manifest.style === fontStyle) &&
+        fonts[extensions.font] === extensions.sha256) this.extensions = extensions
     this.keepBars = keepBars
     // `hosted` as han-compose's: with no host list there is nothing to cut, and the learned boxes —
     // where cut parts go — would stretch whole glyphs into component shapes (a squat 木, its bar
@@ -2948,6 +2955,16 @@ export class Composer {
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
+    if (this.extensions && Object.hasOwn(this.extensions.forms, key) && [...key].length === 1) {
+      const form = this.extensions.forms[key]
+      if (this.excluded(key) || [...form.donors].some(ch => this.excluded(ch))) return null
+      const record = this.data.rec(key, needGlyph)
+      const { G, ...meta } = record ?? {}
+      if (G?.v === 1 && !G.f && !G.k && !G.bundled) return record
+      const metrics = this.extensionMetrics ??= new Map()
+      if (!metrics.has(key)) metrics.set(key, { o: form.p.length, ink: partInk(partOf(form)) })
+      return { ...meta, ...metrics.get(key), ...needGlyph && { G: form } }
+    }
     const nativeCut = this.nativeNumberedRecord(key, needGlyph && !this.excluded(key))
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
@@ -4412,6 +4429,24 @@ export class Composer {
     this.carried = 1
   }
 
+  /** Ink boxes for a crown, a pair of rows or a narrow neighbour, in the primary face. */
+  extensionLayout(sequence) {
+    if (!this.extensions || this.partial) return null
+    const { layouts, forms } = this.extensions
+    let layout = Object.hasOwn(layouts, sequence) && layouts[sequence]
+    if (Object.hasOwn(forms, sequence) && [...sequence].length === 1) layout = [[sequence, sequence]]
+    if (!layout) return null
+    if (this.excluded(sequence) || [...sequence].some(ch => this.excluded(ch))) throw new LookupError(`Excluded operand of ${sequence}.`)
+    return layout.map(([name, source, target, weight]) => {
+      const form = [...source].length === 1 ? this.glyphRecord(source) : forms[source]
+      if (form?.v !== 1 || form.f || form.k || form.bundled || this.excluded(name) ||
+          [...(form.donors ?? '')].some(ch => this.excluded(ch))) throw new LookupError(`No primary outline for ${name}.`)
+      const part = partOf(form)
+      const box = mapped(target ?? part.box, this.C.face, this.face)
+      return { ...placed(part, part.box, box, partInk(part), `glyph ${name}`, this.weighted ? weight : undefined), fixed: true }
+    })
+  }
+
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
@@ -4433,8 +4468,9 @@ export class Composer {
       // enclosing part as its bare glyph around a small inside (⿺乙母), the sequence is drawn as
       // written, and each such ideograph settles for itself.
       const written = this.writtenOut(rendered)
-      let out = null
-      if (written !== rendered && keyOf(written) !== keyOf(rendered)) {
+      const extension = this.extensionLayout(this.writtenKey)
+      let out = extension
+      if (!out && written !== rendered && keyOf(written) !== keyOf(rendered)) {
         const missing = new Set(this.missingGlyphs)
         try { out = draw(written) } catch (error) { if (!(error instanceof LookupError)) throw error }
         if (out?.some(part => part.origin?.startsWith('enclosing '))) out = null
@@ -4484,6 +4520,10 @@ export class Composer {
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
       if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
+      if (extension) {
+        if (marks) out.push(...markParts(this, marks, frame, face))
+        return out
+      }
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
@@ -4600,6 +4640,7 @@ export class Composer {
     // Cell scaffolds already have a complete layout; searching every repeated subtree adds no evidence.
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
+    if (this.extensions && Object.hasOwn(this.extensions.layouts, key)) return false
     if (containsSpecimen(key, this.fontStyle)) return false
     for (const interior of BIANG_INTERIOR_IDS) if (key.includes(interior)) return false
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
@@ -5554,6 +5595,10 @@ export class Composer {
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    if (this.hosted && node === '𧰧') {
+      const source = this.pigStroke(region, 'source')
+      if (source) return source
+    }
     if (Array.isArray(node) && !node.note && node[0] === '⿱' && node[1] === '丆' && node[2] === '皿') {
       const joined = this.barredBlood(region)
       if (joined) return [joined]
@@ -12638,17 +12683,25 @@ export class Composer {
   overlayTeachers(children) {
     const C = this.C, keys = children.map(keyOf)
     const teachers = []
+    const seen = new Set()
     for (const index of [0, 1]) {
-      for (const h of upTo(this.hostsOf(keys[index], `⿻${index}`), C.OVERLAY_HOSTS)) {
+      const direct = this.hostsOf(keys[index], `⿻${index}`)
+      const base = variantBase(keys[index])
+      const lookupKey = direct.length || !base ? keys[index] : base
+      const list = direct.length ? direct : (base ? this.hostsOf(base, `⿻${index}`) : [])
+      for (const h of upTo(list, C.OVERLAY_HOSTS)) {
         if (this.excluded(h.h) || h.op !== '⿻' || h.ok.length !== 1) continue
+        const dedupeKey = `${h.h}:${h.d}`
+        if (seen.has(dedupeKey)) continue
         const other = this.hostsOf(h.ok[0], `⿻${1 - index}`).find(o => o.h === h.h && o.d === h.d && o.op === '⿻')
         if (!other) continue
-        const written = index === 0 ? [keys[0], h.ok[0]] : [h.ok[0], keys[1]]
+        seen.add(dedupeKey)
+        const written = index === 0 ? [lookupKey, h.ok[0]] : [h.ok[0], lookupKey]
         const pieces = index === 0 ? [h, other] : [other, h]
         teachers.push({ ch: h.h, pieces, written, frame: h.fr })
       }
     }
-    return teachers.filter(t => keys.every((k, j) => t.written[j] === k
+    return teachers.filter(t => keys.every((k, j) => t.written[j] === k || t.written[j] === variantBase(k)
       || (1 / C.OVERLAY_INK <= this.ink(k) / Math.max(this.ink(t.written[j]), 1) && this.ink(k) / Math.max(this.ink(t.written[j]), 1) <= C.OVERLAY_INK)))
   }
 
@@ -14829,32 +14882,83 @@ export class Composer {
     return leafTexts(tree).some(leaf => leaf !== EMPTY && this.mayHoldGrass(leaf, seen))
   }
 
-  /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
-   *  from one junction on the curved spine to the other; the closing segment restores the spine. */
-  pigStroke(region) {
-    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
-    const record = this.glyphRecord('豕')
-    if (!record) return null
-    const range = {
-      '2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908': [17, 23],
-      '8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc': [102, 119],
-      '4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814': [21, 24],
-      'e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b': [18, 20],
-    }[outlineDigest(record.p)]
-    if (!range) return null
-    const glyph = partOf(record), contour = glyph.contours[0]
-    const [first, last] = range, ops = contour.ops
+  /** Older synthetic masters turn back at some concave joints. Carry the stem's
+   *  displacement through those joints before cutting either branch. */
+  pigStem(glyph, ranges) {
+    const [stem, ...rest] = glyph.contours, { light, ops } = stem, heavy = stem.heavy.slice()
+    const end = k => ops.slice(0, k).reduce((n, op) => n + 2 * op[1], -2)
+    for (const [first, last] of ranges) {
+      for (const [i, step] of [[end(first), -2], [end(last + 1), 2]]) {
+        const j = i + step
+        if ((light[i] - light[j]) * (heavy[i] - heavy[j]) + (light[i + 1] - light[j + 1]) * (heavy[i + 1] - heavy[j + 1]) >= 0) continue
+        for (const k of [i, i - step]) {
+          heavy[k] = light[k] + heavy[j] - light[j]
+          heavy[k + 1] = light[k + 1] + heavy[j + 1] - light[j + 1]
+        }
+      }
+    }
+    return derived(glyph, [{ ...stem, heavy }, ...rest])
+  }
+
+  /** Replace the branch by a cubic following the stem's incoming and outgoing tangents.
+   *  The detached stroke closes along exactly the same curve in reverse. */
+  splitPigBranch(glyph, [first, last]) {
+    const [contour, ...rest] = glyph.contours, { ops } = contour
     const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
     const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
-    const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
-    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
-      light: kept(contour.light), heavy: kept(contour.heavy) }, ...glyph.contours.slice(1)])
+    const split = points => {
+      const a = start - 2, b = end - 2
+      const radius = Math.hypot(points[b] - points[a], points[b + 1] - points[a + 1]) / 3
+      const handle = (i, j) => {
+        const dx = points[i] - points[j], dy = points[i + 1] - points[j + 1]
+        const scale = radius / (Math.hypot(dx, dy) || 1)
+        return [points[i] + dx * scale, points[i + 1] + dy * scale]
+      }
+      const left = handle(a, a - 2), right = handle(b, b + 2)
+      return [Float64Array.from([...points.slice(0, start), ...left, ...right, ...points.slice(b)]),
+        Float64Array.from([...points.slice(a, end), ...right, ...left, points[a], points[a + 1]])]
+    }
+    const [light, tip] = split(contour.light), [heavy, boldTip] = split(contour.heavy)
+    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['C', 3], ...ops.slice(last + 1)], light, heavy }, ...rest])
+    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1), ['C', 3]], light: tip, heavy: boldTip }])
+    return [body, stroke]
+  }
+
+  /** 𧰧 lacks the middle left branch of 豕. Its lower branch is the second cut.
+   *  Use the same native outline for the source and both cuts. */
+  pigStroke(region, mode = 'middle') {
+    if (this.excluded('㇒') || this.excluded('豕')) return null
+    if (mode !== 'middle') {
+      if (this.excluded('𧰧') || this.rec('𧰧')?.G?.v === 1) return null
+      const sequence = this.sequenceOf('𧰧')
+      if (sequence && sequence !== '㇯豕㇒' && sequence !== '⿸丆⿲丿㇁⿺乀丿') return null
+    }
+    const spec = pigBranches[this.fontStyle], record = this.glyphRecord('豕')
+    if (!spec || record?.v !== 1 || outlineDigest(record.p) !== spec.digest) return null
+    const glyph = partOf(record), lower = mode === 'lower'
+    let body = glyph, stroke
+    if (spec.contours) {
+      // Sans and Serif draw each branch as a whole contour overlapping the stem.
+      const [middle, bottom] = spec.contours
+      body = derived(glyph, glyph.contours.filter((_, i) => i !== middle && !(lower && i === bottom)))
+      stroke = derived(glyph, [glyph.contours[lower ? bottom : middle]])
+    } else {
+      body = this.pigStem(glyph, spec.ranges)
+      const [middle, bottom] = spec.ranges
+      // Work backwards so the first splice cannot move the other junctions.
+      for (const range of (lower ? [middle, bottom] : [middle]).sort((a, b) => b[0] - a[0])) {
+        const [kept, removed] = this.splitPigBranch(body, range)
+        body = kept
+        if (range === (lower ? bottom : middle)) stroke = removed
+      }
+    }
     const target = fitted(glyph.box, region, this.C.STRETCH)
     const result = placed(body, glyph.box, target, this.ink('豕'), 'glyph 豕 minus ㇒')
-    if (!this.separate) return [result]
-    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1)],
-      light: contour.light.slice(start - 2, end), heavy: contour.heavy.slice(start - 2, end) }])
-    return [result, { ...placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕'), cut: true }]
+    if (!this.separate || mode === 'source') return [result]
+    // A whole contour still owns the ink it shares with the stem. It can be
+    // selected as an operand, but applying it as an eraser would notch the stem.
+    const cut = placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕')
+    return [result, { ...cut, cut: true, ...(spec.contours ? { operandOnly: true } : {}) }]
   }
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
@@ -14868,6 +14972,14 @@ export class Composer {
       // The left-falling stroke of 𧰧, which every face leaves out alike.
       const native = this.pigStroke(region) ?? this.less(children, region, 2)
       if (native) return native
+    }
+    if (this.hosted && !node.note && children[0] === '𧰧' && children[1] === '㇒') {
+      const native = this.pigStroke(region, 'lower')
+      if (native) {
+        this.tookOut(node, 'cut', '㇒')
+        if (native.length === 1) native[0].leafSpan = leafTexts(node).length
+        return native
+      }
     }
     // A stroke named once in the character goes from its own outlines, and the rest keeps its shape.
     const own = index === 0 && typeof children[1] === 'string' && strokesOf(children[1])?.length === 1 ? this.less(children, region, 0) : null
