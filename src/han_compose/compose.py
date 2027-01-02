@@ -2495,6 +2495,16 @@ SWEEP_CLEAR, SETTLE_SIZE = 0.032, 96
 COLLIDE = 0.03
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
 OPEN_SEAT_TOUCH = 0.005
+#: The gap under a corner's bar is read on a grid of this size from at most this many characters, and a
+#: part gives up at most this share of its height.
+BAR_SIZE, BAR_READ, BAR_MOST = 256, 8, 0.45
+#: A part stands against the bar under this share of the gap in the font's own character, or where the
+#: font has none, within this many rows of the grid.
+BAR_NEAR, BAR_TOUCH = 0.5, 3
+#: A bar keeps within this share of the part's width of one height, over at least this share of the part.
+BAR_LEVEL, BAR_OVER = 0.15, 0.6
+#: A part's top is level where this share of its columns begins within this many rows of it.
+LEVEL_SHARE, LEVEL_ROWS = 0.4, 6
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this
 #: share of the part's width from its right edge and of its height from its foot (毛's last stroke).
 SWEEP_REACH = (0.15, 0.25)
@@ -4770,6 +4780,57 @@ class Composer:
                     return None
         return best_host, best_i
 
+    def _clear_of_bar(self, children: list[Node], groups: list[list[Placed]], box: Box, region: Box,
+                      placed: bool) -> None:
+        """A part that stands against the bar of a corner, lowered at its top to the gap in the character
+        holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there: under a level
+        top, that of another level top (予 in 序 for 言 under 广), which stands lower than a tip. Its foot and
+        its width stay."""
+        outer, inner = groups[0], groups[1]
+        if not isinstance(children[0], str) or not outer or not inner or not all(
+                p.origin.startswith(("learned ", "host ")) for p in outer):
+            return
+        size, rows = BAR_SIZE, (region[3] - region[1]) / BAR_SIZE
+        around, held = (fill([r for p in group for r in _rings(p.part.contours, p.contours())], size, region)
+                        for group in (outer, inner))
+        drawn, ink = _bar_gap(around, held), _ink_box(inner)
+        high = ink[3] - ink[1]
+        if drawn is None or not high > 0:
+            return
+        least, flat, own, read, level = None, None, None, 0, _level_top(held)
+        for _, host, k in self._ranked("⿸", 0, children[0], children[1:], box, placed):
+            glyph = self.font.glyph(host.char)
+            tree = parse(self.sequences[host.char]) if glyph is not None and host.char in self.sequences else None
+            if not isinstance(tree, tuple) or tree[0] != "⿸" or tree[1] != children[0]:
+                continue
+            if read == BAR_READ:
+                break
+            read += 1
+            whole, kept = (fill(_rings(p.contours, [c.light for c in p.contours]), size, glyph.box).astype(bool)
+                           for p in (glyph, host.pieces[k]))
+            part = whole & ~kept
+            gap = _bar_gap(kept, part)
+            if not gap:
+                continue
+            clear = gap * (glyph.box[3] - glyph.box[1]) / size
+            if own is None and key(tree[2]) == key(children[1]):
+                own = clear
+            least = clear if least is None else min(least, clear)
+            if level and _level_top(part):
+                flat = clear if flat is None else min(flat, clear)
+        if least is None:
+            return
+        # The font's gap is that of a whole character; a corner drawn in part of the em has its share.
+        share = (region[3] - region[1]) / (self.face[3] - self.face[1])
+        wanted, now = (own if own is not None else flat if flat is not None else least) * share, drawn * rows
+        if drawn >= BAR_TOUCH if own is None else now >= BAR_NEAR * wanted:
+            return
+        short = min(wanted - now, BAR_MOST * high)
+        if short <= rows:
+            return
+        for p in inner:
+            p.target = mapped(p.target, ink, (ink[0], ink[1], ink[2], ink[3] - short))
+
     def _left_frames(self, op: str, entries: list[tuple], written: str | None = None) -> dict[str, Host]:
         """For a frame none of whose cuts is sound, its uncut hosts with what stays of their glyph when
         the strokes of the part they hold are taken out: Zhuque Fangsong joins 木 to 𢦏 in 栽 and 火 to
@@ -5640,6 +5701,12 @@ class Composer:
         pen = not self._measuring_bends and any(p.origin.endswith(", pen") for p in placed)
         if pen:
             self._keep_bent_extent(sequence, placed, tree)
+        if (not marks and self.weighted and self.guide is None and self._beside is None
+                and type(tree) is tuple and tree[0] == "⿸" and _hand_root(tree[1], tree[2])):
+            from .hand_frames import fit_hand
+            if (not fit_hand(self, tree[2], placed, hand=tree[1]) and len(placed) == 2
+                    and not any(p.fixed or p.cut for p in placed)):
+                self._clear_of_bar(list(tree[1:]), [[placed[0]], [placed[1]]], placed[0].target, self.face, True)
         if dot_pairs and len(placed) == len(_leaves(tree)):
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
@@ -7638,6 +7705,11 @@ class Composer:
                 opening = self._room(op, groups[0], region or self.face)
                 limit = box if opening is None or _area(opening) <= _area(box) else _shrunk(opening, OPENING_SHARE)
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
+        if (op == "⿸" and self._rank_pick == 0 and isinstance(children[0], str)
+                and (children[0] in CORNER_FRAMES or children[0] in ("𠂇", "龵"))):
+            if not (region is None and self.weighted and self.guide is None and self._beside is None
+                    and _hand_root(children[0], children[1])):
+                self._clear_of_bar(children, groups, boxes[0], region or self.face, region is None)
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
@@ -12254,6 +12326,44 @@ def _swept(placed: Placed, edge: float) -> list[Placed] | None:
     drawn = Part([at(placed.part.contours[sweep], drawn_out)])
     return [Placed(strokes, strokes.box, pressed_box, placed.weight, placed.native, f"swept {placed.origin}"),
             Placed(drawn, drawn.box, drawn.box, placed.weight, placed.native, f"swept {placed.origin}")]
+
+
+def _hand_root(hand: Node, child: Node) -> bool:
+    if hand not in ("𠂇", "龵"):
+        return False
+    return (isinstance(child, str) and len(child) == 1
+            or hand == "𠂇" and type(child) is tuple and child == ("⿰", "丨", "子"))
+
+
+def _level_top(held: np.ndarray) -> bool:
+    """Whether a part begins with a level stroke: two fifths of its columns begin within a few rows of its top."""
+    held = held.astype(bool)
+    tops = held.argmax(axis=0)[held.any(axis=0)]
+    return len(tops) > 0 and int((tops - tops.min() <= LEVEL_ROWS).sum()) >= LEVEL_SHARE * len(tops)
+
+
+def _bar_gap(frame: np.ndarray, held: np.ndarray) -> int | None:
+    """Rows between the bar of a corner and the part under it, where the two come nearest right of the
+    falling stroke; 0 where they meet, None where no bar stands over the part."""
+    frame, held = frame.astype(bool), held.astype(bool)
+    # Ink thinner than three rows is the ragged edge of a cut.
+    solid = held[:-2] & held[1:-1] & held[2:]
+    columns = np.flatnonzero(solid.any(axis=0))
+    if not len(columns):
+        return None
+    columns = columns[columns >= columns[0] + 0.3 * (columns[-1] - columns[0])]
+    gaps, ends = [], []
+    for x in columns:
+        y = int(solid[:, x].argmax())
+        above = np.flatnonzero(frame[:y + 1, x])
+        if len(above):
+            gaps.append(max(0, y - int(above[-1]) - 1))
+            ends.append(int(above[-1]))
+    # A bar runs nearly level over most of the part; a falling stroke crosses above it from end to end.
+    level = sorted(ends)[len(ends) // 2] if ends else 0
+    if sum(abs(up - level) <= BAR_LEVEL * len(columns) for up in ends) < BAR_OVER * len(columns):
+        return None
+    return sorted(gaps)[int(len(gaps) * 0.05)] if gaps else None
 
 
 def _collision(outer: list[Placed], inner: list[Placed], region: Box, size: int = 64) -> float:

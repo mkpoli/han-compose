@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { fitHand, handSources } from './hand-frames.js'
 import { diContact, fitContactDonors } from './di-contact.js'
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
@@ -770,6 +771,16 @@ export const UNPREDICTABLE = ['⿻', '㇯', '〾', '⿾', '⿼', '⿽', '⿴', '
 export const composableDescription = description => ![...description].some(char => UNPREDICTABLE.includes(char))
 /** How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening. */
 const OPEN_SEAT_TOUCH = 0.005
+// The gap under a corner's bar is read on a grid of this size from at most this many characters, and a
+// part gives up at most this share of its height.
+const BAR_SIZE = 256, BAR_READ = 8, BAR_MOST = 0.45
+// A part stands against the bar under this share of the gap in the font's own character, or where the font
+// has none, within this many rows of the grid.
+const BAR_NEAR = 0.5, BAR_TOUCH = 3
+// A bar keeps within this share of the part's width of one height, over at least this share of the part.
+const BAR_LEVEL = 0.15, BAR_OVER = 0.6
+// A part's top is level where this share of its columns begins within this many rows of it.
+const LEVEL_SHARE = 0.4, LEVEL_ROWS = 6
 /** The share of a character that has to be gone for another part to stand in its place. */
 const REMNANT_ROOM = 0.2
 const MIRROR = '⿾', ROTATE = '⿿', VARIANT = '〾', SUBTRACT = '㇯'
@@ -2320,6 +2331,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
+    for (const ch of handSources(node, style)) out.add(ch)
     if (style === 'fangsong' && diContact(key) !== null) out.add('滴')
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
@@ -4993,6 +5005,14 @@ export class Composer {
         const wave = pen && leafTexts(tree).some(text => lyingWave(bentStroke(text)))
         const edge = mapped(union([EM_BOX, frame]), frame, face)
         keepInside(out.filter(part => !beside.includes(part)), edge, wave)
+      }
+      if (!this.partial && this.weighted && handSources(tree, this.fontStyle).length) {
+        // Native pairs can bypass learned layout entirely. Measure their gap
+        // here if a changed or excluded source prevents fitting the cut.
+        if ((marks || !fitHand(this, tree, out)) && out.length - beside.length === 2 &&
+            !out.slice(0, 2).some(p => p.fixed || p.cut)) {
+          this.clearOfBar(tree.slice(1), [[out[0]], [out[1]]], out[0].target, this.face, true)
+        }
       }
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
@@ -11375,6 +11395,10 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: limit, anchor: centre(limit) })
       }
     }
+    if (op === '⿸' && !this.partial && (CORNER_FRAMES.has(children[0]) || ['𠂇', '龵'].includes(children[0]))
+        && !(region === null && this.weighted && handSources([op, ...children], this.fontStyle).length)) {
+      this.clearOfBar(children, groups, boxes[0], frameOf, region === null)
+    }
     if (op === '⿰' && children.length === 2 && !even && !wangLeft && !this.partial) {
       this.pairHorizontalDonors(children, boxes, groups, region)
     }
@@ -13758,6 +13782,44 @@ export class Composer {
     if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin)
       || (allowGlyph && p.origin.startsWith('glyph ')))) return null
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
+  }
+
+  /** A part that stands against the bar of a corner, lowered at its top to the gap in the character
+   *  holding this very part (右 for 口 under 𠂇), or else to the smallest the font has there: under a level
+   *  top, that of another level top (予 in 序 for 言 under 广), which stands lower than a tip. Its foot and
+   *  its width stay. */
+  clearOfBar(children, groups, box, region, isPlaced) {
+    const [outer, inner] = groups
+    if (typeof children[0] !== 'string' || !outer?.length || !inner?.length || !outer.every(p => /^(?:learned|host) /.test(p.origin))) return
+    const size = BAR_SIZE, rows = (region[3] - region[1]) / size
+    const inside = fill(groupRings(inner), size, region), level = levelTop(inside, size)
+    const drawn = barGap(fill(groupRings(outer), size, region), inside, size)
+    const ink = inkBounds(inner), high = ink[3] - ink[1]
+    if (drawn === null || !(high > 0)) return
+    let least = Infinity, flat = Infinity, own = null, read = 0
+    for (const [, { record, piece }] of this.ranked('⿸', 0, children[0], children.slice(1), box, isPlaced)) {
+      const sequence = this.sequenceOf(record.h), tree = sequence ? this.parse(sequence) : null, glyph = this.glyph(record.h)
+      if (!glyph || !Array.isArray(tree) || tree[0] !== '⿸' || tree[1] !== children[0]) continue
+      if (read++ === BAR_READ) break
+      const mask = (/** @type {any} */ part) => fill(groupRings([placed(part, part.box, part.box, 0, '')]), size, glyph.box)
+      const kept = mask(piece), held = mask(glyph).map((v, i) => v && !kept[i] ? 1 : 0), gap = barGap(kept, held, size)
+      if (gap === null || gap <= 0) continue
+      const clear = gap * (glyph.box[3] - glyph.box[1]) / size
+      if (keyOf(tree[2]) === keyOf(children[1])) own ??= clear
+      least = Math.min(least, clear)
+      if (level && levelTop(held, size)) flat = Math.min(flat, clear)
+    }
+    // The font's gap is that of a whole character; a corner drawn in part of the em has its share.
+    const share = (region[3] - region[1]) / (this.face[3] - this.face[1])
+    const now = drawn * rows, wanted = (own ?? (Number.isFinite(flat) ? flat : least)) * share
+    if (!Number.isFinite(wanted) || (own === null ? drawn >= BAR_TOUCH : now >= BAR_NEAR * wanted)) return
+    const short = Math.min(wanted - now, BAR_MOST * high)
+    if (short <= rows) return
+    const to = [ink[0], ink[1], ink[2], ink[3] - short]
+    for (const p of inner) {
+      p.target = mapped(p.target, ink, to)
+      if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], ink, to).slice(0, 2) }))
+    }
   }
 
   /** Let a narrow descending bottom stem (such as 十 in 率/畢/奉/卓/軍) under a ⿺ sweep descend
@@ -18604,6 +18666,39 @@ function inkCounterSpan(group, box) {
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y)
   }
   return counter > size * size * 0.015 ? { w: (x1 - x0 + 1) / size, h: (y1 - y0 + 1) / size } : null
+}
+
+/** Whether a part begins with a level stroke: two fifths of its columns begin within a few rows of its top.
+ *  @param {ArrayLike<number>} held @param {number} size @returns {boolean} */
+function levelTop(held, size) {
+  const tops = []
+  for (let x = 0; x < size; x++) for (let y = 0; y < size; y++) if (held[y * size + x]) { tops.push(y); break }
+  const top = tops.reduce((a, b) => Math.min(a, b), size)
+  return tops.length > 0 && tops.filter(y => y - top <= LEVEL_ROWS).length >= LEVEL_SHARE * tops.length
+}
+
+/** Rows between the bar of a corner and the part under it, where the two come nearest right of the
+ *  falling stroke; 0 where they meet, null where no bar stands over the part.
+ *  @param {ArrayLike<number>} frame @param {ArrayLike<number>} held @param {number} size @returns {number | null} */
+function barGap(frame, held, size) {
+  const tops = []
+  for (let x = 0; x < size; x++) for (let y = 0; y + 2 < size; y++) {
+    // Ink thinner than three rows is the ragged edge of a cut.
+    if (held[y * size + x] && held[(y + 1) * size + x] && held[(y + 2) * size + x]) { tops.push([x, y]); break }
+  }
+  if (!tops.length) return null
+  const from = tops[0][0] + 0.3 * (tops[tops.length - 1][0] - tops[0][0]), gaps = [], ends = []
+  let columns = 0
+  for (const [x, y] of tops) if (x >= from) {
+    columns++
+    let up = y
+    while (up >= 0 && !frame[up * size + x]) up--
+    if (up >= 0) { gaps.push(Math.max(0, y - up - 1)); ends.push(up) }
+  }
+  // A bar runs nearly level over most of the part; a falling stroke crosses above it from end to end.
+  const level = ends.slice().sort((a, b) => a - b)[ends.length >> 1]
+  if (ends.filter(up => Math.abs(up - level) <= BAR_LEVEL * columns).length < BAR_OVER * columns) return null
+  return gaps.length ? gaps.sort((a, b) => a - b)[Math.floor(gaps.length * 0.05)] : null
 }
 
 /** The box of a group's ink, from the contours as drawn. */
