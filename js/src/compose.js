@@ -12510,6 +12510,12 @@ export class Composer {
         : null
       let part = mHost ?? tArch
       if (compactHui && i === 1 && part?.record.v === 0) part = null
+      // In a wide shallow band (e.g. under 畾 in ⿱畾⿱㇒⿻一止), a narrow-slot host cut of ⿱㇒⿻一止
+      // (like 𣚪) stretches its top ㇒ across the whole width; compose it from 采's short ㇒ + ⿻一止 instead.
+      if (part && Array.isArray(child) && !child.note && child[0] === '⿱' && (child[1] === '㇒' || child[1] === '丿')
+          && Array.isArray(child[2]) && !child[2].note && child[2][0] === '⿻'
+          && (child[2][1] === '一' || child[2][1] === '㇐') && child[2][2] === '止'
+          && (target[2] - target[0]) > 1.3 * (target[3] - target[1])) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half
