@@ -166,26 +166,6 @@ def test_split_bent_stroke_contour_keeps_top_bar_when_removing_left_vertical():
     assert any(ct.box[3] > 650.0 and (ct.box[2] - ct.box[0]) > 400.0 for ct in placed[0].part.contours)
 
 
-def test_frame_wall_vertical_distinguishes_central_spine_as_in_car():
-    """A character with two ㇑ strokes where one immediately precedes ㇕ (the left wall of an
-    inner frame, as in 車) selects the other standalone vertical spine for unindexed `㇯車丨`."""
-    from types import SimpleNamespace
-
-    from han_compose import kanjivg_cuts as K
-
-    cutter = object.__new__(K.Cutter)
-    cutter.c = SimpleNamespace(sequences={})
-    root = K.Group("車", None, list(range(7)))
-    cutter.entries = {
-        "車": K.Entry(
-            root,
-            ["M0 0 L10 0"] * 7,
-            ["㇐", "㇑", "㇕a", "㇐a", "㇐a", "㇐", "㇑"],
-        )
-    }
-    assert cutter.inner_vertical_index("車") == 2
-
-
 @requires_overlap
 def test_allow_partial_drop_keeps_shared_contour_when_another_contour_dropped_the_stroke():
     """When a dropped stroke's main ink already lived in a purely-dropped contour (e.g. fangsong
@@ -313,7 +293,7 @@ def test_fused_corner_loses_left_side_and_preserves_native_bottom_and_master():
         assert len(edge) == 2 and np.ptp(edge) == 0
 
 
-@pytest.mark.parametrize("index", [1, 2])
+@pytest.mark.parametrize("index", [0, 1])
 @requires_overlap
 def test_indexed_fused_day_removes_the_requested_bar(index):
     from shapely.geometry import Point, Polygon
@@ -323,8 +303,8 @@ def test_indexed_fused_day_removes_the_requested_bar(index):
     contours = placed[0].part.contours
     ink = overlap_subtract._contours_to_polygon(contours)
     assert ink.contains(Point(400, 760))
-    assert ink.contains(Point(400, 400)) == (index == 2)
-    assert ink.contains(Point(400, 40)) == (index == 1)
+    assert ink.contains(Point(400, 400)) == (index == 1)
+    assert ink.contains(Point(400, 40)) == (index == 0)
     assert len(ink.interiors) == 1
     assert sorted(np.sign(C._signed_area(t.light)) for t in contours) == [-1, 1]
     for t in contours:
@@ -336,19 +316,43 @@ def test_index_precedes_sequence_matching_and_counts_matching_stroke_types_only(
     bars = [_rect_contour(0, y, 800, y + 60) for y in (740, 370, 0)]
     c = _composer("日", bars, ["M0 0"] * 4, ["㇑", "㇕a", "㇐a", "㇐b"], "⿴囗一")
     c.kvg._owners["日"] = [{0, 1}, {2}, {3}]
-    assert c.kvg.less("日", "一") is None
-    assert c.compose("㇯[1]日一")[0].part.contours == [bars[0], bars[2]]
-    assert c.compose("㇯[2]日一")[0].part.contours == bars[:2]
-    for index in (0, 3):
-        assert any(item.cut for item in c.compose(f"㇯[{index}]日一"))
+    for note in ("[0]", "[首]"):
+        assert c.compose(f"㇯{note}日一")[0].part.contours == [bars[0], bars[2]]
+    for note in ("", "[1]", "[末]"):
+        assert c.compose(f"㇯{note}日一")[0].part.contours == bars[:2]
+    for note in ("[2]", "[-1]"):
+        whole = c.compose(f"㇯{note}日一")
+        assert len(whole) == 1 and whole[0].part.contours == bars
+
+
+def test_successive_subtractions_count_the_remaining_bars():
+    bars = [_rect_contour(0, y, 800, y + 60) for y in (740, 370, 0)]
+    c = _composer("三", bars, ["M0 0"] * 3, ["㇐"] * 3)
+    c.kvg._owners["三"] = [{0}, {1}, {2}]
+    for i, sequence in enumerate(("㇯㇯三一一", "㇯[0]㇯三一一", "㇯[0]㇯[0]三一一")):
+        placed = c.compose(sequence)
+        assert len(placed) == 1 and placed[0].part.contours == [bars[i]]
+
+
+def test_explicit_stroke_in_a_fused_description_without_kanjivg():
+    glyph = _rect_contour(0, 0, 800, 800)
+    c = _composer("三", [glyph], [], [], "⿳一一一")
+    c.kvg = None
+    first = c.compose("㇯[首]三一")
+    last = c.compose("㇯三一")
+    assert len(first) == len(last) == 2
+    assert not any(p.cut for p in first + last)
+    assert max(p.target[3] for p in first) < max(p.target[3] for p in last)
+    middle = c.compose("㇯[0]㇯三一一")
+    assert len(middle) == 1 and middle[0].target == last[1].target
 
 
 def test_second_sweep_is_the_fourth_stroke_of_pig():
     contours = [_rect_contour(x, 0, x + 50, 800) for x in range(0, 700, 100)]
     c = _composer("豕", contours, ["M0 0"] * 7, list("㇐㇒㇁㇒㇒㇒㇏"))
     c.kvg._owners["豕"] = [{i} for i in range(7)]
-    assert c.kvg.less("豕", "丿") is None
-    assert c.compose("㇯[2]豕丿")[0].part.contours == contours[:3] + contours[4:]
+    assert c.compose("㇯豕丿")[0].part.contours == contours[:5] + contours[6:]
+    assert c.compose("㇯[1]豕丿")[0].part.contours == contours[:3] + contours[4:]
 
 
 def test_index_of_repeated_components_is_chosen_before_cleanliness():
@@ -364,16 +368,15 @@ def test_index_of_repeated_components_is_chosen_before_cleanliness():
     assert c.kvg.less("林", "木", 1) is None
 
 
-def test_vertical_requires_a_distinct_frame_side_without_an_index():
+def test_last_vertical_precedes_a_named_inner_stroke():
     centre, frame, right = [_rect_contour(x, 0, x + 60, 800) for x in (370, 0, 740)]
     c = _composer("山", [centre, frame, right], ["M0 0"] * 3, ["㇑a", "㇄a", "㇑"], "⿶凵丨")
-    c.kvg.entries["凵"] = K.Entry(K.Group("凵", None, [0, 1]), ["M0 0"] * 2, ["㇄a", "㇑"])
-    c.kvg.entries["丨"] = K.Entry(K.Group("丨", None, [0]), ["M0 0"], ["㇑"])
     c.kvg._owners["山"] = [{0}, {1}, {2}]
+    assert c.compose("㇯山丨")[0].part.contours == [centre, frame]
+    assert c.compose("㇯[0]山㇑")[0].part.contours == [frame, right]
+    # A fused final stroke must never cause the earlier, easier one to disappear.
+    c.kvg._owners["山"] = [{0}, {1, 2}, {2}]
     assert c.kvg.less("山", "丨") is None
-    assert c.kvg.inner_vertical_index("山") == 1
-    c.kvg.entries["山"].types[0] = "㇑"
-    assert c.kvg.inner_vertical_index("山") is None
 
 
 def test_long_sweep_outweighs_the_short_bend_inside_a_neighbour():
@@ -409,7 +412,7 @@ def test_taken_overlap_emits_compact_cuts_aliases_and_indexed_keys():
     c = _frame("日")
     ov = c.kvg.taken_overlap("日")
     assert "㇐@1" in ov and "㇐@2" in ov
-    assert ov["一@1"] == "㇐@1" and ov["一@2"] == "㇐@2"
+    assert ov["一@1"] == "㇐@1" and ov["一@2"] == ov["㇐@2"] == "㇐"
     assert ov["丨"] == "㇑"
     untouched, cut = ov["㇐@1"]
     assert untouched == [] and len(cut) >= 1
@@ -433,7 +436,7 @@ def test_taken_overlap_preserves_untouched_indices_for_fused_variable_corner():
 
 
 @requires_overlap
-def test_char_record_exports_lo_and_omits_when_overlap_unavailable(monkeypatch):
+def test_char_record_preserves_fused_indices_when_overlap_unavailable(monkeypatch):
     from han_compose import web_export as W
 
     c = _frame("日")
@@ -446,7 +449,24 @@ def test_char_record_exports_lo_and_omits_when_overlap_unavailable(monkeypatch):
 
     monkeypatch.setattr(overlap_subtract, "available", lambda: False)
     rec_off = W.char_record(c, "日", [], {}, {})
-    assert "lo" not in rec_off["G"]
+    assert rec_off["G"]["lo"]["一@1"] is None
+    assert rec_off["G"]["lo"]["一@2"] is None
+
+
+def test_free_strokes_keep_their_indices_without_overlap(monkeypatch):
+    bars = [_rect_contour(0, y, 800, y + 60) for y in (740, 370, 0)]
+    c = _composer("三", bars, ["M0 0"] * 3, ["㇐"] * 3)
+    c.kvg._owners["三"] = [{0}, {1}, {2}]
+    monkeypatch.setattr(overlap_subtract, "available", lambda: False)
+    cuts = c.kvg.taken_overlap("三", already=set(c.kvg.taken("三")))
+    assert cuts["㇐@1"] == ([1, 2], [])
+    assert cuts["㇐@2"] == ([0, 2], [])
+    assert cuts["㇐@3"] == ([0, 1], [])
+    c.kvg._owners["三"] = [{0}, {1}, {1, 2}]
+    assert c.kvg.taken_overlap("三")["一@3"] is None
+    # ㇀ has no ideograph alias. Its missing final cut still occupies a slot.
+    c.kvg.entries["三"].types = ["㇀", "㇐", "㇀"]
+    assert c.kvg.taken_overlap("三")["㇀@2"] is None
 
 
 def test_unclaimed_contour_reclaims_marginally_overlapping_stroke_from_frame():

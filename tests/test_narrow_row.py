@@ -21,7 +21,7 @@ def drawn_operands(monkeypatch, c, node):
     monkeypatch.setattr(c, '_instance', lambda *args: None)
     monkeypatch.setattr(c, '_respelled', lambda node: node)
     monkeypatch.setattr(c, '_template', lambda *args, **kwargs: None)
-    monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append(children) or [])
+    monkeypatch.setattr(c, '_shares', lambda op, children, *args, contact=None: seen.append(children) or [])
     c._node(node, (0, 0, 1000, 1000), regroup=False)
     return seen[0]
 
@@ -105,7 +105,7 @@ def test_a_respelled_pair_is_marked_only_as_written_anew(monkeypatch):
     monkeypatch.setattr(c, '_instance', lambda *args: None)
     monkeypatch.setattr(c, '_respelled', lambda node: respelled if node is pair else node)
     monkeypatch.setattr(c, '_template', lambda *args, **kwargs: None)
-    monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append(children) or [])
+    monkeypatch.setattr(c, '_shares', lambda op, children, *args, contact=None: seen.append(children) or [])
     c._node(pair, (0, 0, 1000, 1000), regroup=False)
     assert not c._narrow_row(seen[0])
 
@@ -165,7 +165,7 @@ def test_a_palindromic_row_keeps_equal_outer_shares(monkeypatch):
     monkeypatch.setattr(c, '_instance', lambda *args: None)
     monkeypatch.setattr(c, '_respelled', lambda node: node)
     monkeypatch.setattr(c, '_template', lambda *args, **kwargs: None)
-    monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append((op, children)) or [])
+    monkeypatch.setattr(c, '_shares', lambda op, children, *args, contact=None: seen.append((op, children)) or [])
     c._node(('⿲', '辛', ('⿰', '丶', '丿'), '辛'), (0, 0, 1000, 1000))
     assert len(seen) == 1
     assert seen[0][0] == '⿲'
@@ -178,7 +178,7 @@ def test_a_known_body_can_share_a_row_with_both_operands_of_the_opposite_pair(mo
     monkeypatch.setattr(c, '_instance', lambda *args: None)
     monkeypatch.setattr(c, '_respelled', lambda node: node)
     monkeypatch.setattr(c, '_template', lambda *args, **kwargs: None)
-    monkeypatch.setattr(c, '_shares', lambda op, children, *args: seen.append((op, children)) or [])
+    monkeypatch.setattr(c, '_shares', lambda op, children, *args, contact=None: seen.append((op, children)) or [])
     tree = ('⿳', '口', '木', ('⿱', '日', '月'))
     c._node(tree, (0, 0, 1000, 1000))
     assert ('⿳', [('⿱', '口', '木'), '日', '月']) in seen
@@ -270,8 +270,8 @@ def test_compound_stroke_rows_use_the_face_without_synthetic_layout_feedback(mon
     monkeypatch.setattr(c, '_instance', lambda *args: None)
     monkeypatch.setattr(c, '_respelled', lambda node: node)
     shared, learned = [], []
-    monkeypatch.setattr(c, '_shares', lambda op, children, region, *args: shared.append(region) or [])
-    monkeypatch.setattr(c, '_learned', lambda *args: learned.append(True) or [])
+    monkeypatch.setattr(c, '_shares', lambda op, children, region, *args, contact=None: shared.append(region) or [])
+    monkeypatch.setattr(c, '_learned', lambda *args, contact=None: learned.append(True) or [])
     face = (30, -80, 960, 840)
     c._node(('⿰', ('〾', ('⿰', '𠃊', '丿')), ('⿰', '丨', '𠃎')), face, at_root=True)
     assert shared == [face]
