@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { expect, test } from 'bun:test'
+import { Composer } from '../src/compose.js'
+import { pointsBox } from '../src/geometry.js'
 import { compose, createSource } from '../src/loader.js'
 import { oneDotWalk, seatOneDot, twoDotWalk, walkDots, wholeGlyph } from '../src/one-dot-walk.js'
 
@@ -87,5 +89,35 @@ test.if(existsSync(join(fangsong, 'manifest.json')))('近, whose Fangsong glyph 
     const { origins } = await compose(source, text, { fontStyle: 'fangsong' })
     expect(origins).not.toContain('glyph 近')
     expect(origins.length).toBeGreaterThan(1)
+  }
+})
+
+const woodblock = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/woodblock-bb67056')
+test.if(existsSync(join(woodblock, 'manifest.json')))('woodblock draws plain 辶 (U+8FB6) with one dot and ⻍ with two dots', async () => {
+  const source = createSource(async file => {
+    if (!existsSync(join(woodblock, file))) return null
+    const bytes = readFileSync(join(woodblock, file))
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  })
+  await source.ready()
+  for (const [plain, one, two] of [
+    ['⿺辶首', '⿺⻌首', '⿺⻍首'],
+    ['⿺辶米', '⿺⻌米', '⿺⻍米'],
+    ['⿺辶斤', '⿺⻌斤', '⿺⻍斤'],
+    ['⿺辶⿳日儿夊', '⿺⻌⿳日儿夊', '⿺⻍⿳日儿夊'],
+  ]) {
+    const a = await compose(source, plain, { fontStyle: 'woodblock' })
+    const b = await compose(source, one, { fontStyle: 'woodblock' })
+    const c = await compose(source, two, { fontStyle: 'woodblock' })
+    expect(a.d).not.toBe(c.d)
+    expect(b.d).not.toBe(c.d)
+    const composer = new Composer(source.store(), { fontStyle: 'woodblock' })
+    const pPlain = composer.compose(plain)
+    const pOne = composer.compose(one)
+    const pTwo = composer.compose(two)
+    const dotsOf = p => walkDots(p[0].part.contours.map(ct => pointsBox(ct.light)))
+    expect(dotsOf(pPlain)).toBeNull()
+    expect(dotsOf(pOne)).toBeNull()
+    expect(dotsOf(pTwo)).not.toBeNull()
   }
 })

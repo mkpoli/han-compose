@@ -99,3 +99,22 @@ def test_a_glyph_that_joins_the_walk_to_what_it_holds_is_drawn_from_its_parts():
     assert [p.origin for p in composer.compose("⿺辶斤")] == ["glyph 近"]
     parts = composer.compose("⿺⻍斤")
     assert len(parts) == 2 and walk_dots([c.box for c in parts[0].part.contours]) is not None
+
+
+def test_woodblock_plain_walk_uses_one_dot_while_2ecd_keeps_two():
+    try:
+        composer = compose_ids._composer("woodblock")
+    except (FileNotFoundError, OSError) as missing:
+        pytest.skip(str(missing))
+    for plain, one, two in (
+        ("⿺辶首", "⿺⻌首", "⿺⻍首"),
+        ("⿺辶米", "⿺⻌米", "⿺⻍米"),
+        ("⿺辶斤", "⿺⻌斤", "⿺⻍斤"),
+        ("⿺辶⿳日儿夊", "⿺⻌⿳日儿夊", "⿺⻍⿳日儿夊"),
+    ):
+        p_plain = composer.compose(plain)
+        p_one = composer.compose(one)
+        p_two = composer.compose(two)
+        assert walk_dots([c.box for c in p_plain[0].part.contours]) is None
+        assert walk_dots([c.box for c in p_one[0].part.contours]) is None
+        assert walk_dots([c.box for c in p_two[0].part.contours]) is not None

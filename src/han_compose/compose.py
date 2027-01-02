@@ -5624,7 +5624,9 @@ class Composer:
         walked = type(node) is tuple and node[0] == "⿺" and node[1] in (ONE_DOT_WALK, TWO_DOT_WALK)
         walk = renoded(node, ["辶", *node[2:]]) if walked else node
         parts = self._node_parts(walk, region, at_root, regroup)
-        if walked and node[1] == ONE_DOT_WALK:
+        if ((walked and node[1] == ONE_DOT_WALK)
+                or (self._style_name == "woodblock" and ((type(node) is tuple and node[0] == "⿺" and node[1] == "辶")
+                                                         or (at_root and node == "辶")))):
             seat_one_dot(parts)
         elif walked and not seat_two_dots(parts):
             parts = self._walk_apart(walk, parts, region, at_root, regroup)
