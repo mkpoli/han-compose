@@ -27,10 +27,12 @@ export declare const THREE = "#(\u31C7\u25DD\u25DE)";
 /** What a chain bends like, or null where it is no such stroke or a character already is one (㇅ ㇎).
  *  @param {any} text @returns {Bent | null} */
 export declare function bentStroke(text: any): Bent | null;
+/** A round horizontal chain, distinct from a sharp zigzag. @param {Bent | null} bent */
+export declare const lyingWave: (bent: Bent | null) => boolean;
 /** A bent stroke filling `box` (y up), `width` a stem at the light and at the heavy weight. `fall` draws
  *  the last leg out to a point under the box.
- *  @param {Bent} bent @param {string} style @param {number[]} box @param {number[]} width @param {number[]} [fall] */
-export declare function bentPart(bent: Bent, style: string, box: number[], width: number[], fall?: number[]): any;
+ *  @param {Bent} bent @param {string} style @param {number[]} box @param {number[]} width @param {number[]} [fall] @param {number[]} [upright] */
+export declare function bentPart(bent: Bent, style: string, box: number[], width: number[], fall?: number[], upright?: number[]): any;
 /** Whether a lying stroke's last leg falls. @param {Bent} bent */
 export declare const endsLow: (bent: Bent) => boolean;
 /** The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than a
