@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from han_compose import compose
+from han_compose.one_dot_walk import _walk_of, walk_dots
 from han_compose.vocab import cache_root
 
 
@@ -126,12 +127,33 @@ def test_chuo_variants_wrap_in_serif() -> None:
     assert base_share is not None
     for ch in ("⻌", "⻍", "⻎"):
         assert composer._enclosed_share("⿺", ch) == base_share
-        placed = composer.compose(f"⿺{ch}庶")
-        assert len(placed) == 2
-        outer, inner = placed
-        # The enclosing ⻌/⻍/⻎ spans the full glyph width rather than squashing into a left ⿰ column.
-        assert outer.target[2] - outer.target[0] > 800
-        # 庶 sits inside the lower-left sweep rather than beside a narrow column.
-        assert inner.target[0] > outer.target[0] + 200
-        assert inner.target[1] > outer.target[1] + 50
-        assert inner.target[2] <= outer.target[2] + 20
+    # With whole 遮 available, ⻌ and ⻍ reuse native 遮 with 1 or 2 dots; ⻎ composes from parts.
+    one_dot = composer.compose("⿺⻌庶")
+    assert len(one_dot) == 1 and one_dot[0].origin == "glyph 遮"
+    one_walk = _walk_of([c.box for c in one_dot[0].part.contours])
+    assert one_walk is not None and len(one_walk.dots) == 1
+    two_dot = composer.compose("⿺⻍庶")
+    assert len(two_dot) == 1 and two_dot[0].origin == "glyph 遮"
+    assert walk_dots([c.box for c in two_dot[0].part.contours]) is not None
+    assert len(composer.compose("⿺⻎庶")) == 2
+
+    # Without the whole glyph 遮, all three variants compose as 2 parts in 辶's lower-left room.
+    composer.exclude.add("遮")
+    try:
+        for ch in ("⻌", "⻍", "⻎"):
+            placed = composer.compose(f"⿺{ch}庶")
+            assert len(placed) == 2
+            outer, inner = placed
+            # The enclosing ⻌/⻍/⻎ spans the full glyph width rather than squashing into a left ⿰ column.
+            assert outer.target[2] - outer.target[0] > 800
+            # 庶 sits inside the lower-left sweep rather than beside a narrow column.
+            assert inner.target[0] > outer.target[0] + 200
+            assert inner.target[1] > outer.target[1] + 50
+            assert inner.target[2] <= outer.target[2] + 20
+            if ch == "⻌":
+                walk = _walk_of([c.box for c in outer.part.contours])
+                assert walk is not None and len(walk.dots) == 1
+            elif ch == "⻍":
+                assert walk_dots([c.box for c in outer.part.contours]) is not None
+    finally:
+        composer.exclude.discard("遮")
