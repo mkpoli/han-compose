@@ -1,0 +1,65 @@
+"""Native 𠂇 joints in the primary records used by the JS tests."""
+
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from han_compose import compose as C
+from han_compose.hand_frames import _visible, fit_hand
+
+
+@pytest.fixture(params=C.STYLES)
+def composer(request):
+    records = json.loads((C.ROOT / "js/tests/fixtures/hand-frames.json").read_text())[request.param]
+    glyphs = {ch: C._decode_packed_part(rec) for ch, rec in records.items() if rec["v"] == 1}
+    font = SimpleNamespace(style=SimpleNamespace(name=request.param), own=glyphs.__contains__, glyph=glyphs.get)
+    composer = C.Composer(font, {})
+    composer.ink = lambda *_: 12
+    return composer
+
+
+def layer(part):
+    return C.Placed(part, part.box, part.box)
+
+
+def ink(parts, bounds):
+    rings = [r for p in parts for r in C._rings(p.part.contours, p.contours(), steps=32)]
+    return C.fill(rings, 192, bounds).astype(bool)
+
+
+def test_native_joints(composer):
+    glyph = composer.font.glyph
+    for child, host in [("月", "有"), ("冂", "冇"), ("巾", "布"), ("工", "左"), ("口", "右"), (("⿰", "丨", "子"), "存")]:
+        parts = [layer(glyph("有")), layer(glyph("用"))]
+        before = _visible(parts)
+        fit_hand(composer, child, parts)
+        assert [p.origin for p in parts] == ["cut " + host] * (3 if host == "存" else 2)
+        assert _visible(parts) == pytest.approx(before)
+        original = [layer(glyph(host))]
+        assert np.count_nonzero(ink(parts, before) ^ ink(original, _visible(original))) < 16
+
+
+def test_clearance(composer):
+    glyph = composer.font.glyph
+    for child in "用𠘨且角日土火":
+        parts = [layer(glyph("有")), layer(glyph("用"))]
+        fit_hand(composer, child, parts)
+        assert all(composer.font.own(p.origin.removeprefix("cut ")) for p in parts)
+        bounds = _visible(parts)
+        frame, held = (ink([p], bounds) for p in parts)
+        if child in "且角":
+            assert not np.any(held & frame)
+        for x in range(100, 140):
+            top = np.flatnonzero(held[:, x])
+            bar = np.flatnonzero(frame[:, x])
+            if len(top) and len(bar):
+                assert top[0] - bar[-1] > 3
+
+
+def test_exclusion(composer):
+    composer.exclude = {"有"}
+    parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
+    fit_hand(composer, "用", parts)
+    assert all(not p.origin for p in parts)

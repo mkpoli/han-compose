@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { fitHand, handSources } from './hand-frames.js'
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
@@ -2139,6 +2140,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (huiNativeKey(key) || HUI_NO_BAR_KEYS.has(key) || huiSides(node)) out.add('徽')
     for (const ch of huiKin(key)) out.add(ch)
     for (const ch of geFrameDonors(key, style)) out.add(ch)
+    for (const ch of handSources(node, style)) out.add(ch)
     if (key === '⿰舟苗' && style === 'regular') out.add('舳')
     if (key === '⿰車ト' && style === 'regular') { out.add('軋'); out.add('卜') }
     for (const char of baMiWuSources(key, style)) out.add(char)
@@ -4623,6 +4625,7 @@ export class Composer {
         this.keepBentExtent(sequence, out)
       }
       if (!this.partial) keepInside(out.filter(part => !beside.includes(part)), mapped(union([EM_BOX, frame]), frame, face))
+      if (!this.partial && !marks && this.weighted) fitHand(this, tree, out)
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }

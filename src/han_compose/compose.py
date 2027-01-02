@@ -5538,6 +5538,10 @@ class Composer:
             self._keep_shared_extent(sequence, placed)
         if not marks and any(p.origin.endswith(", pen") for p in placed):
             self._keep_bent_extent(sequence, placed)
+        if (not marks and self.weighted and self.guide is None and self._beside is None
+                and type(tree) is tuple and tree[:2] == ("⿸", "𠂇")):
+            from .hand_frames import fit_hand
+            fit_hand(self, tree[2], placed)
         if dot_pairs and len(placed) == len(_leaves(tree)):
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
