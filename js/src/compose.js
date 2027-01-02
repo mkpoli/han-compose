@@ -2298,6 +2298,7 @@ export const designedSources = (tree, style = 'sans') => {
     }
     const key = keyOf(node)
     if (key === '⿱丆皿') { out.add('一'); out.add('血') }
+    if (key === '⿱㇒⿻一止' || key === '⿱丿⿻一止' || key === '⿱㇒⿻㇐止' || key === '⿱丿⿻㇐止') out.add(TICK_HOST)
     if (holdsInHalberd(node) && HALBERD_FRAMES[style]) out.add(HALBERD_FRAMES[style].char)
     if (node === '&VR-5902-02;') out.add('夊')
     if (node === '&VR-5902-06;') { out.add('文'); out.add('吝'); out.add('夊') }
@@ -6015,8 +6016,9 @@ export class Composer {
       this.fallen.add(fallen)
       const parts = this.node(fallen, region, atRoot, sideBySide)
       seatFallingTop(parts, fallen, this.cutStroke(FALLING_TOP), this.ink('㇒'))
-      // When a wide shallow band (e.g. under 畾 in ⿱畾⿱㇒⿻一止) stretches 采's ㇒ into a flat dash,
-      // narrow it around 止's stem so it stays a short ~30-35° straight diagonal without touching 𡋨.
+      // In a wide shallow band (e.g. under 畾 in ⿱畾⿱㇒⿻一止), 采's flat 5:1 top stroke distorts
+      // when narrowed; use the face's authentic short calligraphic head tick (舟's ㇒F) at its native
+      // aspect ratio, seated cleanly onto 止's stem top, without touching narrow-slot chars like 𡋨.
       if (Array.isArray(node) && !node.note && node[0] === '⿱' && (node[1] === '㇒' || node[1] === '丿')
           && Array.isArray(node[2]) && !node[2].note && node[2][0] === '⿻'
           && (node[2][1] === '一' || node[2][1] === '㇐') && node[2][2] === '止' && parts.length === 3) {
@@ -6024,12 +6026,17 @@ export class Composer {
         const box = region ?? this.face
         const rw = box[2] - box[0], rh = box[3] - box[1]
         const sw = slash.target[2] - slash.target[0], sh = slash.target[3] - slash.target[1]
-        if (rw > 1.3 * rh && sh > 0 && sw > 2.0 * sh) {
-          const newH = Math.max(sh, 0.22 * rh)
-          const newW = newH * 1.65
-          const stemX = (stop.target[0] + stop.target[2]) / 2
-          const footY = stop.target[3] - 0.04 * rh
-          parts[0] = { ...slash, target: [stemX - 0.35 * newW, footY, stemX + 0.65 * newW, footY + newH] }
+        const tick = !this.excluded(TICK_HOST) ? this.cutStroke(TICK) : null
+        if (rw > 1.3 * rh && rh > 0 && tick) {
+          const [tx0, ty0, tx1, ty1] = tick.box
+          const tw = tx1 - tx0, th = ty1 - ty0
+          if (tw > 0 && th > 0) {
+            const footY = stop.target[3] - 0.05 * rh
+            const newH = Math.min(Math.max(sh, 0.25 * rh), Math.max(box[3] - footY, 0.16 * rh))
+            const newW = newH * (tw / th) * 1.15
+            const stemX = (stop.target[0] + stop.target[2]) / 2
+            parts[0] = placed(tick, tick.box, [stemX - 0.22 * newW, footY, stemX + 0.78 * newW, footY + newH], this.ink(TICK_HOST), `cut ${TICK_HOST}`)
+          }
         }
       }
       return parts

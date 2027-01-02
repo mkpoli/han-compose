@@ -6440,13 +6440,18 @@ class Composer:
                     and node[2][1] in ("一", "㇐") and node[2][2] == "止" and len(parts) == 3):
                 slash, _, stop = parts
                 rw, rh = region[2] - region[0], region[3] - region[1]
-                sw, sh = slash.target[2] - slash.target[0], slash.target[3] - slash.target[1]
-                if rw > 1.3 * rh and sh > 0 and sw > 2.0 * sh:
-                    new_h = max(sh, 0.22 * rh)
-                    new_w = new_h * 1.65
-                    stem_x = (stop.target[0] + stop.target[2]) / 2.0
-                    foot_y = stop.target[3] - 0.04 * rh
-                    parts[0] = replace(slash, target=(stem_x - 0.35 * new_w, foot_y, stem_x + 0.65 * new_w, foot_y + new_h))
+                sh = slash.target[3] - slash.target[1]
+                tick = None if TICK_HOST in self.exclude else self._cut_stroke(TICK)
+                if rw > 1.3 * rh and rh > 0 and tick is not None:
+                    tx0, ty0, tx1, ty1 = tick.box
+                    tw, th = tx1 - tx0, ty1 - ty0
+                    if tw > 0 and th > 0:
+                        foot_y = stop.target[3] - 0.05 * rh
+                        new_h = min(max(sh, 0.25 * rh), max(region[3] - foot_y, 0.16 * rh))
+                        new_w = new_h * (tw / th) * 1.15
+                        stem_x = (stop.target[0] + stop.target[2]) / 2.0
+                        parts[0] = Placed(tick, tick.box, (stem_x - 0.22 * new_w, foot_y, stem_x + 0.78 * new_w, foot_y + new_h),
+                                          native=self.ink(TICK_HOST), origin=f"cut {TICK_HOST}")
             return parts
         # Characters are described with 辶 whichever walk they draw, so the counted walks take their cuts.
         walked = type(node) is tuple and node[0] == "⿺" and node[1] in (ONE_DOT_WALK, TWO_DOT_WALK)
