@@ -3,7 +3,7 @@ name: Package
 on:
   push:
     branches: [main]
-    paths: ['js/**', 'data/**', 'src/han_compose/wheat-face-cuts.json', 'scripts/publish_package.sh', 'bun.lock', 'package.json', 'LICENSE', '.github/workflows/package.yml']
+    paths: ['js/**', 'data/**', 'src/han_compose/wheat-face-cuts.json', 'src/han_compose/di-variant.json', 'scripts/publish_package.sh', 'bun.lock', 'package.json', 'LICENSE', '.github/workflows/package.yml']
   workflow_dispatch:
 permissions: {}
 concurrency:

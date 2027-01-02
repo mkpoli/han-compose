@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import { pointsBox } from '../src/geometry.js'
+import { fill, groupRings, pointsBox, rings } from '../src/geometry.js'
+import cuts from '../data/di-variant.json' with { type: 'json' }
 import { Composer } from '../src/compose.js'
 import { constants, character } from './fixtures/small-export.js'
 
@@ -7,7 +8,9 @@ const di = '啇\u{E0102}'
 const stem = character('扌', [[80, 0, 200, 790]])
 function make(fontStyle, exclude = [], own = null) {
   const rec = key => key === '扌' ? stem : key === di ? own : null
-  return new Composer({ manifest: { constants, spelled: [] }, layout: null, rec, hosts: () => [], places: () => [] },
+  const cut = cuts[fontStyle]
+  const composer = cut ? { font_sha256: { [cut.font]: cut.sha256 } } : {}
+  return new Composer({ manifest: { constants, spelled: [], composer }, layout: null, rec, hosts: () => [], places: () => [] },
     { fontStyle, exclude })
 }
 
@@ -18,7 +21,10 @@ for (const face of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
     const top = glyph.contours.filter(c => pointsBox(c.light)[1] > glyph.box[3] - 120)
     expect(top).toHaveLength(1)
     const [left, bottom, right] = pointsBox(top[0].light)
-    expect(right - left).toBeGreaterThan(350)
+    if (face === 'regular') {
+      // TW-Kai 示 has a 422-unit top stroke above an 812-unit crossbar.
+      expect((right - left) / (glyph.box[2] - glyph.box[0])).toBeCloseTo(422 / 812, 2)
+    } else expect(right - left).toBeGreaterThan(350)
     expect(bottom).toBeGreaterThan(Math.max(...glyph.contours.filter(c => c !== top[0]).map(c => pointsBox(c.light)[3])))
     const tree = composer.parse('⿰扌' + di)
     expect(composer.cellLayout(tree).map(p => p.leaf)).toEqual([0, 1])
@@ -74,4 +80,47 @@ test('regular and pen-writing cut seams have smooth heavy-master offsets without
       expect(dy).toBeGreaterThan(9)
     }
   }
+})
+
+test('TW-Kai has a single brush tip at the left of the long bar in both masters', () => {
+  const { contours } = make('regular').glyph(di)
+  expect(contours).toHaveLength(4)
+  for (const master of ['light', 'heavy']) {
+    const mask = fill(rings(contours, contours.map(c => c[master]), 32), 1000, [0, -120, 1000, 880])
+    for (let x = 214; x < 330; x++) {
+      let runs = 0
+      for (let i = x; i < 300000; i += 1000) if (mask[i] && !mask[i - 1000]) runs++
+      expect(runs).toBe(1)
+    }
+  }
+})
+
+test('TW-Kai retains the native neighbour in each compound without touching the frame', () => {
+  const composer = make('regular')
+  for (const [name, host] of [['女', '嫡'], ['扌', '摘'], ['攵', '敵'], ['𧾷', '蹢'], ['釒', '鏑']]) {
+    const seq = '⿰' + (host === '敵' ? di + name : name + di)
+    const parts = composer.compose(seq)
+    expect(parts.map(p => p.origin)).toContain('cut ' + host)
+    const [a, b] = parts.map(p => fill(groupRings([p], 32), 512, [0, -120, 1000, 880]))
+    expect(a.some((value, i) => value && b[i])).toBe(false)
+    for (const excluded of [host, name, '示', '啇', di])
+      expect(make('regular', [excluded]).diLayout(seq)).toBeNull()
+  }
+})
+
+test('TW-Kai cuts require their own export when the manifest identifies the font', () => {
+  const composer = make('regular')
+  composer.data.manifest.composer = { font_sha256: { 'TW-Kai.ttf': 'other' } }
+  expect(composer.glyph(di)).toBeFalsy()
+  expect(composer.diLayout('⿰扌' + di)).toBeNull()
+})
+
+test('exported TW-Kai points recover the same placement and exclusions', () => {
+  const { v, b, p, w } = cuts.regular
+  const own = { G: { v, b, p, w } }
+  expect(make('regular', ['示'], own).glyph(di)).toBeFalsy()
+  expect(make('regular', [], own).diLayout('⿰扌' + di)[0].origin).toBe('cut 摘')
+  const unknown = make('regular')
+  delete unknown.data.manifest.composer
+  expect(unknown.glyph(di)).toBeFalsy()
 })
