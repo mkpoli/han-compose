@@ -39,6 +39,9 @@ _STROKE_IDEOGRAPH = {v: k for k, v in STROKES.items()}
 #: Raster size an outline is filled at to test centreline points, and the pixels it is grown by.
 SIZE, GROW = 160, 2
 
+#: One-based cuts, in application order for a chain of subtractions. None selects the last.
+Selection = int | None | tuple[int | None, ...]
+
 
 @dataclass
 class Group:
@@ -386,50 +389,20 @@ class Cutter:
             found[missing[0]] = rest
         return found
 
-    def inner_vertical_index(self, char: str) -> int | None:
-        """The one-based index of a vertical distinguished by an enclosure (⿶凵丨, ⿴囗十).
-
-        The frame must account for the other vertical by its exact KanjiVG
-        form, and the components must account for the whole stroke count.
-        """
-        def verticals(part):
-            return [t for t in part.types if "㇑" in _stroke_types(t)]
-
-        tree = C._parsed(self.c.sequences.get(char, ""))
-        if isinstance(tree, tuple) and tree[0] in ("⿴", "⿵", "⿶"):
-            entry, frame, inner = (self.entries.get(ch) for ch in (char, *tree[1:]))
-            if entry and frame and inner and len(frame.types) + len(inner.types) == len(entry.types):
-                whole, sides = verticals(entry), verticals(frame)
-                if len(whole) == 2 and len(sides) == 1 and len(verticals(inner)) == 1 and whole.count(sides[0]) == 1:
-                    return 2 if whole[0] == sides[0] else 1
-        # A character with two ㇑ strokes where one is the left wall of an inner frame (immediately
-        # followed by ㇕, as in 車) and the other is the standalone central vertical spine.
-        entry = self.entries.get(char)
-        if entry is not None:
-            v_idx = [k for k, kind in enumerate(entry.types) if "㇑" in _stroke_types(kind)]
-            if len(v_idx) == 2:
-                frame_side = [
-                    k + 1 < len(entry.types) and "㇕" in _stroke_types(entry.types[k + 1])
-                    for k in v_idx
-                ]
-                if frame_side.count(True) == 1:
-                    return 2 if frame_side[0] else 1
-        return None
-
     def occurrences(self, char: str, taken: str, *, indexed: bool) -> list[set[int]]:
         """Whole matches in writing order, before checking shared outlines.
 
-        An explicit stroke index counts every stroke of its type, including
-        those outside named groups. Without one, only a unique type suffices.
+        Stroke types include matches outside named groups. A bare stroke
+        selects the final match before any contour or overlap checks.
         """
         entry = self.entries.get(char)
         if entry is None:
             return []
         stroke = STROKES.get(taken, taken)
         typed = [{k} for k, kind in enumerate(entry.types) if stroke in _stroke_types(kind)]
-        if indexed and typed:
-            return typed
-        if taken == "丶" and not indexed and not typed:
+        if typed:
+            return typed if indexed else typed[-1:]
+        if taken == "丶" and not indexed:
             leg = self._eight_leg(entry)
             if leg is not None:
                 return [{leg}]
@@ -441,8 +414,6 @@ class Cutter:
         found = [set(g.all_strokes()) for g in named if not g.part] + ([pieces] if pieces else [])
         # A group inside another of the same name is that one's own part.
         found = [s for s in found if s and not any(s < other for other in found)]
-        if not found:
-            return typed if len(typed) == 1 else []
         return sorted(found, key=min)
 
     @staticmethod
@@ -456,19 +427,21 @@ class Cutter:
             return None
         return legs[0] if any(g.element == "八" and legs[0] in g.all_strokes() for g in groups) else None
 
-    def _candidates(self, char: str, taken: str, index: int | None) -> list[set[int]]:
+    def _candidates(self, char: str, taken: str, index: Selection) -> list[set[int]]:
         found = self.occurrences(char, taken, indexed=index is not None)
         if not found:
             return []
         if index is not None:
-            if not 1 <= index <= len(found):
+            order = index if isinstance(index, tuple) else (index,)
+            selected = C._selected_strokes(len(found), order)
+            if not selected:
                 return []
-            found = [found[index - 1]]
+            found = [set().union(*(found[k] for k in selected))]
         every = set(self.entries[char].root.all_strokes())
         return [s for s in sorted(found, key=max, reverse=True) if s != every]
 
-    def less(self, char: str, taken: str, index: int | None = None) -> C.Part | None:
-        """Drop whole outlines for a named component or unique stroke. Of repeated components,
+    def less(self, char: str, taken: str, index: Selection = None) -> C.Part | None:
+        """Drop whole outlines for a named component or final matching stroke. Of repeated components,
         take the last clean one unless a one-based occurrence was requested."""
         owners = self.owners(char)
         if owners is None:
@@ -478,7 +451,7 @@ class Cutter:
             if any(own & gone and not own <= gone for own in owners):
                 continue
             kept = [ct for ct, own in zip(glyph.contours, owners) if not own & gone]
-            if kept:
+            if 0 < len(kept) < len(glyph.contours):
                 return C.Part(kept)
         return None
 
@@ -498,8 +471,8 @@ class Cutter:
             for p in entry.paths
         ]
 
-    def less_overlap(self, char: str, taken: str, index: int | None = None) -> C.Part | None:
-        """Overlapping-stroke fallback for `less`: when a KanjiVG component or lone stroke shares
+    def less_overlap(self, char: str, taken: str, index: Selection = None) -> C.Part | None:
+        """Overlapping-stroke fallback for `less`: when a KanjiVG component or stroke shares
         a fused contour with surviving strokes (common in static fonts and Noto Sans corners),
         reconstruct overlapping per-stroke polygons on the shared contour(s) and return the union
         of surviving strokes together with any untouched contours."""
@@ -534,7 +507,7 @@ class Cutter:
                     shared.append(ct)
                     shared_strokes |= own
             if not shared:
-                if untouched:
+                if untouched and had_pure_drop:
                     return C.Part(untouched)
                 continue
             ordered = sorted(shared_strokes)
@@ -578,24 +551,21 @@ class Cutter:
                 out[name] = [k for k, contour in enumerate(glyph.contours) if id(contour) not in stays]
         return out
 
-    def taken_overlap(self, char: str, already: set[str] | None = None) -> dict[str, tuple[list[int], list[C.Contour]] | str]:
+    def taken_overlap(self, char: str, already: set[str] | None = None) -> dict[str, tuple[list[int], list[C.Contour]] | str | None]:
         """Precomputed overlapping-stroke `㇯` cuts for `char` that contour-grain `taken` cannot
         express (shared contours in static fonts and fused corners, plus 1-based indexed cuts
         ``name@k`` for repeated strokes/components).
 
-        Each value is either ``(untouched_contour_indices, cut_contours)`` or a string alias
-        naming another key in the returned dict that resolves to the same stroke set.
+        A value holds untouched contour indices and cut contours, or aliases another
+        key for the same strokes. None marks a numbered stroke that could not be cut.
         """
         from . import overlap_subtract
 
-        if not overlap_subtract.available():
-            return {}
         entry, owners = self.entries.get(char), self.owners(char)
         glyph = self.c.font.glyph(char)
         if entry is None or owners is None or glyph is None:
             return {}
-        if not entry.paths or not all(len(p) >= 2 for p in entry.paths):
-            return {}
+        can_split = overlap_subtract.available() and entry.paths and all(len(p) >= 2 for p in entry.paths)
 
         if not hasattr(self, "_named_by"):
             named: dict[str, set[str]] = {}
@@ -618,7 +588,7 @@ class Cutter:
         # so synonyms (e.g. `一` / `㇐`) emit a string alias instead of duplicating geometry.
         cache: dict[frozenset[int], tuple[list[int], list[C.Contour]] | None] = {}
         canonical: dict[frozenset[int], str] = {}
-        strokes_em = self._strokes_em(entry, glyph.box)
+        strokes_em = self._strokes_em(entry, glyph.box) if can_split else None
         every = set(entry.root.all_strokes())
 
         def cut_for(gone: set[int]) -> tuple[list[int], list[C.Contour]] | None:
@@ -639,7 +609,9 @@ class Cutter:
                     shared.append(ct)
                     shared_strokes |= own
             if not shared:
-                result = (untouched_idx, []) if untouched_idx else None
+                result = (untouched_idx, []) if untouched_idx and had_pure_drop else None
+            elif strokes_em is None:
+                result = None
             else:
                 ordered = sorted(shared_strokes)
                 guides = [strokes_em[s] for s in ordered]
@@ -651,7 +623,7 @@ class Cutter:
             cache[key] = result
             return result
 
-        out: dict[str, tuple[list[int], list[C.Contour]] | str] = {}
+        out: dict[str, tuple[list[int], list[C.Contour]] | str | None] = {}
 
         def record_key(label: str, gone: set[int]) -> bool:
             res = cut_for(gone)
@@ -668,8 +640,7 @@ class Cutter:
         for name in sorted(names - {""}):
             # 1. Unindexed cut (only when not already handled by contour-grain `taken`).
             if name not in skip:
-                index = self.inner_vertical_index(char) if STROKES.get(name, name) == "㇑" else None
-                cands = self._candidates(char, name, index)
+                cands = self._candidates(char, name, None)
                 for gone in cands:
                     if gone == every:
                         continue
@@ -681,7 +652,10 @@ class Cutter:
                 for k, gone in enumerate(occ, start=1):
                     if not gone or gone == every:
                         continue
-                    record_key(f"{name}@{k}", gone)
+                    label = f"{name}@{k}"
+                    if not record_key(label, gone) and (C._is_stroke(name) or name == "乀"):
+                        # The last stroke can be fused even when earlier ones stand free.
+                        out[label] = None
         return out
 
     def host_node(self, char: str, tree: tuple, path: tuple) -> C.Host | None:

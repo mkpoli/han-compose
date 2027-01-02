@@ -11,7 +11,7 @@ a serif (明朝) style from Noto Serif CJK JP; a woodblock (刻本明體) style 
 (正楷) style from TW-Kai, the CNS 11643 Kai, whose Extension B and G faces draw what its BMP face
 lacks; or a pen-writing (文楷) style from Kureedo Full, the Klee One design with historical kana and
 LXGW WenKai Light for the characters Klee lacks. Plangothic supplies the sans parts
-Noto lacks, WenJin Mincho (then Jigmo) the serif ones, Jigmo the ideographs Zhuque lacks, and GenZui
+Noto lacks, WenJin Mincho (then Jigmo) the serif ones, and GenZui
 Sans the characters Kureedo Full lacks.
 
 <picture>
@@ -41,10 +41,18 @@ counts columns from the top, with the middle one first where there are three or 
 and that of ⿵ from left to right, follow section 6.6 of the
 [Bai-IDS introduction](https://nightfurysl2001.github.io/bai-ids/#6.6); the rest extends it.
 
-㇯ removes a component named by the sequence or KanjiVG (㇯鹿比), or a unique stroke (㇯兵丶).
-Python counts matches from one in stroke order, so ㇯[1]日一 removes the middle bar and ㇯[2]日一
-the bottom bar. The optional `overlap` extra lets Python cut shared outlines before falling back
-to masking the second operand.
+Prefer a structural IDS when it describes the result directly. Use ㇯ to remove a component
+(㇯鹿比) or a stroke. A bare stroke selects the last match in writing order, so ㇯舌一
+removes the bottom of 口. Only strokes of the requested type count, starting at zero.
+
+| Stroke in 日 | IDS | Equivalent |
+| --- | --- | --- |
+| Middle horizontal | ㇯[0]日一 | ㇯[首]日一 |
+| Bottom horizontal | ㇯[1]日一 | ㇯[末]日一 or ㇯日一 |
+
+The optional Python `overlap` extra cuts strokes that share outlines. An unavailable numbered
+cut leaves the glyph whole. Older Python descriptions counted from one, so subtract one from
+each written index when migrating them.
 
 Marks written after a sequence are drawn
 with it: a combining mark over or under the drawing (⿰木口́), a spacing accent, a kana voicing

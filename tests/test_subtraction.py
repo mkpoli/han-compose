@@ -274,10 +274,10 @@ def test_a_lone_stroke_is_the_one_kanjivg_types_so():
     assert cutter.less("兵", "乚") is None
 
 
-def test_a_stroke_type_the_character_has_twice_is_not_guessed():
-    cutter, _ = typed_cutter(["㇐", "㇑", "㇐b", "㇑a"])
-    assert cutter.less("兵", "一") is None
-    assert cutter.less("兵", "丨") is None
+def test_interleaved_strokes_take_the_final_match_of_each_type():
+    cutter, glyph = typed_cutter(["㇐", "㇑", "㇐b", "㇑a"])
+    assert cutter.less("兵", "一").contours == [*glyph.contours[:2], glyph.contours[3]]
+    assert cutter.less("兵", "丨").contours == glyph.contours[:3]
 
 
 def test_a_stroke_sharing_its_outline_is_not_cut():
@@ -353,3 +353,50 @@ def test_single_stroke_subtraction_does_not_alias_through_radical_variants():
     cutter._owners["史"] = [{0}, {1}, {2}, {3}]
     assert cutter.occurrences("史", "㇑", indexed=False) == [{0}]
     assert cutter.less("史", "㇑").contours == glyph.contours[1:]
+
+
+def test_omit_strokes_flattens_nested_same_axis_stacks():
+    c, bar, _ = two_part_fixture()
+    c.hosted = False
+    c.sequences["三"] = "⿱一⿱一一"
+    c.font.glyph = lambda ch: compose.Part([bar]) if ch in ("三", "一") else None
+    c.font.own = lambda ch: ch in ("三", "一")
+    c.font.has = lambda ch: ch in ("三", "一")
+    first = c._omit_strokes("三", "一", (1,), (0.0, 0.0, 1000.0, 1000.0), True)
+    last = c._omit_strokes("三", "一", (None,), (0.0, 0.0, 1000.0, 1000.0), True)
+    chained = c._omit_strokes("三", "一", (None, None), (0.0, 0.0, 1000.0, 1000.0), True)
+    assert first is not None and last is not None and chained is not None
+    assert len(first) == 2 and len(last) == 2 and len(chained) == 1
+    # [首] removes top bar (lower remaining y), [末] removes bottom bar (higher remaining y).
+    assert max(p.target[3] for p in first) < max(p.target[3] for p in last)
+    assert min(p.target[1] for p in first) < min(p.target[1] for p in last)
+
+
+def test_open_chong_preserves_the_lower_bar_and_base():
+    for style in ("regular", "pen-writing", "woodblock", "fangsong"):
+        c = fixture()
+        c.font.style = SimpleNamespace(name=style)
+        drawn = c.compose("㇯䖝一")
+        assert len(drawn) == 1 and not drawn[0].cut
+        # All contours share clockwise winding so overlapping spine/凵 strokes never cancel at crossings.
+        for ct in drawn[0].part.contours:
+            pts = ct.light
+            area = float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]))
+            assert area < 0
+        mask = compose.raster(drawn, 400)
+        x0, _, x1, _ = drawn[0].target
+        for share in (0.32, 0.64):
+            column = mask[:, int((x0 + share * (x1 - x0)) * 0.4)]
+            assert np.count_nonzero(column[1:] & ~column[:-1]) == 3
+        # Excluding the 凵 donor disables the synthesized form (fixture lacks 䖝).
+        import pytest
+        c.exclude = {"凵"}
+        with pytest.raises(LookupError):
+            c.compose("㇯䖝一")
+
+
+def test_open_chong_uses_the_encoded_glyph_when_available():
+    c = fixture()
+    glyph = c.font.glyph("木")
+    c.font.glyph = {"𭕿": glyph}.get
+    assert c.compose("㇯䖝一")[0].part is glyph

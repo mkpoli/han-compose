@@ -48,8 +48,12 @@ const rateDir = join(root, '..', 'src', 'han_compose', 'rate_forms')
 for (const file of readdirSync(rateDir).filter(name => name.endsWith('.json') || name === 'NOTICE.txt')) {
   copy(join(rateDir, file), join(into, 'rate-forms', file))
 }
+// Primary-face constructions for missing extension characters.
+copy(join(root, '..', 'src', 'han_compose', 'extension-forms.json'), join(into, 'extension-forms.json'))
+copy(join(root, '..', 'src', 'han_compose', 'bow-frame.json'), join(into, 'bow-frame.json'))
 // The wheat enclosure cuts ship with the Python module and the browser package.
 copy(join(root, '..', 'src', 'han_compose', 'wheat-face-cuts.json'), join(into, 'wheat-face-cuts.json'))
+copy(join(root, '..', 'src', 'han_compose', 'woodblock-cart.json'), join(into, 'woodblock-cart.json'))
 // The contextual five's native cut, drawn from 葭.
 for (const name of ['numbered-five-context.json']) {
   copy(join(source, name), join(into, name))

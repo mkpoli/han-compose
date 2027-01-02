@@ -13,6 +13,8 @@ import { shiTopPart } from './shi-part.js'
 import { resolveGaoForm } from './gao-forms.js'
 import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
+import extensionForms from '../data/extension-forms.json' with { type: 'json' }
+import jiVariant from './ji-variant.json' with { type: 'json' }
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -27,7 +29,9 @@ import { balanceHookRows, balancePenCanopy, fitBareHookRow, fitCanopyHead } from
 import { fitHookDonor, isHookCounter, lowerHookSeat, openHookCounters } from './hook-seat.js'
 import { stackedHookPart } from './stacked-hook.js'
 import fangsongZhi from './fangsong-zhi.json' with { type: 'json' }
+import jianVariants from './jian-variants.json' with { type: 'json' }
 import extensionJ from './extension-j-ids.json' with { type: 'json' }
+import maoVariants from './mao-variants.json' with { type: 'json' }
 import haNine from './ha-nine.json' with { type: 'json' }
 import { isRouOverlay, rouOverlayParts } from './rou-overlay.js'
 import { yiCrossDonor, yiCrossParts, yiLowerRightDonor, yiLowerRightFrame } from './yi-cross.js'
@@ -82,6 +86,7 @@ import { YEN_STRETCH, drawsYen, jiongLid, onYen, danDot, dotShare, openedRoom, s
 import { KANGXI_YU, isKangxiYu, isPlainYu, plainYuHostSet, sansSerifKangxiYuTop, swapYuInners, twinXiSlants, twinXiWings, yuDonors, yuGlyphDisagrees, yuSlantsFromTick } from './yu-forms.js'
 import { doorFrame, raisedDoor, underDoor } from './door-frames.js'
 import { flatDoorAgrees } from './flat-doors.js'
+import { fitDotPairs, mapContourToBox, weightDotForms } from './component-fixes.js'
 import { brushFace, ownFormsOnly, componentParts, tianPair, componentPosition, componentPositionBox, componentRecord, containsComponentForm, onlyTianForms, tianLength, tianCut, hasForcedForms, containsForcedForm, isComponentForm, isCutForm, isForcedCharacter, isAtomicForm, isGroupedForm, isNativeForm } from './component-forms.js'
 import { features, forwardWithSpread } from './layout.js'
 import { CONSTRUCTS, BODY_FORMS, IVD_FORMS, SURROUND_CONSTRUCTS, bodyForm, constructBody, constructHosts, constructParts, ivdParts } from './constructs.js'
@@ -90,13 +95,13 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
-import { BIANG_INTERIOR_IDS, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
+import { BIANG_INTERIOR_IDS, bowFrame, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
 import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { cartParts, cartSources, baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
 import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
@@ -124,6 +129,7 @@ import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedR
 import { fullFormOf } from './full-forms.js'
 import { airedBox, insetBox, HALBERD_FRAMES, holdsInHalberd, isBox, isDense, isFlat, openedAcross, roomFor, GAINED, NARROWER } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
+import pigBranches from './pig-branches.json' with { type: 'json' }
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
 import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
@@ -238,6 +244,17 @@ const jamoVowel = run => [...run].find(letter => jamoClass(letter) === 'V') ?? '
 
 const BELOW_VOWELS = new Set(['\u1169', '\u116d', '\u116e', '\u1172', '\u1173'])
 const DOT_VOWELS = new Set(['\u119e', '\u119f'])
+const COMPAT_L = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'
+const COMPAT_V = 'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'
+const COMPAT_T = 'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'
+/** Compatibility jamo twin of a modern conjoining jamo, or null. @param {string} ch */
+const jamoCompatChar = ch => {
+  const cp = ch.codePointAt(0) ?? 0
+  if (cp >= 0x1100 && cp <= 0x1112) return COMPAT_L[cp - 0x1100]
+  if (cp >= 0x1161 && cp <= 0x1175) return COMPAT_V[cp - 0x1161]
+  if (cp >= 0x11a8 && cp <= 0x11c2) return COMPAT_T[cp - 0x11a8]
+  return null
+}
 /** Whether `part` is one Hangul syllable, precomposed or a run of jamo, with any tone marks. @param {string | any[]} part */
 const isHangulSyllable = part => {
   if (typeof part !== 'string') return false
@@ -291,7 +308,7 @@ const upTo = (list, n) => list.filter(h => h.r < n)
 const isSelector = ch => ch !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(ch)
 /** The character a variation sequence varies, or null for any other key. Asked of every key the
  *  composer looks up, so a key of any other length is told at once. */
-const variantBase = key => {
+export const variantBase = key => {
   if (key.length < 2 || key.length > 4) return null
   const base = String.fromCodePoint(key.codePointAt(0)), selector = key.slice(base.length)
   return isSelector(selector) ? base : null
@@ -773,7 +790,9 @@ const lacks = node => node === null || (Array.isArray(node) && (node[0] === SUBT
 /** Which of the parts written like its second operand ㇯ takes, from 0 in reading order: the index
  *  in brackets after it (㇯[1]王一 takes the middle 一), 0 where none is written, NaN for a note
  *  that is no index. @param {any[]} node @returns {number} */
-const takenIndex = node => !node.note ? 0 : /^\d+$/.test(node.note) ? Number(node.note) : NaN
+const takenIndex = node => !node.note || node.note === '首' || node.note === '末' ? 0 : /^\d+$/.test(node.note) ? Number(node.note) : NaN
+const singleStroke = part => isStroke(part) || part === '乀'
+const lastStroke = node => singleStroke(node[2]) && (!node.note || node.note === '末')
 /** A glyph without strokes its record names: whole contours where all of them are, else cut out.
  *  @param {any} glyph @param {{ touches: number[], cut: any[] | null }[]} found @param {number} thin */
 function withoutNamed(glyph, found, thin) {
@@ -810,7 +829,7 @@ function turned(contour) {
 /** Placed parts as one part, where they are drawn. */
 const partIn = parts => makePart(parts.flatMap(p => carried(p.part, p.source, p.target, false)))
 /** `[SUBTRACT, from, part]` taking the part at `index`. @param {any} from @param {any} part @param {number} index */
-const subtraction = (from, part, index) => Object.assign([SUBTRACT, from, part], index ? { note: String(index) } : {})
+const subtraction = (from, part, index) => Object.assign([SUBTRACT, from, part], index || singleStroke(part) ? { note: String(index) } : {})
 // Walk the left branch from the frame outwards, preserving operand order.
 const corners = new Set(['⿸', '⿹', '⿺', '⿽'])
 const enclosures = new Set([...corners, '⿴', '⿵', '⿶', '⿷', '⿼'])
@@ -1758,8 +1777,9 @@ const HOOKED_BASES = Object.freeze(/** @type {Record<string, string>} */ ({ '&VR
 
 /** Radical-form twins between ids-corpus and han-ids.tsv (e.g. 紋 = ⿰糹文 vs ⿰糸文). */
 const SIBLING_RADICAL_TWINS = /** @type {Record<string, string>} */ ({
-  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻖': '阝',
+  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻍': '辶', '⻎': '辶', '⻖': '阝',
 })
+const CHUO_VARIANTS = new Set(['⻌', '⻍', '⻎'])
 
 /** @param {any} c @param {number[]} box */
 function isSuiHookContour(c, box) {
@@ -1879,23 +1899,6 @@ function suiHookContour(part) {
   if (!part || part.contours.length !== 5) return null
   const hooks = part.contours.filter((/** @type {any} */ c) => isSuiHookContour(c, part.box))
   return hooks.length === 1 ? hooks[0] : null
-}
-
-/** Map a contour's light and heavy points linearly into `target`. @param {any} c @param {number[]} target */
-function mapContourToBox(c, target) {
-  const [sx0, sy0, sx1, sy1] = pointsBox(c.light)
-  const [tx0, ty0, tx1, ty1] = target
-  const sw = Math.max(sx1 - sx0, 1), sh = Math.max(sy1 - sy0, 1)
-  const tw = tx1 - tx0, th = ty1 - ty0
-  const xf = (/** @type {Float64Array} */ pts) => {
-    const out = new Float64Array(pts.length)
-    for (let i = 0; i < pts.length; i += 2) {
-      out[i] = tx0 + (pts[i] - sx0) * tw / sw
-      out[i + 1] = ty0 + (pts[i + 1] - sy0) * th / sh
-    }
-    return out
-  }
-  return { ...c, light: xf(c.light), heavy: xf(c.heavy) }
 }
 
 /** The lowest ink of one master of `part` between `x0` and `x1`; Infinity where it has none.
@@ -2084,7 +2087,22 @@ function siblingGroupCandidates(node, sites, group) {
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
   const visit = node => {
-    if (typeof node === 'string') for (const ch of yuDonors(node, style)) out.add(ch)
+    if (typeof node === 'string') {
+      for (const ch of yuDonors(node, style)) out.add(ch)
+      if (isHangulSyllable(node)) {
+        const { rest } = splitToneMarks(node)
+        const run = runOfSyllable(rest)
+        if (run) {
+          const nfc = run.normalize('NFC')
+          if ([...nfc].length === 1) out.add(nfc)
+          for (const ch of run) {
+            const compat = jamoCompatChar(ch)
+            if (compat) out.add(compat)
+          }
+        }
+      }
+      if (CHUO_VARIANTS.has(node)) { out.add('辶'); out.add('⻌'); out.add('建'); out.add('廴') }
+    }
     for (const ch of yenSources(node)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
       if (node === '負\u{E0101}') { out.add('負'); out.add('召') }
@@ -2099,6 +2117,9 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𧰧') out.add('豕')
+    if (node === '夊') out.add('夂')
+    if (node === '㐅') out.add('乂')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -2140,6 +2161,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const char of riPieSources(key, style)) out.add(char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
+    for (const char of cartSources(key, style)) out.add(char)
     for (const char of woodblockGeSources(key, style)) out.add(char)
     for (const char of kuEnclosureDonors(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
@@ -2332,8 +2354,13 @@ const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true
 /** The sequences of the CJK Extension J ideographs whose parts a face can cut from its own
  *  characters (`scripts/build_extension_j_ids.py`). */
 const EXTENSION_J = /** @type {Record<string, string>} */ (extensionJ.sequences)
-/** Fallback decompositions for rare Ext-B components absent from brush exports. */
+/** Fallback decompositions for rare components absent from brush/Fangsong exports. */
 const FALLBACK_IDS = { '𢀛': '⿱工口' }
+const fallbackSequence = ch => Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null
+// Leave 𰺿 intact until enclosure layout can place its neighbour beside 叀.
+const CART_IDS = { '𰺿': '⿺辶叀', '叀': '⿱𤰔厶', '𤰔': '⿻[:-1]十日' }
+/** Hangul syllables and jamo (supplied natively for Fangsong by its Jujak Batang companion). */
+const HANGUL_CHAR = /^[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]$/u
 // As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
 // are read for them, as each loads its record.
 const FRAMES_ENOUGH = 3, FRAMES_READ = 8
@@ -2722,6 +2749,10 @@ export class Composer {
     this.separate = separate
     this.carSlots = carSlots
     this.fontStyle = fontStyle
+    const extensions = extensionForms[fontStyle]
+    const fonts = data.manifest?.composer?.font_sha256
+    if (extensions && fonts && (!data.manifest.style || data.manifest.style === fontStyle) &&
+        fonts[extensions.font] === extensions.sha256) this.extensions = extensions
     this.keepBars = keepBars
     // `hosted` as han-compose's: with no host list there is nothing to cut, and the learned boxes —
     // where cut parts go — would stretch whole glyphs into component shapes (a squat 木, its bar
@@ -2947,11 +2978,22 @@ export class Composer {
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
+    if (this.extensions && Object.hasOwn(this.extensions.forms, key) && [...key].length === 1) {
+      const form = this.extensions.forms[key]
+      if (this.excluded(key) || [...form.donors].some(ch => this.excluded(ch))) return null
+      const record = this.data.rec(key, needGlyph)
+      const { G, ...meta } = record ?? {}
+      if (G?.v === 1 && !G.f && !G.k && !G.bundled) return record
+      const metrics = this.extensionMetrics ??= new Map()
+      if (!metrics.has(key)) metrics.set(key, { o: form.p.length, ink: partInk(partOf(form)) })
+      return { ...meta, ...metrics.get(key), ...needGlyph && { G: form } }
+    }
     const nativeCut = this.nativeNumberedRecord(key, needGlyph && !this.excluded(key))
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? this.data.rec(mapped, glyph) ?? componentRecord(mapped, this.fontStyle)
+    const nativeOnly = mapped === '卽\u{E0102}' || mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (nativeOnly ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -3043,16 +3085,42 @@ export class Composer {
     }
     let own = this.data.rec(key, true)
     const hooked = key === '負\u{E0102}'
+    if (key === '卽\u{E0102}') {
+      if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
+        if (!Object.hasOwn(jiVariant, this.fontStyle)) return null
+        own = { G: jiVariant[this.fontStyle] }
+      }
+      if (own.G.donors && [...own.G.donors].some(this.excluded)) return null
+      // Zhuque has no base 卽 record. Measure the variant itself for layout and weight.
+      if (own.ink == null) own = { ...own, ink: partInk(partOf(own.G)) }
+    }
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
       if (G) own = { G }
     }
+    // The bars inside 冒 meet the left edge in E0101 and float free in E0103.
+    if ((key === '冒\u{E0101}' || key === '冒\u{E0103}') && (!own?.G || own.G.bundled || own.G.f)) {
+      if (Object.hasOwn(maoVariants, this.fontStyle) && !this.excluded(base) &&
+          !(this.fontStyle === 'pen-writing' && this.excluded('二')))
+        own = { G: maoVariants[this.fontStyle][key === '冒\u{E0101}' ? 0 : 1] }
+      else
+        own = null
+    }
     if (!own?.G && key === '羽\u{E0100}' && !this.excluded(base)) {
       const G = this.data.rec(base, true)?.G
       if (G) own = { G }
     }
-    if (!own?.G || own.f) return null
+    if ((key === '幵\u{E0102}' || key === '幵\u{E0103}') && (!own?.G || own.G.bundled || own.G.f) &&
+        Object.hasOwn(jianVariants, this.fontStyle)) {
+      const rising = key === '幵\u{E0102}'
+      const takesFoot = this.fontStyle !== 'woodblock' || !rising
+      if ((this.fontStyle === 'fangsong' || !this.excluded(base)) && !(takesFoot && this.excluded('开')))
+        own = { G: jianVariants[this.fontStyle][rising ? 0 : 1] }
+      else
+        own = null
+    }
+    if (!own?.G || own.G.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
     return { ...record, o: own.G.p.length, ...own }
   }
@@ -3304,6 +3372,7 @@ export class Composer {
   }
   /** A stroke the face's own data or one of its characters supplies whole. */
   cutStroke(ch) {
+    if (this.excluded(ch)) return null
     const host = strokeDonor(ch, this.fontStyle)
     return !host || !this.excluded(host) ? nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key)) : null
   }
@@ -3311,6 +3380,7 @@ export class Composer {
   glyphRecord(ch) {
     ch = this.faceStroke(ch)
     const record = this.rec(ch), glyph = record?.G
+    if ((ch === '幵\u{E0102}' || ch === '幵\u{E0103}') && glyph && (glyph.bundled || glyph.f)) return null
     if ((ch === '𦚏' || ch === '𳑳') && glyph?.v !== 1 && !this.excluded(ch)) {
       const cut = this.dragonCuts()?.[ch]
       if (cut) return cut
@@ -3327,12 +3397,10 @@ export class Composer {
       const cut = Object.hasOwn(fangsongComponents, ch) && fangsongComponents[ch]
       if (cut && !this.excluded(ch) && !this.excluded(cut.host)) return cut.glyph
     }
-    // A Fangsong drawing takes no outline another face drew where its own font can draw the
-    // character from a sequence, a host or a designed cut: the record its font lacks (v 0) stays
-    // missing rather than standing in as a Mincho. A character nothing else draws keeps it (an
-    // Extension J character only Jigmo draws).
-    if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 &&
-        (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
+    // Fangsong never falls back to a foreign font (Jigmo/Mincho, v === 0) or the bundled Sans
+    // Unicode fallback: missing ideographs compose strictly from native Zhuque Fangsong components
+    // and strokes. Non-bundled Jujak Batang Hangul companion glyphs remain available.
+    if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 && !(HANGUL_CHAR.test(ch) && !glyph.bundled)) return null
     // Nor does a drawing in the other written styles take the package's bundled outline, a sans, for
     // a character a sequence describes. The style's own fallback fonts keep theirs.
     if (glyph?.bundled && record.s && BRUSH_STYLES.has(this.fontStyle)) return null
@@ -3782,7 +3850,7 @@ export class Composer {
       const yen = this.yenGlyph()
       if (yen) return yen
     }
-    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
+    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.cutStroke(ch) ?? this.footless(ch) ?? this.fangsongLao(ch))
   }
   /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
   fangsongLao(ch) {
@@ -3901,7 +3969,177 @@ export class Composer {
   /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
    *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
    *  (`pieceOf`) keeps the font's own contours. */
+  /** Native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) synthesized from the face's own 辶/⻌
+   *  (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched non-Kai
+   *  codepoint (Regular), or draws ⻎ as a single-bend ⻌ clone (Pen Writing). @param {string} ch */
+  chuoVariantGlyph(ch) {
+    if (!CHUO_VARIANTS.has(ch) || this.excluded(ch)) return null
+    const override = this.fontStyle === 'regular' || (this.fontStyle === 'pen-writing' && ch === '⻎')
+    if (!override && this.own(ch)) return null
+    const baseChar = this.fontStyle === 'pen-writing' && ch === '⻎' && !this.excluded('⻌') && this.own('⻌')
+      ? '⻌'
+      : '辶'
+    if (this.excluded(baseChar) || !this.own(baseChar)) return null
+    const gChuo = this.glyph(baseChar)
+    if (!gChuo || gChuo.contours.length < 2) return null
+    if (ch === '⻌') return gChuo
+    /** @param {any} c @param {number} dx @param {number} dy @param {number} [sx] @param {number} [sy] @param {number} [ox] @param {number} [oy] */
+    const shift = (c, dx, dy, sx = 1, sy = 1, ox = 0, oy = 0) => {
+      /** @param {Float64Array} pts */
+      const xf = pts => {
+        const out = new Float64Array(pts.length)
+        for (let k = 0; k < pts.length; k += 2) {
+          out[k] = ox + (pts[k] - ox) * sx + dx
+          out[k + 1] = oy + (pts[k + 1] - oy) * sy + dy
+        }
+        return out
+      }
+      const width = c.width ? [c.width[0] * sx, c.width[1] * sy] : c.width
+      const scaled = c.scaled ? [c.scaled[0] * sx, c.scaled[1] * sy] : [sx, sy]
+      return { ...c, light: xf(c.light), heavy: xf(c.heavy), width, scaled }
+    }
+    const boxes = gChuo.contours.map(c => pointsBox(c.light))
+    let dotIdx = 0
+    for (let k = 1; k < boxes.length; k++) {
+      if (boxes[k][2] - boxes[k][0] < boxes[dotIdx][2] - boxes[dotIdx][0]) dotIdx = k
+    }
+    const dot = gChuo.contours[dotIdx], [dx0, dy0, dx1, dy1] = boxes[dotIdx]
+    const bodyContours = gChuo.contours.filter((_, k) => k !== dotIdx)
+    const bodyBoxes = boxes.filter((_, k) => k !== dotIdx)
+    const bx0 = Math.min(...bodyBoxes.map(b => b[0]))
+    const by0 = Math.min(...bodyBoxes.map(b => b[1]))
+    const bx1 = Math.max(...bodyBoxes.map(b => b[2]))
+    const dw = dx1 - dx0, dh = dy1 - dy0
+    if (ch === '⻍') {
+      const gap = Math.max(dh * 0.25, 34)
+      const bodyScaled = bodyContours.map(c => shift(c, 0, 0, 1, 0.90, bx0, by0))
+      const sby1 = Math.max(...bodyScaled.map(c => pointsBox(c.light)[3]))
+      const dcx = (dx0 + dx1) / 2, dcy = (dy0 + dy1) / 2
+      const lowDot = shift(dot, -dw * 0.20, (sby1 + gap * 0.9) - dy0, 0.94, 0.94, dcx, dcy)
+      const lowBox = pointsBox(lowDot.light)
+      const hiDot = shift(dot, dw * 0.12, (lowBox[3] + gap * 0.85) - dy0, 0.94, 0.94, dcx, dcy)
+      return derived(gChuo, [hiDot, lowDot, ...bodyScaled])
+    }
+    if (ch === '⻎') {
+      // Prefer the enclosing 廴 contour from native 建 (already shaped to wrap an inner component
+      // with authentic brush curvature and baseline sweep), falling back to standalone 廴.
+      let yinContours = null
+      let yinBox = null
+      if (!this.excluded('建') && this.own('建')) {
+        const gJian = this.glyph('建')
+        if (gJian?.contours?.length) {
+          const [jx0, jy0, jx1] = gJian.box
+          const jw = Math.max(jx1 - jx0, 1)
+          const cand = gJian.contours
+            .map(c => ({ c, b: pointsBox(c.light) }))
+            .filter(({ b }) => (b[2] - b[0]) >= 0.78 * jw && b[0] <= jx0 + 50 && b[1] <= jy0 + 50)
+            .sort((a, b) => (b.b[2] - b.b[0]) - (a.b[2] - a.b[0]))[0]
+          if (cand) { yinContours = [cand.c]; yinBox = cand.b }
+        }
+      }
+      if (!yinContours) {
+        if (this.excluded('廴') || !this.own('廴')) return null
+        const gYin = this.glyph('廴')
+        if (!gYin || !gYin.contours.length) return null
+        yinContours = gYin.contours
+        yinBox = gYin.box
+      }
+      const [yx0, yy0, yx1, yy1] = yinBox
+      const yw = Math.max(yx1 - yx0, 1), yh = Math.max(yy1 - yy0, 1)
+      const bw = bx1 - bx0
+      const dotLift = Math.max(dh * 0.20, 24)
+      const gap = Math.max(dh * 0.30, 42)
+      const targetY1 = (dy0 + dotLift) - gap
+      const targetH = Math.max(targetY1 - by0, 1)
+      const sx = bw / yw
+      const sy = Math.min(1, targetH / yh)
+      const yinShaped = yinContours.map(c => {
+        const sc = shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0)
+        // Trim the left-crossing overshoot peninsula of 建/廴 so ⻎'s lower-left joins cleanly without crossing over.
+        if (!sc.ops?.length) return sc
+        const [sbx0, sby0, sbx1, sby1] = pointsBox(sc.light)
+        const sbw = Math.max(sbx1 - sbx0, 1), sbh = Math.max(sby1 - sby0, 1)
+        const spans = []
+        let off = 0
+        for (let oi = 0; oi < sc.ops.length; oi++) {
+          const op = sc.ops[oi]
+          const n = Array.isArray(op) ? op[1] : (op === 'Z' ? 0 : 1)
+          const p0 = off, p1 = off + n
+          off = p1
+          if (n > 0) {
+            let xmin = Infinity, ymin = Infinity, ymax = -Infinity
+            for (let p = p0; p < p1; p++) {
+              const px = sc.light[2 * p], py = sc.light[2 * p + 1]
+              if (px < xmin) xmin = px
+              if (py < ymin) ymin = py
+              if (py > ymax) ymax = py
+            }
+            const ex = sc.light[2 * (p1 - 1)], ey = sc.light[2 * (p1 - 1) + 1]
+            spans.push({ oi, p0, p1, xmin, ymid: (ymin + ymax) / 2, ex, ey })
+          }
+        }
+        let bestIdx = -1, bestX = Infinity
+        for (let si = 1; si < spans.length; si++) {
+          const s = spans[si]
+          if (s.ymid >= sby0 + 0.20 * sbh && s.ymid <= sby0 + 0.48 * sbh && s.xmin < sbx0 + 0.10 * sbw && s.xmin < bestX) {
+            bestX = s.xmin
+            bestIdx = si
+          }
+        }
+        if (bestIdx > 0) {
+          const inBand = s => s.ex < sbx0 + 0.16 * sbw && s.ey >= sby0 + 0.18 * sbh && s.ey <= sby0 + 0.50 * sbh
+          let start = bestIdx
+          while (start > 1 && inBand(spans[start - 1])) start--
+          let end = bestIdx
+          while (end + 1 < spans.length && inBand(spans[end])) end++
+          const entry = spans[start - 1], exit = spans[end]
+          if (start > 0 && end > start && end < spans.length
+              && entry.ex >= sbx0 + 0.15 * sbw && exit.ex >= sbx0 + 0.15 * sbw
+              && Math.abs(entry.ey - exit.ey) <= 0.14 * sbh && Math.abs(entry.ex - exit.ex) <= 0.10 * sbw) {
+            const firstOp = spans[start].oi, lastOp = spans[end].oi
+            const cutP0 = spans[start].p0, exitEnd = spans[end].p1
+            const newOps = [...sc.ops.slice(0, firstOp), ['L', 1], ...sc.ops.slice(lastOp + 1)]
+            /** @param {Float64Array} arr */
+            const splicePts = arr => {
+              const tailStart = exitEnd * 2
+              const out = new Float64Array(cutP0 * 2 + 2 + (arr.length - tailStart))
+              out.set(arr.subarray(0, cutP0 * 2), 0)
+              out[cutP0 * 2] = arr[(exitEnd - 1) * 2]
+              out[cutP0 * 2 + 1] = arr[(exitEnd - 1) * 2 + 1]
+              out.set(arr.subarray(tailStart), cutP0 * 2 + 2)
+              return out
+            }
+            return { ...sc, ops: newOps, light: splicePts(sc.light), heavy: splicePts(sc.heavy) }
+          }
+        }
+        return sc
+      })
+      // Align the dot horizontally over the upper double-bend of the shaped 廴.
+      const scaledTopY = by0 + yh * sy
+      const topCut = by0 + 0.72 * (scaledTopY - by0)
+      let tx0 = Infinity, tx1 = -Infinity
+      for (const c of yinShaped) {
+        const pts = c.light
+        for (let k = 0; k < pts.length; k += 2) {
+          if (pts[k + 1] >= topCut) {
+            if (pts[k] < tx0) tx0 = pts[k]
+            if (pts[k] > tx1) tx1 = pts[k]
+          }
+        }
+      }
+      const dcx = (dx0 + dx1) / 2, dcy = (dy0 + dy1) / 2
+      const dotDx = tx1 > tx0 ? Math.max(-0.35 * dw, Math.min(0.35 * dw, (tx0 + tx1) / 2 - dcx)) : 0
+      const hiDot = shift(dot, dotDx, dotLift, 0.96, 0.96, dcx, dcy)
+      return derived(gChuo, [hiDot, ...yinShaped])
+    }
+    return null
+  }
+
   drawnGlyph(ch, contain = false) {
+    if (CHUO_VARIANTS.has(ch)) {
+      const chuo = this.chuoVariantGlyph(ch)
+      if (chuo) return chuo
+    }
     if (ch === SI_CHAIN) {
       const glyph = this.formRecord(ch)?.part
       if (glyph) return glyph
@@ -3921,7 +4159,7 @@ export class Composer {
         const native = this.native2e77e()
         if (native) return native
       }
-      const cut = this.footless(ch) ?? this.fangsongLao(ch)
+      const cut = this.cutStroke(ch) ?? this.footless(ch) ?? this.fangsongLao(ch)
       if (cut) return cut
       if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
         const yin = this.glyph('印')
@@ -3936,6 +4174,14 @@ export class Composer {
       }
       if (ch === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐')) {
         const fallback = this.drawnGlyph('彐', contain)
+        if (fallback) return fallback
+      }
+      if (ch === '夊' && !this.excluded('夊') && !this.excluded('夂')) {
+        const fallback = this.drawnGlyph('夂', contain)
+        if (fallback) return fallback
+      }
+      if (ch === '㐅' && !this.excluded('㐅') && !this.excluded('乂')) {
+        const fallback = this.drawnGlyph('乂', contain)
         if (fallback) return fallback
       }
       // A stroke the export has no record of may be bundled under its own name (Sans ㇍), with no
@@ -3962,6 +4208,7 @@ export class Composer {
   /** The outline another face's font drew for a character this face lacks, which `glyphRecord`
    *  withholds: what draws the character when its sequence, hosts and designed cut all fail. */
   borrowedGlyph(ch, contain = false) {
+    if (this.fontStyle === 'fangsong') return null
     const record = this.rec(ch)?.G
     if (!record || record.v !== 0 || this.excluded(ch) || this.glyphRecord(ch)) return null
     const piece = partOf(record)
@@ -4005,7 +4252,9 @@ export class Composer {
   }
   /** A character's sequence: the export's, else the bundled one of an Extension J ideograph, which
    *  the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null) }
+  sequenceOf(ch) {
+    return this.rec(ch, false)?.s ?? (Object.hasOwn(CART_IDS, ch) ? CART_IDS[ch] : fallbackSequence(ch))
+  }
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
@@ -4040,6 +4289,10 @@ export class Composer {
 
   /** Outline length: a glyph's, or for an excluded or glyphless character its sequence's operands'. */
   ink(node, seen = new Set()) {
+    if (typeof node === 'string' && CHUO_VARIANTS.has(node)) {
+      const chuo = this.chuoVariantGlyph(node)
+      if (chuo) return partInk(chuo)
+    }
     const reviewed = this.reviewedMetric(keyOf(node))
     if (reviewed) return partInk(reviewed)
     const form = this.formRecord(keyOf(node))
@@ -4056,7 +4309,7 @@ export class Composer {
     }
     if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
-    if (!this.excluded(key) && r?.G) return r.ink
+    if (!this.excluded(key) && this.glyphRecord(key) && r?.ink !== undefined) return r.ink
     if (key === '𮝾' && !this.excluded(key)) {
       const native = this.native2e77e()
       if (native) return partInk(native)
@@ -4067,6 +4320,12 @@ export class Composer {
     }
     if (key === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐') && !seen.has('彐')) {
       return this.ink('彐', new Set([...seen, key]))
+    }
+    if (key === '夊' && !this.excluded('夊') && !this.excluded('夂') && !seen.has('夂')) {
+      return this.ink('夂', new Set([...seen, key]))
+    }
+    if (key === '㐅' && !this.excluded('㐅') && !this.excluded('乂') && !seen.has('乂')) {
+      return this.ink('乂', new Set([...seen, key]))
     }
     if (r?.s && !seen.has(key)) {
       try { return this.ink(this.parse(r.s), new Set([...seen, key])) } catch { /* unreadable: as unknown */ }
@@ -4362,8 +4621,7 @@ export class Composer {
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
   writtenOut(node, seen = new Set()) {
     if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
-    const seq = typeof node === 'string' && !seen.has(node)
-      ? (Object.hasOwn(EXTENSION_J, node) ? EXTENSION_J[node] : Object.hasOwn(FALLBACK_IDS, node) ? FALLBACK_IDS[node] : null) : null
+    const seq = typeof node === 'string' && !seen.has(node) ? fallbackSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
     return this.writtenOut(this.parse(seq), new Set([...seen, node]))
@@ -4381,6 +4639,24 @@ export class Composer {
     this.joints.length = 0
     this.sweeps.length = 0
     this.carried = 1
+  }
+
+  /** Ink boxes for a crown, a pair of rows or a narrow neighbour, in the primary face. */
+  extensionLayout(sequence) {
+    if (!this.extensions || this.partial) return null
+    const { layouts, forms } = this.extensions
+    let layout = Object.hasOwn(layouts, sequence) && layouts[sequence]
+    if (Object.hasOwn(forms, sequence) && [...sequence].length === 1) layout = [[sequence, sequence]]
+    if (!layout) return null
+    if (this.excluded(sequence) || [...sequence].some(ch => this.excluded(ch))) throw new LookupError(`Excluded operand of ${sequence}.`)
+    return layout.map(([name, source, target, weight]) => {
+      const form = [...source].length === 1 ? this.glyphRecord(source) : forms[source]
+      if (form?.v !== 1 || form.f || form.k || form.bundled || this.excluded(name) ||
+          [...(form.donors ?? '')].some(ch => this.excluded(ch))) throw new LookupError(`No primary outline for ${name}.`)
+      const part = partOf(form)
+      const box = mapped(target ?? part.box, this.C.face, this.face)
+      return { ...placed(part, part.box, box, partInk(part), `glyph ${name}`, this.weighted ? weight : undefined), fixed: true }
+    })
   }
 
   compose(sequence, marks = '') {
@@ -4404,8 +4680,9 @@ export class Composer {
       // enclosing part as its bare glyph around a small inside (⿺乙母), the sequence is drawn as
       // written, and each such ideograph settles for itself.
       const written = this.writtenOut(rendered)
-      let out = null
-      if (written !== rendered && keyOf(written) !== keyOf(rendered)) {
+      const extension = this.extensionLayout(this.writtenKey)
+      let out = extension
+      if (!out && written !== rendered && keyOf(written) !== keyOf(rendered)) {
         const missing = new Set(this.missingGlyphs)
         try { out = draw(written) } catch (error) { if (!(error instanceof LookupError)) throw error }
         if (out?.some(part => part.origin?.startsWith('enclosing '))) out = null
@@ -4455,6 +4732,10 @@ export class Composer {
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
       if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
+      if (extension) {
+        if (marks) out.push(...markParts(this, marks, frame, face))
+        return out
+      }
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
@@ -4498,11 +4779,13 @@ export class Composer {
         const w = (sx1 - sx0) * scale, h = (sy1 - sy0) * scale
         part.target = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2]
       }
+      if (!this.partial && this.weighted) weightDotForms(this, out)
       this.fitMetricKeInterior(out, tree)
       for (const part of out) if (part.finishOutline) Object.assign(part, part.finishOutline(part, out))
       fitClawInterior(out, tree, this.fontStyle)
       // Loose marks annotate the whole drawing; they take no part in its layout or weight.
       if (!subtracts(tree)) settleColumns(this.columns, out, this.fontStyle, this.facingLeast(0))
+      fitDotPairs(this, tree, out)
       if (!marks) fitRecordedInk(this, sequence, out)
       balanceHookRows(this, out)
       balancePenCanopy(this, out)
@@ -4570,6 +4853,7 @@ export class Composer {
     // Cell scaffolds already have a complete layout; searching every repeated subtree adds no evidence.
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
+    if (this.extensions && Object.hasOwn(this.extensions.layouts, key)) return false
     if (containsSpecimen(key, this.fontStyle)) return false
     for (const interior of BIANG_INTERIOR_IDS) if (key.includes(interior)) return false
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
@@ -4739,7 +5023,7 @@ export class Composer {
         }
         const formKey = depth > 0 ? partKey(node) : node
         if (formKey === '艹' || formKey === '⺿' || formKey === '⻀' || isAtomicForm(node, this.fontStyle)) {
-          const form = componentParts(formKey, undefined, this.fontStyle)?.[0]
+          const form = componentParts(formKey, undefined, this.fontStyle, depth === 0, variantBase(formKey) ? this.exclude : undefined)?.[0]
           if (form) {
             form.target = fitted(form.source, inset(target(box)), Math.max(this.C.STRETCH, CELL_STRETCH))
             if (leafIndices) form.leaf = leaf++
@@ -4945,6 +5229,10 @@ export class Composer {
     if (leafIndices) fitNestedHostChains(out)
     if (!this.partial && this.weighted) this.balance(out)
     else if (!this.partial && this.staticFace) this.staticBalance(out)
+    if (leafIndices && !this.partial && this.weighted) {
+      weightDotForms(this, out)
+      fitDotPairs(this, tree, out, true)
+    }
     this.fitMetricKeInterior(out, tree)
     fitClawInterior(out, tree, this.fontStyle, true)
     clearHookContacts(this, out)
@@ -5007,6 +5295,12 @@ export class Composer {
     if (partitioned) return partitioned
     const out = []
     const walk = (node, region, atRoot) => {
+      const cart = this.woodblockCart(node, region, atRoot)
+      if (cart) {
+        out.push({ index: out.length, box: union(cart.slice(0, 3).map(p => p.target)), empty: false })
+        if (cart[3]) out.push({ index: out.length, box: cart[3].target, empty: false })
+        return
+      }
       if (Array.isArray(node) && node[0] === '⿸' && keyOf(node) === KU_ENCLOSURE_IDS &&
           kuEnclosureDonors(KU_ENCLOSURE_IDS, this.fontStyle).length) {
         const [cover, car, foot] = kuRows(region, this.fontStyle)
@@ -5057,7 +5351,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? editable.specimen(node, region) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         if (boxes) {
@@ -5459,6 +5753,7 @@ export class Composer {
    *  count; null for an entry the composer could not cut. An entry carries its piece's outlines
    *  (`p`), or the indices of the host glyph's contours it keeps (`k`). */
   cutOf(h) {
+    if (this.fontStyle === 'fangsong' && (h.v === 0 || (h.h && this.data.rec(h.h)?.G?.v === 0))) return null
     // What a host leaves is read from its own glyph, whatever the export cut from it.
     if (h.left) return { box: h.b, count: h.left.contours.length }
     // A cut only a parity drawing made, under its exclusion, is no cut for a sequence typed whole.
@@ -5478,8 +5773,8 @@ export class Composer {
       // cut names contours of the font's.
       let glyph = this.glyph(h.h)
       if (!glyph) {
-        const own = this.data.rec(h.h)?.G
-        if (own) glyph = partOf(own)
+        const own = h.h === '卽\u{E0102}' ? null : this.data.rec(h.h)?.G
+        if (own && !(this.fontStyle === 'fangsong' && own.v === 0)) glyph = partOf(own)
       }
       if (!glyph) return makePart([], h.b.slice())
       const dots = h._dots ? strayDots(glyph, h, h._dots) : [], beside = dots.length ? null : dottedBeside(h)
@@ -5517,9 +5812,25 @@ export class Composer {
     return { record: h, get piece() { return self.pieceOf(h) } }
   }
 
+  // A partial or mismatched export can still offer a foreign glyph for 𰺿.
+  // Keep the native cut and the preview subject to the same availability check.
+  woodblockCart(node, region, atRoot) {
+    if (this.fontStyle !== 'woodblock') return null
+    const text = keyOf(node)
+    const donors = cartSources(text, this.fontStyle)
+    if (!donors.length || this.own('𰺿')) return null
+    const parts = cartParts(this, text, region, atRoot, donors)
+    if (!parts) throw new LookupError(`Missing native Woodblock cuts for ${text}.`)
+    return parts
+  }
+
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    if (this.hosted && node === '𧰧') {
+      const source = this.pigStroke(region, 'source')
+      if (source) return source
+    }
     if (Array.isArray(node) && !node.note && node[0] === '⿱' && node[1] === '丆' && node[2] === '皿') {
       const joined = this.barredBlood(region)
       if (joined) return [joined]
@@ -5536,6 +5847,8 @@ export class Composer {
     }
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
     if (reviewed) return reviewed
+    const cart = this.woodblockCart(node, region, atRoot)
+    if (cart) return cart
     const ge = woodblockGeParts(this, keyOf(node), region)
     if (ge) return ge
     const dotted = isDottedHe(node)
@@ -6619,6 +6932,15 @@ export class Composer {
     return [frame, { ...placed(syllable, syllable.box, inside, partInk(syllable), native ? 'glyph 도' : 'Gowun Batang 도', weight), fixed: true }]
   }
 
+  specimen(node, region) {
+    const parts = specimenParts(this, node, region, keyOf)
+    // A generic bow overlay can silently substitute a foreign stroke for 𠃊.
+    if (!parts && Array.isArray(node) && node[0] === '⿴' && keyOf(node) === bowFrame) {
+      throw new LookupError(`No primary strokes for ${bowFrame}.`)
+    }
+    return parts
+  }
+
   /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161). */
   cuanParts(node, region, atRoot) {
     if (!isCuanOrHead(node) || !Object.hasOwn(cuanForms, this.fontStyle)) return null
@@ -6858,7 +7180,7 @@ export class Composer {
     if (ghost) return ghost
     const mianTu = mianTuParts(this, node, region, atRoot)
     if (mianTu) return mianTu
-    const specimen = specimenParts(this, node, region, keyOf)
+    const specimen = this.specimen(node, region)
     if (specimen) return specimen
     const reference = this.referenceParts(node, region)
     if (reference) return reference
@@ -6936,6 +7258,10 @@ export class Composer {
         }
       }
     }
+    if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) {
+      const base = this.baseSurround(node)
+      if (base) encoded = this.bySequence(keyOf(base)) ?? this.bySequence(keyOf(this.joined(base)))
+    }
     if (!encoded && atRoot && typeof node !== 'string' && !hasRepetition && !this.spelled.has(key) && this.rootDescription) encoded = this.rootDescription
     if (atRoot && typeof node !== 'string') {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
@@ -6983,6 +7309,11 @@ export class Composer {
       if (sequence) {
         try { tree = this.parse(sequence) } catch (error) {
           if (!glyph && !this.borrowedGlyph(encoded)) throw new LookupError(`${encoded} has no glyph, and its sequence is malformed.`)
+        }
+        if (!glyph && typeof tree === 'string' && isChain(tree)) {
+          // A remaining stroke may itself be drawn as a chain (𠃎 in 𣶒).
+          const chain = this.chainParts(tree, region, atRoot)
+          if (chain) return chain
         }
         if (typeof tree === 'string') tree = null
       }
@@ -7418,7 +7749,6 @@ export class Composer {
     // ᄃᆞ over 륵 sets ㄷ ᆞ ㄹ ㅡ ㄱ from top to bottom.
     const below = part => DOT_VOWELS.has(jamoVowel(part.run)) || BELOW_VOWELS.has(jamoVowel(part.run))
     const column = parts.every(part => part.run && below(part))
-    // In a column the marks of both syllables stand together at the left of the block.
     // In a column the marks of both syllables stand together at the left of the block, sized as a
     // syllable's mark is rather than as the whole block's.
     const markFrame = [x0, y0 + h * 0.25, x0 + w * 0.5, y0 + h * 0.75]
@@ -7440,17 +7770,34 @@ export class Composer {
       const unit = fh / (consonants + vowels * VOWEL)
       let top = fy1
       drawn = []
+      const dense = letters.length >= 4
+      const columnStrokes = []
       letters.forEach((letter, i) => {
         const tall = kinds[i] === 'V', slot = tall ? unit * VOWEL : unit
-        const height = slot * (1 + OVERLAP), width = fw * (tall ? 0.9 : 0.72)
-        const cx = fx0 + fw / 2
-        drawn.push(...this.runLeaf(letter, [cx - width / 2, top - height + (height - slot) / 2, cx + width / 2, top + (height - slot) / 2]))
+        // A dot needs a square of its own. A single bar ㅡ has its entire glyph height as its
+        // stroke thickness, so size it to match the column's balanced horizontal stroke weight
+        // rather than stretching it to the slot height.
+        const dot = letter === '\u119e', bar = dense && letter === '\u1173'
+        const width = dot ? Math.min(fw * 0.11, slot * 0.56) : fw * (tall ? 0.9 : 0.72)
+        const vBox = tall && !dot && !bar ? this.glyph(letter)?.box : null
+        const natVowelH = vBox && vBox[2] > vBox[0] ? (vBox[3] - vBox[1]) * (width / (vBox[2] - vBox[0])) : 0
+        const height = dot ? width
+          : bar ? slot * 0.55
+          : tall ? (natVowelH > 0 ? Math.min(slot * 0.95, natVowelH * 1.05) : slot * 0.95)
+          : slot * (1 + OVERLAP)
+        const cx = fx0 + fw / 2, cy = top - slot / 2
+        const pieces = this.runLeaf(letter, [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2])
+        if (dot || bar) for (const piece of pieces) piece.fixed = true
+        columnStrokes.push({ letter, kind: kinds[i], dot, bar, slot, cx, cy, pieces })
+        drawn.push(...pieces)
         top -= slot
       })
+      if (dense) this.balanceHangulColumn(columnStrokes, fw)
     } else {
-      // Both syllables share one span across the block, so neither stands off its partner.
-      const upper = [x0 + 0.02 * w, y0 + 0.52 * h, x0 + 0.98 * w, y1]
-      const lower = [x0 + 0.02 * w, y0, x0 + 0.98 * w, y0 + 0.58 * h]
+      // Keep the two syllables cleanly separated vertically so an upper araea dot never collides
+      // with the lower syllable (e.g. ᄋᆞ over 라).
+      const upper = [x0 + 0.02 * w, y0 + 0.53 * h, x0 + 0.98 * w, y1]
+      const lower = [x0 + 0.02 * w, y0, x0 + 0.98 * w, y0 + 0.47 * h]
       // A tone mark takes room at the left of its syllable; both syllables keep the same body
       // box, at full height, so neither is squashed or stands off the other.
       const boxes = [upper, lower]
@@ -7460,7 +7807,18 @@ export class Composer {
       const syllable = (index) => {
         const part = parts[index], [, by0, bx1, by1] = boxes[index]
         const inner = inset ? [x0 + inset, by0, bx1, by1] : boxes[index]
-        const body = part.run ? this.runLeaf(part.run, inner) : this.node(part.node, inner)
+        const nfc = part.run ? part.run.normalize('NFC') : ''
+        const preRec = [...nfc].length === 1 && !this.excluded(nfc) ? this.glyphRecord(nfc) : null
+        let body
+        if (preRec && !preRec.bundled) {
+          // Use the face's own precomposed syllable (e.g. Pen/Sans/Serif/Fangsong 라) centered
+          // with bounded aspect ratio instead of decomposing into mismatched fallback jamo.
+          const iw = inner[2] - inner[0], ih = inner[3] - inner[1]
+          const maxW = Math.min(iw, ih * 1.45), cx = (inner[0] + inner[2]) / 2
+          body = this.node(nfc, [cx - maxW / 2, inner[1], cx + maxW / 2, inner[3]])
+        } else {
+          body = part.run ? this.runLeaf(part.run, inner) : this.node(part.node, inner)
+        }
         for (const mark of voice[index]) mark.fixed = true
         return [...body, ...voice[index]]
       }
@@ -7468,6 +7826,155 @@ export class Composer {
     }
     for (const mark of marks) mark.fixed = true
     return [...drawn, ...marks]
+  }
+
+  /** Balance stroke weights of a dense stacked Hangul column (e.g. ᄃᆞ륵) so top, bottom, bar ㅡ,
+   *  and araea dot ᆞ share harmonious vertical/horizontal stroke thickness in every face. */
+  balanceHangulColumn(columnStrokes, fw) {
+    const signedArea = pts => {
+      let a = 0
+      for (let i = 0; i < pts.length; i += 2) {
+        const j = (i + 2) % pts.length
+        a += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+      }
+      return 0.5 * a
+    }
+    const growPoints = (pts, byX, byY, inkOnLeft) => {
+      const m = pts.length / 2
+      if (m < 3) return pts.slice()
+      const closing = pts[0] === pts[pts.length - 2] && pts[1] === pts[pts.length - 1]
+      const bodyLen = closing ? m - 1 : m
+      const verts = [], map = new Int32Array(bodyLen)
+      for (let i = 0; i < bodyLen; i++) {
+        const x = pts[2 * i], y = pts[2 * i + 1]
+        if (i === 0 || x !== verts.at(-1)[0] || y !== verts.at(-1)[1]) verts.push([x, y])
+        map[i] = verts.length - 1
+      }
+      const k = verts.length
+      if (k < 3 || Math.abs(signedArea(pts)) < 1e-6) return pts.slice()
+      const sign = inkOnLeft ? -1 : 1
+      const normal = (dx, dy) => {
+        const len = Math.hypot(dx, dy)
+        return len > 1e-9 ? [sign * (-dy) / len, sign * dx / len] : [0, 0]
+      }
+      const shifted = verts.map(([vx, vy], i) => {
+        const [px, py] = verts[(i + k - 1) % k], [nx, ny] = verts[(i + 1) % k]
+        const [ax, ay] = normal(vx - px, vy - py), [bx, by] = normal(nx - vx, ny - vy)
+        const ux = ax + bx, uy = ay + by, ulen = Math.hypot(ux, uy)
+        if (!(ulen > 1e-9)) return [vx, vy]
+        const uxn = ux / ulen, uyn = uy / ulen
+        const cosHalf = Math.max(0.35, Math.min(1, uxn * ax + uyn * ay))
+        return [vx + (uxn / cosHalf) * byX, vy + (uyn / cosHalf) * byY]
+      })
+      const out = new Float64Array(pts.length)
+      for (let i = 0; i < bodyLen; i++) {
+        const [gx, gy] = shifted[map[i]]
+        out[2 * i] = gx; out[2 * i + 1] = gy
+      }
+      if (closing) { out[pts.length - 2] = out[0]; out[pts.length - 1] = out[1] }
+      return out
+    }
+    const measureStrokes = (part, useHeavy) => {
+      const pts = part.contours.map(c => (useHeavy ? c.heavy : c.light))
+      const box = pts.reduce((b, arr) => union([b, pointsBox(arr)]), [Infinity, Infinity, -Infinity, -Infinity])
+      const bw = box[2] - box[0], bh = box[3] - box[1]
+      if (!(bw > 1 && bh > 1)) return [0, 0]
+      const N = 64
+      const mask = fill(rings(part.contours, pts, 4), N, box)
+      const hRuns = [], vRuns = []
+      const maxRunH = Math.floor(N * 0.45)
+      const maxRunV = Math.floor(N * (bh < 0.45 * bw ? 0.78 : 0.45))
+      for (let r = 0; r < N; r++) {
+        let run = 0
+        for (let c = 0; c < N; c++) {
+          if (mask[r * N + c]) run++
+          else if (run > 0) { if (run <= maxRunH) hRuns.push(run); run = 0 }
+        }
+        if (run > 0 && run <= maxRunH) hRuns.push(run)
+      }
+      for (let c = 0; c < N; c++) {
+        let run = 0
+        for (let r = 0; r < N; r++) {
+          if (mask[r * N + c]) run++
+          else if (run > 0) { if (run <= maxRunV) vRuns.push(run); run = 0 }
+        }
+        if (run > 0 && run <= maxRunV) vRuns.push(run)
+      }
+      const med = arr => { if (!arr.length) return 0; arr.sort((a, b) => a - b); return arr[arr.length >> 1] }
+      return [med(hRuns) * bw / N, med(vRuns) * bh / N]
+    }
+    const stem = this.C.stem, goalHs = []
+    const stackHScale = columnStrokes.length >= 5 ? 0.88 : 1.0
+    for (const entry of columnStrokes) {
+      if (entry.dot || entry.bar || entry.letter === '\u119f') continue
+      for (const p of entry.pieces) {
+        let maxD = 0
+        for (const c of p.part.contours) {
+          for (let i = 0; i < c.light.length; i++) maxD = Math.max(maxD, Math.abs(c.heavy[i] - c.light[i]))
+        }
+        const staticFallback = maxD <= 1
+        if (staticFallback) {
+          const areas = p.part.contours.filter(c => c.light.length >= 6).map(c => signedArea(c.light))
+          const inkOnLeft = areas.length > 0 && areas.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0) > 0
+          p.part = derived(p.part, p.part.contours.map(c => ({ ...c, heavy: growPoints(c.light, 24, 24, inkOnLeft) })), p.part.box)
+        }
+        const [srcV, srcH] = measureStrokes(p.part, false)
+        const [heavyV, heavyH] = measureStrokes(p.part, true)
+        const [sx, sy] = scaleOf(p)
+        if (!(srcV > 1 && srcH > 1 && sx > 0.1 && sy > 0.1)) continue
+        let goalV, goalH
+        if (staticFallback && this.fontStyle === 'pen-writing') {
+          goalV = Math.min(srcV * 0.84, stem[0][0] * 1.02)
+          goalH = Math.min(srcH * 0.72, stem[1][0] * 0.86) * stackHScale
+        } else if (staticFallback) {
+          goalV = srcV * 0.88
+          goalH = srcH * 0.76 * stackHScale
+        } else if (this.fontStyle === 'regular') {
+          goalV = Math.max(srcV * 1.12, stem[0][0] * 1.18)
+          goalH = Math.max(srcH * 1.08, stem[1][0] * 0.96) * (columnStrokes.length >= 5 ? 0.94 : 1.0)
+        } else {
+          goalV = srcV * 0.85
+          goalH = srcH * 0.86 * stackHScale
+        }
+        const growV = staticFallback && heavyV - srcV <= 2 ? 48 : heavyV - srcV
+        const growH = staticFallback && heavyH - srcH <= 2 ? 48 : heavyH - srcH
+        if (Math.abs(growV) <= 2 && Math.abs(growH) <= 2) continue
+        const minWx = growV > 2 ? Math.max(-0.65, -0.45 * srcV / growV) : -0.65
+        const minWy = growH > 2 ? Math.max(-0.65, -0.45 * srcH / growH) : -0.65
+        const wx = Math.abs(growV) > 2 ? Math.max(minWx, Math.min(1.6, (goalV / sx - srcV) / growV)) : 0
+        const wy = Math.abs(growH) > 2 ? Math.max(minWy, Math.min(2.2, (goalH / sy - srcH) / growH)) : 0
+        p.weight = [wx, wy]
+        p.fixed = true
+        if (entry.kind !== 'V') goalHs.push(goalH)
+      }
+    }
+    if (!goalHs.length) return
+    goalHs.sort((a, b) => a - b)
+    const columnH = goalHs[goalHs.length >> 1]
+    for (const entry of columnStrokes) {
+      if (entry.bar) {
+        for (const p of entry.pieces) {
+          const box = p.source, bh = box[3] - box[1]
+          const [, barInkH] = measureStrokes(p.part, false)
+          const ratio = bh > 1 && barInkH > 1 ? Math.min(1, Math.max(0.35, barInkH / bh)) : 0.85
+          const targetH = Math.min(entry.slot * 0.65, (columnH * 0.92) / ratio)
+          p.target = [p.target[0], entry.cy - targetH / 2, p.target[2], entry.cy + targetH / 2]
+          p.weight = [0, 0]
+          p.fixed = true
+        }
+      } else if (entry.dot) {
+        for (const p of entry.pieces) {
+          const box = p.source, bw = box[2] - box[0], bh = box[3] - box[1]
+          const [dw, dh] = measureStrokes(p.part, false)
+          const fillRatio = bw > 1 && bh > 1 && dw > 1 && dh > 1 ? Math.min(dw / bw, dh / bh) : 0.8
+          const targetInk = Math.max(columnH * 0.96, fw * 0.075)
+          const side = Math.min(entry.slot * 0.62, fw * 0.135, targetInk / Math.max(fillRatio, 0.45))
+          p.target = [entry.cx - side / 2, entry.cy - side / 2, entry.cx + side / 2, entry.cy + side / 2]
+          p.weight = [0, 0]
+          p.fixed = true
+        }
+      }
+    }
   }
 
   /** A run of conjoining jamo that no glyph spells, stood in its syllable's 配置: the initial
@@ -7493,17 +8000,37 @@ export class Composer {
     const below = BELOW_VOWELS.has(vowels[0]) || DOT_VOWELS.has(vowels[0])
     const hasFinal = finals.length > 0
     const parts = []
-    // A stacked pair keeps room for its final; a pair side by side hangs the final under both.
-    // The initial takes the width a consonant takes in a column, and beside a vowel it stands at
-    // that vowel's middle without being squeezed.
-    const initialBox = below
-      ? (hasFinal ? box(0.14, 0.54, 0.86, 0.98) : box(0.14, 0.26, 0.86, 0.98))
-      : (hasFinal ? box(0.02, 0.24, 0.50, 0.90) : box(0.01, 0.12, 0.52, 0.88))
+    // Prefer the face's own compatibility jamo (e.g. Kureedo ㅇ/ㄹ/ㅏ) when the export lacks a
+    // native conjoining jamo glyph, avoiding foreign sans fallback strokes.
+    const jamoLetter = (/** @type {string} */ ch) => {
+      const rec = this.glyphRecord(ch)
+      if (rec && !rec.bundled) return ch
+      const compat = jamoCompatChar(ch)
+      if (compat && !this.excluded(compat)) {
+        const crec = this.glyphRecord(compat)
+        if (crec && !crec.bundled) return compat
+      }
+      return ch
+    }
+    // Bound horizontal stretch when a syllable stands inside a wide, short band (e.g. stacked
+    // Hangul blocks): circular initials stay round and side-by-side ᄅ+ᅡ keeps balanced stems.
+    const spanW = !below && !hasFinal ? Math.min(w, h * 1.40) : w
+    const sx0 = x0 + (w - spanW) / 2
+    /** @param {number} a @param {number} b @param {number} c @param {number} d */
+    const sbox = (a, b, c, d) => [sx0 + a * spanW, y0 + b * h, sx0 + c * spanW, y0 + d * h]
+    let initialBox = below
+      ? (hasFinal ? box(0.14, 0.54, 0.86, 0.98) : box(0.14, 0.28, 0.86, 0.98))
+      : (hasFinal ? box(0.02, 0.24, 0.50, 0.90) : sbox(0.01, 0.12, 0.52, 0.88))
+    if (below && initials.length === 1 && w > h * 1.15) {
+      const ih = initialBox[3] - initialBox[1], iw = initialBox[2] - initialBox[0]
+      const cappedW = Math.min(iw, ih * 1.18), cx = (initialBox[0] + initialBox[2]) / 2
+      initialBox = [cx - cappedW / 2, initialBox[1], cx + cappedW / 2, initialBox[3]]
+    }
     // Several initials share the initial's place side by side, as finals share theirs.
     const [ix0, iy0, ix1, iy1] = initialBox
     initials.forEach((letter, i) => {
       const from = ix0 + (ix1 - ix0) * (i / initials.length), to = ix0 + (ix1 - ix0) * ((i + 1) / initials.length)
-      parts.push(...this.node(letter, [from, iy0, to, iy1]))
+      parts.push(...this.node(jamoLetter(letter), [from, iy0, to, iy1]))
     })
     if (DOT_VOWELS.has(vowels[0])) {
       // 아라아 and its fellows are dots: a dot drawn to fill a letter's room would be a blob.
@@ -7517,13 +8044,22 @@ export class Composer {
     } else {
       const vowelBox = below
         ? (hasFinal ? box(0.10, 0.34, 0.90, 0.56) : box(0.10, 0.14, 0.90, 0.42))
-        : (hasFinal ? box(0.50, 0.34, 0.98, 0.98) : box(0.50, 0.06, 0.98, 0.96))
+        : (hasFinal ? box(0.50, 0.34, 0.98, 0.98) : sbox(0.56, 0.06, 0.98, 0.96))
       // A compound vowel is written as its two letters, the first at the left or below.
       const [vx0, vy0, vx1, vy1] = vowelBox
       const count = vowels.length
       vowels.forEach((letter, i) => {
         const from = vx0 + (vx1 - vx0) * (i / count), to = vx0 + (vx1 - vx0) * ((i + 1) / count)
-        parts.push(...this.node(letter, [from, vy0, to, vy1]))
+        const vparts = this.node(jamoLetter(letter), [from, vy0, to, vy1])
+        if (!below && count === 1 && vparts.length === 1) {
+          // Keep vertical vowels (ㅏ/ㅓ/ㅣ) at their natural proportion so their stem does not bloat sideways.
+          const vp = vparts[0], [sx0v, sy0v, sx1v, sy1v] = vp.source
+          const natW = (sx1v - sx0v) / Math.max(sy1v - sy0v, 1) * (vy1 - vy0)
+          if (natW > 0 && natW < to - from) {
+            vp.target = [from, vy0, from + natW, vy1]
+          }
+        }
+        parts.push(...vparts)
       })
     }
     if (hasFinal) {
@@ -7531,7 +8067,7 @@ export class Composer {
       const count = finals.length
       finals.forEach((letter, i) => {
         const from = fx0 + (fx1 - fx0) * (i / count), to = fx0 + (fx1 - fx0) * ((i + 1) / count)
-        parts.push(...this.node(letter, [from, fy0, to, fy1]))
+        parts.push(...this.node(jamoLetter(letter), [from, fy0, to, fy1]))
       })
     }
     return parts
@@ -8557,6 +9093,8 @@ export class Composer {
         const owners = node.slice(1).flatMap(walk)
         return grid.order.map(i => owners[i])
       }
+      if (node[0] === '⿺' && node[1] === '𰺿' && cartSources(keyOf(node), this.fontStyle).length && !this.own('𰺿'))
+        return node.slice(1).flatMap(walk)
       const enclosure = this.splitEnclosure(node)
       if (enclosure) {
         split = true
@@ -8764,6 +9302,14 @@ export class Composer {
     return mapOperands(tree, child => this.normalizeRequestedEnclosures(child))
   }
 
+  /** Base-normalized surround `[op, outerBase, inner]` when an IVS or compatibility outer is split. */
+  baseSurround(node) {
+    if (!Array.isArray(node) || node.length !== 3 || node.note || node.ga || typeof node[1] !== 'string') return null
+    const outerBase = (variantBase(node[1]) ?? node[1]).normalize('NFC')
+    if (outerBase === node[1] || !this.splitEnclosure(node)) return null
+    return [node[0], outerBase, node[2]]
+  }
+
   /** Layout and first inner leaf for two-part descriptions with a disconnected outer part. */
   splitEnclosure(node) {
     if (!Array.isArray(node) || node.length !== 3) return null
@@ -8796,17 +9342,18 @@ export class Composer {
     if (op === '⿸' && keyOf(outer) === '⿰𠦝𠆢') return { tree: ['⿰', '𠦝', ['⿱', '𠆢', inner]], innerIndex: 2 }
     if (op === '⿶' && keyOf(outer) === '⿱⿰弓弓鬲') return { tree: ['⿱', ['⿲', '弓', inner, '弓'], '鬲'], innerIndex: 1 }
     if (op === '⿹' && keyOf(outer) === '⿰⿳士冖一殳') return { tree: ['⿰', ['⿱', ['⿳', '士', '冖', '一'], inner], '殳'], innerIndex: 3 }
-    if (op === '⿴' && (outer === '林' || keyOf(outer) === '⿰木木')) return { tree: ['⿲', '木', inner, '木'], innerIndex: 1 }
+    const outerBase = typeof outer === 'string' ? (variantBase(outer) ?? outer).normalize('NFC') : null
+    if (op === '⿴' && (outerBase === '林' || keyOf(outer) === '⿰木木')) return { tree: ['⿲', '木', inner, '木'], innerIndex: 1 }
     const sides = { 行: ['彳', '亍'], 弜: ['弓', '弓'], 玨: ['𤣩', '王'], 辡: ['辛', '辛'], 雔: ['隹', '隹'] }
-    if (op === '⿴' && Object.hasOwn(sides, outer)) return { tree: ['⿲', sides[outer][0], inner, sides[outer][1]], innerIndex: 1 }
-    if (op === '⿴' && outer === '衣') return { tree: ['⿳', '亠', inner, '𧘇'], innerIndex: 1 }
-    if (op === '⿸' && outer === '𭤨') return { tree: ['⿰', '方', ['⿱', '𠂉', inner]], innerIndex: 2 }
-    if (op === '⿴' && (outer === '𨺅' || keyOf(outer) === '⿰𨸏⿾𨸏')) return { tree: ['⿲', '𨸏', inner, ['⿾', '𨸏']], innerIndex: 1 }
-    if (op === '⿹' && outer === '頃') return { tree: ['⿰', ['⿱', '匕', inner], '頁'], innerIndex: 1 }
+    if (op === '⿴' && outerBase && Object.hasOwn(sides, outerBase)) return { tree: ['⿲', sides[outerBase][0], inner, sides[outerBase][1]], innerIndex: 1 }
+    if (op === '⿴' && outerBase === '衣') return { tree: ['⿳', '亠', inner, '𧘇'], innerIndex: 1 }
+    if (op === '⿸' && outerBase === '𭤨') return { tree: ['⿰', '方', ['⿱', '𠂉', inner]], innerIndex: 2 }
+    if (op === '⿴' && (outerBase === '𨺅' || keyOf(outer) === '⿰𨸏⿾𨸏')) return { tree: ['⿲', '𨸏', inner, ['⿾', '𨸏']], innerIndex: 1 }
+    if (op === '⿹' && outerBase === '頃') return { tree: ['⿰', ['⿱', '匕', inner], '頁'], innerIndex: 1 }
     if (op === '⿴' && ['⿰⿱口口⿱口口', '⿱⿰口口⿰口口'].includes(keyOf(outer))) {
       return { tree: ['⿳', ['⿰', '口', '口'], inner, ['⿰', '口', '口']], innerIndex: 2 }
     }
-    if (op === '⿴' && outer === '㗊') return { tree: ['⿳', '吅', inner, '吅'], innerIndex: 1 }
+    if (op === '⿴' && outerBase === '㗊') return { tree: ['⿳', '吅', inner, '吅'], innerIndex: 1 }
     if (op === '⿸' && outer === '倝') return { tree: ['⿰', '𠦝', ['⿱', '𠆢', inner]], innerIndex: 2 }
     if (op === '⿶' && outer === '𩰲') return { tree: ['⿱', ['⿲', '弓', inner, '弓'], '鬲'], innerIndex: 1 }
     // 𲻋 is the frame of 興 without what it holds: 𦥑 over 一 over 八. What it encloses stands between
@@ -9528,7 +10075,10 @@ export class Composer {
           return kept.slice(0, count)
         }
       }
-      const mineAll = agreeing(ordered.filter(r => r[4].v === 1)), foreignAll = agreeing(ordered.filter(r => r[4].v !== 1))
+      const mineAll = agreeing(ordered.filter(r => r[4].v === 1))
+      const foreignAll = this.fontStyle === 'fangsong'
+        ? agreeing(ordered.filter(r => r[4].v !== 1 && r[4].v !== 0 && this.data.rec(r[4].h)?.G?.v !== 0))
+        : agreeing(ordered.filter(r => r[4].v !== 1))
       const found = []
       const scoreCandidate = ([notExact, alien, ratio, depth, h]) => {
         // An entry the composer could not cut takes its place among those weighed, and is passed over.
@@ -10157,6 +10707,14 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: opening })
         continue
       }
+      // Keep explicit ⻌ (1-dot), ⻍ (2-dot), and ⻎ (double-bend) native instead of collapsing to generic 辶 hosts.
+      if (op === '⿺' && i === 0 && typeof child === 'string' && CHUO_VARIANTS.has(child) && !this.excluded(child)) {
+        const chuo = this.drawnGlyph(child)
+        if (chuo) {
+          groups.push([placed(chuo, chuo.box, fitted(chuo.box, box, C.STRETCH), this.ink(child), `glyph ${child}`)])
+          continue
+        }
+      }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       if (i === 0 && part?.record.left && boxes[1]) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
@@ -10347,7 +10905,8 @@ export class Composer {
           box = [box[0], low, box[2], box[3]]
         }
       }
-      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
+      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')
+        && keyOf(children[0]) !== '辶' && !CHUO_VARIANTS.has(keyOf(children[0]))) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
         const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
@@ -10450,7 +11009,7 @@ export class Composer {
         }
       }
       if (op === '⿺' && i === 1 && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
-        const share = this.rooms[`${op}\t${keyOf(children[0])}`]
+        const share = this.enclosedRoomShare(op, children[0])
         const bay = share ? mapped(share, [0, 0, 1, 1], union(groups[0].map(p => p.target))) : outerBay
         if (bay && stretchOf(source.box, bay) <= C.STRETCH) {
           const curCol = this.collide(groups[0], groups[1], frameOf, 64)
@@ -12845,12 +13404,22 @@ export class Composer {
     return this.outlines(child) > 1 && ink[2] - ink[0] <= MIDDLE_FLAT * (ink[3] - ink[1])
   }
 
+  /** @param {string} op @param {any} outer */
+  enclosedRoomShare(op, outer) {
+    const outerKey = keyOf(outer)
+    return this.rooms[`${op}\t${outerKey}`]
+      ?? (op === '⿺' && CHUO_VARIANTS.has(outerKey) ? this.rooms[`${op}\t辶`] : undefined)
+  }
+
   /** `box` brought inside the room the characters written `op` round `outer` give what they enclose,
    *  under an enclosing part cut from a host (`_enclosed_room`); null where the export gives that
    *  part no room or the part is drawn another way. */
   keptRoom(op, outer, drawn, box) {
-    const share = this.rooms[`${op}\t${keyOf(outer)}`]
-    if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin))) return null
+    const outerKey = keyOf(outer)
+    const share = this.enclosedRoomShare(op, outer)
+    const allowGlyph = op === '⿺' && CHUO_VARIANTS.has(outerKey)
+    if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin)
+      || (allowGlyph && p.origin.startsWith('glyph ')))) return null
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
   }
 
@@ -13169,17 +13738,25 @@ export class Composer {
   overlayTeachers(children) {
     const C = this.C, keys = children.map(keyOf)
     const teachers = []
+    const seen = new Set()
     for (const index of [0, 1]) {
-      for (const h of upTo(this.hostsOf(keys[index], `⿻${index}`), C.OVERLAY_HOSTS)) {
+      const direct = this.hostsOf(keys[index], `⿻${index}`)
+      const base = variantBase(keys[index])
+      const lookupKey = direct.length || !base ? keys[index] : base
+      const list = direct.length ? direct : (base ? this.hostsOf(base, `⿻${index}`) : [])
+      for (const h of upTo(list, C.OVERLAY_HOSTS)) {
         if (this.excluded(h.h) || h.op !== '⿻' || h.ok.length !== 1) continue
+        const dedupeKey = `${h.h}:${h.d}`
+        if (seen.has(dedupeKey)) continue
         const other = this.hostsOf(h.ok[0], `⿻${1 - index}`).find(o => o.h === h.h && o.d === h.d && o.op === '⿻')
         if (!other) continue
-        const written = index === 0 ? [keys[0], h.ok[0]] : [h.ok[0], keys[1]]
+        seen.add(dedupeKey)
+        const written = index === 0 ? [lookupKey, h.ok[0]] : [h.ok[0], lookupKey]
         const pieces = index === 0 ? [h, other] : [other, h]
         teachers.push({ ch: h.h, pieces, written, frame: h.fr })
       }
     }
-    return teachers.filter(t => keys.every((k, j) => t.written[j] === k
+    return teachers.filter(t => keys.every((k, j) => t.written[j] === k || t.written[j] === variantBase(k)
       || (1 / C.OVERLAY_INK <= this.ink(k) / Math.max(this.ink(t.written[j]), 1) && this.ink(k) / Math.max(this.ink(t.written[j]), 1) <= C.OVERLAY_INK)))
   }
 
@@ -15360,32 +15937,118 @@ export class Composer {
     return leafTexts(tree).some(leaf => leaf !== EMPTY && this.mayHoldGrass(leaf, seen))
   }
 
-  /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
-   *  from one junction on the curved spine to the other; the closing segment restores the spine. */
-  pigStroke(region) {
-    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
-    const record = this.glyphRecord('豕')
-    if (!record) return null
-    const range = {
-      '2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908': [17, 23],
-      '8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc': [102, 119],
-      '4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814': [21, 24],
-      'e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b': [18, 20],
-    }[outlineDigest(record.p)]
-    if (!range) return null
-    const glyph = partOf(record), contour = glyph.contours[0]
-    const [first, last] = range, ops = contour.ops
+  /** Older synthetic masters turn back at some concave joints. Carry the stem's
+   *  displacement through those joints before cutting either branch. */
+  pigStem(glyph, ranges) {
+    const [stem, ...rest] = glyph.contours, { light, ops } = stem, heavy = stem.heavy.slice()
+    const end = k => ops.slice(0, k).reduce((n, op) => n + 2 * op[1], -2)
+    for (const [first, last] of ranges) {
+      for (const [i, step] of [[end(first), -2], [end(last + 1), 2]]) {
+        const j = i + step
+        if ((light[i] - light[j]) * (heavy[i] - heavy[j]) + (light[i + 1] - light[j + 1]) * (heavy[i + 1] - heavy[j + 1]) >= 0) continue
+        for (const k of [i, i - step]) {
+          heavy[k] = light[k] + heavy[j] - light[j]
+          heavy[k + 1] = light[k + 1] + heavy[j + 1] - light[j + 1]
+        }
+      }
+    }
+    return derived(glyph, [{ ...stem, heavy }, ...rest])
+  }
+
+  /** Replace the branch by a cubic following the stem's incoming and outgoing tangents.
+   *  The detached stroke closes along exactly the same curve in reverse. */
+  splitPigBranch(glyph, [first, last]) {
+    const [contour, ...rest] = glyph.contours, { ops } = contour
     const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
     const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
-    const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
-    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
-      light: kept(contour.light), heavy: kept(contour.heavy) }, ...glyph.contours.slice(1)])
+    const split = points => {
+      const a = start - 2, b = end - 2
+      const radius = Math.hypot(points[b] - points[a], points[b + 1] - points[a + 1]) / 3
+      const handle = (i, j) => {
+        const dx = points[i] - points[j], dy = points[i + 1] - points[j + 1]
+        const scale = radius / (Math.hypot(dx, dy) || 1)
+        return [points[i] + dx * scale, points[i + 1] + dy * scale]
+      }
+      const left = handle(a, a - 2), right = handle(b, b + 2)
+      return [Float64Array.from([...points.slice(0, start), ...left, ...right, ...points.slice(b)]),
+        Float64Array.from([...points.slice(a, end), ...right, ...left, points[a], points[a + 1]])]
+    }
+    const [light, tip] = split(contour.light), [heavy, boldTip] = split(contour.heavy)
+    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['C', 3], ...ops.slice(last + 1)], light, heavy }, ...rest])
+    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1), ['C', 3]], light: tip, heavy: boldTip }])
+    return [body, stroke]
+  }
+
+  /** 𧰧 lacks the middle left branch of 豕. Its lower branch is the second cut.
+   *  Use the same native outline for the source and both cuts. */
+  pigStroke(region, mode = 'middle') {
+    if (this.excluded('㇒') || this.excluded('豕')) return null
+    if (mode !== 'middle') {
+      if (this.excluded('𧰧') || this.rec('𧰧')?.G?.v === 1) return null
+      const sequence = this.sequenceOf('𧰧')
+      if (sequence && sequence !== '㇯豕㇒' && sequence !== '⿸丆⿲丿㇁⿺乀丿') return null
+    }
+    const spec = pigBranches[this.fontStyle], record = this.glyphRecord('豕')
+    if (!spec || record?.v !== 1 || outlineDigest(record.p) !== spec.digest) return null
+    const glyph = partOf(record), lower = mode === 'lower'
+    let body = glyph, stroke
+    if (spec.contours) {
+      // Sans and Serif draw each branch as a whole contour overlapping the stem.
+      const [middle, bottom] = spec.contours
+      body = derived(glyph, glyph.contours.filter((_, i) => i !== middle && !(lower && i === bottom)))
+      stroke = derived(glyph, [glyph.contours[lower ? bottom : middle]])
+    } else {
+      body = this.pigStem(glyph, spec.ranges)
+      const [middle, bottom] = spec.ranges
+      // Work backwards so the first splice cannot move the other junctions.
+      for (const range of (lower ? [middle, bottom] : [middle]).sort((a, b) => b[0] - a[0])) {
+        const [kept, removed] = this.splitPigBranch(body, range)
+        body = kept
+        if (range === (lower ? bottom : middle)) stroke = removed
+      }
+    }
     const target = fitted(glyph.box, region, this.C.STRETCH)
     const result = placed(body, glyph.box, target, this.ink('豕'), 'glyph 豕 minus ㇒')
-    if (!this.separate) return [result]
-    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1)],
-      light: contour.light.slice(start - 2, end), heavy: contour.heavy.slice(start - 2, end) }])
-    return [result, { ...placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕'), cut: true }]
+    if (!this.separate || mode === 'source') return [result]
+    // A whole contour still owns the ink it shares with the stem. It can be
+    // selected as an operand, but applying it as an eraser would notch the stem.
+    const cut = placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕')
+    return [result, { ...cut, cut: true, ...(spec.contours ? { operandOnly: true } : {}) }]
+  }
+
+  /** A series of one or more ㇯ operations on a stroke the export numbers.
+   *  Null means there is no series. An empty list means a requested cut
+   *  is missing, so neither another occurrence nor an ink estimate will do. */
+  numberedStrokes(node, region) {
+    const taken = node[2], indices = []
+    let base = node
+    while (Array.isArray(base) && base[0] === SUBTRACT && base[2] === taken) {
+      indices.push(lastStroke(base) ? -1 : takenIndex(base))
+      base = base[1]
+    }
+    const char = typeof base === 'string' ? base : this.spelled.has(keyOf(base)) ? null : this.bySequence(keyOf(base))
+    if (!char || this.excluded(char)) return null
+    const record = this.glyphRecord(char), glyph = this.glyph(char)
+    if (!record?.lo || !glyph) return null
+    // Keep the original one-based keys, including gaps where no cut was possible.
+    const canonical = STROKE_RECORD_KEY[taken]?.[0] ?? taken, keys = []
+    for (const key of Object.keys(record.lo)) {
+      const [name, suffix] = key.split('@')
+      if (!suffix || !(name === canonical || sameStroke(taken, name))) continue
+      const i = Number(suffix) - 1
+      if (!keys[i] || name === canonical) keys[i] = key
+    }
+    if (!keys.length) return null
+    const names = listing(record, glyph.contours.length, cut => partOf(cut).contours), found = []
+    for (const index of indices.reverse()) {
+      if (Number.isNaN(index)) return []
+      const [key] = keys.splice(index, 1)
+      const match = key && names.at(key)
+      if (!match) return []
+      found.push(match)
+    }
+    const part = withoutNamed(glyph, found, this.stem0[1][0] * 0.4)
+    return part ? [placed(part, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)] : []
   }
 
   /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
@@ -15394,17 +16057,33 @@ export class Composer {
    *  without the strokes most like it (`erased`). */
   subtracted(node, region, atRoot) {
     const children = node.slice(1)
-    const index = takenIndex(node)
-    if (children[0] === '豕' && children[1] === '㇒' && index === 0) {
-      // The left-falling stroke of 𧰧, which every face leaves out alike.
-      const native = this.pigStroke(region) ?? this.less(children, region, 2)
-      if (native) return native
+    const [base, taken] = children, index = takenIndex(node)
+    const single = singleStroke(taken), explicit = single && !lastStroke(node)
+    // ㇯䖝一 names 𭕿. Its missing bar is the start of 𠃍, so taking a whole 一 removes the base.
+    if (keyOf(node) === '㇯䖝一' && !['𭕿', '䖝', '一', '㇯䖝一'].some(ch => this.excluded(ch))) {
+      const cut = this.declaredParts('𭕿', region, atRoot)
+      const glyph = !cut && this.glyph('𭕿')
+      const open = cut?.[0] ?? (glyph && this.place(glyph, region, this.ink('𭕿'), 'glyph 𭕿'))
+      if (open) return [{ ...open, leafSpan: 2 }]
     }
-    // A stroke named once in the character goes from its own outlines, and the rest keeps its shape.
-    const own = index === 0 && typeof children[1] === 'string' && strokesOf(children[1])?.length === 1 ? this.less(children, region, 0) : null
-    const left = own ?? this.toldAs(node, () => this.remainder(node, region, atRoot)) ?? (!Number.isNaN(index) ? this.less(children, region, index) : null)
-      ?? (index === 0 ? this.lessFree(children, region) : null)
-    if (left) {
+    if (this.hosted && !node.note && base === '𧰧' && taken === '㇒') {
+      const native = this.pigStroke(region, 'lower')
+      if (native) {
+        this.tookOut(node, 'cut', '㇒')
+        if (native.length === 1) native[0].leafSpan = leafTexts(node).length
+        return native
+      }
+    }
+    // The hand-cut branch of 豕 is the second left-falling stroke.
+    let left = base === '豕' && taken === '㇒' && index === 1 ? this.pigStroke(region) : null
+    if (this.hosted && single) left ??= this.numberedStrokes(node, region)
+    if (!left && !Number.isNaN(index)) {
+      if (single && index === 0) left ??= this.less(children, region)
+      left ??= this.toldAs(node, () => this.remainder(node, region, atRoot))
+      if (!single) left ??= this.less(children, region, node.note ? index + 1 : 0)
+      if (!explicit && index === 0) left ??= this.lessFree(children, region)
+    }
+    if (left?.length) {
       // One part stands for every leaf of the subtraction. Of several, which leaf each draws is not
       // known, and a span of none keeps them from being counted as a leaf apiece.
       for (const p of left) p.leafSpan = left.length === 1 ? leafTexts(node).length : 0
@@ -15415,7 +16094,11 @@ export class Composer {
       this.approximate.add(SUBTRACT)
       return [...this.node(children[0], region, atRoot), ...this.node(children[1], region).filter(p => p.empty !== undefined)]
     }
-    const out = this.toldAs(node, () => this.erased(node, region, atRoot))
+    // A requested occurrence with no cut must never fall through to a different stroke.
+    const missing = left?.length === 0 || explicit || Number.isNaN(index)
+    if (missing) this.tookOut(node, 'none', '')
+    const out = missing ? this.node(base, region, atRoot)
+      : this.toldAs(node, () => this.erased(node, region, atRoot))
     for (const p of out) p.leafSpan = out.length === 1 ? leafTexts(node).length : 0
     return out
   }
@@ -15471,11 +16154,6 @@ export class Composer {
     const glyph = char && !this.excluded(char) ? this.glyph(char) : null
     const grass = glyph && taken.length === 1 && GRASS.has(taken[0]) ? withoutGrass(glyph, true) : null
     if (grass?.length) return [placed(derived(glyph, grass, glyph.box), glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
-    if (glyph && indexed && strokes?.length === 1) {
-      const named = namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { index: indices[0] })
-      const part = this.hosted && named && withoutNamed(glyph, named, this.stem0[1][0] * 0.4)
-      if (part) return [placed(part, glyph.box, fitted(glyph.box, region, this.C.STRETCH), this.ink(char), `glyph ${char}`)]
-    }
     if (glyph && strokes && !indexed) for (const by of ['name', 'shape', 'ink']) {
       const left = this.erase(char, strokes, by)
       if (!left) continue
@@ -15561,7 +16239,7 @@ export class Composer {
       if (by === 'name') {
         const found = this.hosted && namedStrokes(listing(this.glyphRecord(char), glyph.contours.length, cut => partOf(cut).contours), strokes, glyph.contours, { first })
         const part = found && withoutNamed(glyph, found, thin)
-        return part ? { part, how: found.every(at => at.how === 'exact') ? 'exact' : 'similar', near: found.some(at => at.near), took: found.map(at => at.name.replace(/@(\d+)$/, '[$1]')).join('') } : null
+        return part ? { part, how: found.every(at => at.how === 'exact') ? 'exact' : 'similar', near: found.some(at => at.near), took: found.map(at => at.name.replace(/@(\d+)$/, (_, k) => `[${k - 1}]`)).join('') } : null
       }
       const found = by === 'shape' ? shapedStrokes(glyph, strokes, first) : inkStrokes(glyph, strokes, this.stem0[0][0], first)
       const whole = found?.flatMap(at => at.at ?? [])
@@ -15719,7 +16397,7 @@ export class Composer {
         const strokes = taken.map(strokesOf)
         if (!strokes.every(Boolean)) return null
         // Of several alike the one goes that goes where the operand stands alone.
-        const first = typeof plain[i] === 'string' && taken.every(part => this.count(plain[i], keyOf(part)) > 0)
+        const first = !taken.some(singleStroke) && typeof plain[i] === 'string' && taken.every(part => this.count(plain[i], keyOf(part)) > 0)
         const found = namedStrokes(names, strokes.flat(), glyph.contours, { allowed: touches => touches.every(k => entry.k.includes(k)), first })
         const inside = derived(glyph, entry.k.map(k => glyph.contours[k]), piece.box)
         part = found && withoutNamed(inside, found.map(at => ({ ...at, touches: at.touches.map(k => entry.k.indexOf(k)) })), this.stem0[1][0] * 0.4)
@@ -15781,10 +16459,10 @@ export class Composer {
   remainder(node, region, atRoot = false) {
     const taken = []
     let base = node
-    while (Array.isArray(base) && base[0] === SUBTRACT) { taken.unshift([base[2], takenIndex(base)]); base = base[1] }
+    while (Array.isArray(base) && base[0] === SUBTRACT) { taken.unshift([base[2], takenIndex(base), lastStroke(base)]); base = base[1] }
     if (typeof base !== 'string' || this.excluded(base) || taken.some(([, index]) => Number.isNaN(index))) return null
     const sequence = this.sequenceOf(base), glyph = this.glyph(base)
-    if (!sequence || !glyph) return null
+    if (!sequence) return null
     let tree
     try { tree = this.parse(sequence) } catch { return null }
     if (!Array.isArray(tree)) return null
@@ -15800,11 +16478,16 @@ export class Composer {
       if (Array.isArray(at)) at.slice(1).forEach((child, i) => number(child, at[0], i, `${path}.${i}`))
     }
     tree.slice(1).forEach((child, i) => number(child, tree[0], i, `${i}`))
-    for (const [part, index] of taken) {
-      const [next, found] = this.without(tree, keyOf(part), part, index)
+    const removed = new Map()
+    for (const [part, index, last] of taken) {
+      const key = keyOf(part), gone = removed.get(key) ?? 0
+      const skip = last ? Math.max(0, this.count(base, key) - gone - 1) : index
+      removed.set(key, gone + 1)
+      const [next, found] = this.without(tree, key, part, skip)
       if (!found) return null
       tree = next
     }
+    if (!glyph) return this.opened(tree, region, atRoot)
     // The character whole is set in the region as its glyph is; each part keeps its place in that.
     const frame = fitted(glyph.box, region ?? this.face, this.C.STRETCH)
     const out = []
@@ -15826,10 +16509,10 @@ export class Composer {
     if (tree.slice(1).every((child, i) => draw(child, tree[0], i, `${i}`))) return out
     // The character's own glyph without what KanjiVG names so comes before a drawing of what is
     // left of its description, as `Composer._without` has it.
-    const named = taken.length === 1 ? this.less([base, taken[0][0]], region ?? this.face, taken[0][1]) : null
+    const named = taken.length === 1 && !singleStroke(node[2]) ? this.less([base, node[2]], region ?? this.face, node.note ? takenIndex(node) + 1 : 0) : null
     if (named) return named
     // A stroke of the character's own goes from its outlines, and the rest keeps its shape.
-    const strokes = taken.map(([part, index]) => index === 0 ? strokesOf(part) : null)
+    const strokes = taken.map(([part, index]) => index === 0 && !singleStroke(part) ? strokesOf(part) : null)
     if (strokes.every(Boolean)) for (const by of ['name', 'shape']) {
       const left = this.erase(base, strokes.reverse().flat(), by, 0, true)
       // Of strokes named alike the first is the one a description without an index means.
@@ -15968,6 +16651,9 @@ export class Composer {
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
     // A frame that its own strokes fill has no openings to share: `filledFrame` makes the room.
     if (FILLED_FRAMES.has(run.base) && run.slots[0].op === '⿵' && run.slots[0].index === null) return null
+    // 辶 has only one true ⿺ room (its other gap is the tiny nook under its dot); nested unnumbered ⿺ on 辶
+    // belongs to `respelled` (`⿺辶⿰AB`), not `sharedRooms`.
+    if (run.base === '辶' && run.slots.every(s => s.op === '⿺' && s.index === null)) return null
     const lower = yuLowerCorner(run)
     if (lower && this.ruleOn('yu-stroke-frame')) {
       const joined = jyuCorners(this, run, region, lower)
