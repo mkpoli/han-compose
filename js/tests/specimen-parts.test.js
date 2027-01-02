@@ -8,6 +8,7 @@ import { character, files, records, shardOf, shards } from './fixtures/small-exp
 import jyuFrames from './fixtures/jyu-frame.json' with { type: 'json' }
 // Kureedo Full (SIL OFL, export ce3eaafda8f9) supplies separate strokes.
 import pen from './fixtures/jyu-pen.json' with { type: 'json' }
+import frames from '../data/bow-frame.json' with { type: 'json' }
 import { Composer, designedSources } from '../src/compose.js'
 import { containsSpecimen, specimenFor } from '../src/specimen-parts.js'
 
@@ -177,3 +178,67 @@ it('keeps the empty lower slot clear of the Pen writing tip', async () => {
       Math.floor(i / 1000) >= y && Math.floor(i / 1000) < y + h)).toBe(false)
   }
 })
+
+function connected(mask, size) {
+  const ink = mask.slice()
+  const stack = [ink.findIndex(Boolean)]
+  if (stack[0] < 0) return false
+  while (stack.length) {
+    const i = stack.pop()
+    if (!ink[i]) continue
+    ink[i] = 0
+    for (const j of [i - size, i + size, i - 1, i + 1]) if (ink[j]) stack.push(j)
+  }
+  return !ink.some(Boolean)
+}
+
+for (const [fontStyle, face] of Object.entries(frames)) {
+  it(`closes both turns of 弓 around 囗 in ${fontStyle} (#1053)`, async () => {
+    const sequence = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
+    const manifest = {
+      ...JSON.parse(files['manifest.json']), style: fontStyle,
+      composer: { font_sha256: { [face.font]: face.sha256 } },
+    }
+    const data = { ...files, 'manifest.json': JSON.stringify(manifest) }
+    const src = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
+    const preview = await sketch(src, sequence, { fontStyle })
+    const drawing = await compose(src, sequence, { fontStyle, separate: true })
+    expect(drawing.parts).toHaveLength(6)
+    const [bow, foot, box, ...strokes] = drawing.parts
+    expect(bow.origin).toStartWith('components 囗')
+    expect(preview.map(p => p.box)).toEqual(drawing.parts.map(p => p.box))
+    expect(box.box[2]).toBeGreaterThan(foot.box[2] * 0.6)
+    expect(box.box[3]).toBeGreaterThan(foot.box[3] * 0.4)
+    const mask = parts => pathMask(parts.map(p => p.d).join(''), 512)
+    const frame = mask([bow, foot]), inner = mask([box]), crossing = mask(strokes)
+    expect(connected(mask([bow]), 512)).toBe(true)
+    expect(connected(frame, 512)).toBe(true)
+    expect(connected(crossing, 512)).toBe(true)
+    if (fontStyle === 'sans') {
+      // The inner box closes flush and all four gaps around it and the turns stay open.
+      const rows = Array.from({ length: 512 }, (_, y) => inner.slice(512 * y, 512 * (y + 1))).filter(row => row.some(Boolean))
+      expect(rows[0]).toEqual(rows.at(-1))
+      expect(rows[0].filter(Boolean)).toHaveLength(rows[0].lastIndexOf(1) - rows[0].indexOf(1) + 1)
+      const center = Array.from({ length: 512 }, (_, y) => frame[y * 512 + 256] || inner[y * 512 + 256])
+      const edges = center.flatMap((v, i) => i && v !== center[i - 1] ? [i] : [])
+      expect(edges).toHaveLength(12)
+      const gaps = [1, 3, 5, 9].map(i => edges[i + 1] - edges[i])
+      expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(3)
+    }
+    const [first, second, dot] = strokes.map(p => mask([p]))
+    expect(first.some((v, i) => v && second[i])).toBe(false)
+    for (const fall of [first, second]) expect(fall.some((v, i) => v && dot[i])).toBe(true)
+    expect(strokes[0].box[1]).toBeLessThan(strokes[1].box[1])
+    expect(inner.some((v, i) => v && (frame[i] || crossing[i]))).toBe(false)
+    const whole = await compose(src, sequence, { fontStyle })
+    expect(whole.d).toBe(drawing.d)
+    const donors = new Set(face.parts.flatMap(p => [...p.donors]))
+    for (const key of ['弓', '𠃊', '丿', '⿻弓𠃊', '⿰丿丿', ...donors]) {
+      await expect(compose(src, sequence, { fontStyle, exclude: [key] })).rejects.toThrow('No primary strokes')
+    }
+    manifest.composer.font_sha256[face.font] = 'other'
+    data['manifest.json'] = JSON.stringify(manifest)
+    const other = createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null)
+    await expect(compose(other, sequence, { fontStyle })).rejects.toThrow('No primary strokes')
+  })
+}

@@ -1,12 +1,17 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { Composer, designedSources, near, sweptPart } from '../src/compose.js'
-import { derived, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
+import { derived, grown, raster, partOf, pathMask, placed, pathRings, pointsBox, svgPath } from '../src/geometry.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { constants, files, layout, records, shards } from './fixtures/small-export.js'
+
 // Noto Sans CJK JP 2.004, SIL OFL 1.1. The enclosing 克 and its 口 counter come from 尅.
 import keDonor from './fixtures/sans-ke.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 克 contours [0, 1] from 尅, plus 兆.
 import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
+// Nôm Na Tống 5.20 (SIL OFL 1.1). Native 連, 牟, 和 and 副 for 𰺿.
+import cartDonors from './fixtures/woodblock-cart.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 尺 contours [0, 2] from 咫, plus 日.
 import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
@@ -709,4 +714,137 @@ describe('Woodblock ⿵几 enclosure', () => {
     expect(inner.box[0]).toBeGreaterThan(frame.box[0] + frame.box[2] * 0.15)
     expect(inner.box[0] + inner.box[2]).toBeLessThan(frame.box[0] + frame.box[2] * 0.78)
   })
+})
+
+it('never falls back to foreign v=0 glyphs or hosts in Fangsong and composes 𰺿 / ⿺𰺿口 / ⿺𰺿刂 natively (#1003)', async () => {
+  const nativeBox = (x0, y0, x1, y1) => ({
+    b: [x0, y0, x1, y1],
+    v: 1,
+    p: [['MLLL', Buffer.from(new Int16Array([x0 * 4, y0 * 4, x1 * 4, y0 * 4, x1 * 4, y1 * 4, x0 * 4, y1 * 4]).buffer).toString('base64'), '']],
+  })
+  const foreignJigmo = { ...nativeBox(40, -50, 960, 840), v: 0, f: 1 }
+  const jujakHangul = { ...nativeBox(100, 0, 900, 800), v: 0, k: 1 }
+  const bundledHangul = { ...nativeBox(100, 0, 900, 800), v: 0, bundled: true }
+  const src = source({
+    '𰺿': { G: foreignJigmo },
+    '仮': { G: foreignJigmo },
+    '辶': { G: nativeBox(40, -40, 960, 820) },
+    '十': { G: nativeBox(150, 100, 850, 800) },
+    '日': { G: nativeBox(200, 100, 800, 750) },
+    '厶': { G: nativeBox(200, 100, 800, 700) },
+    '口': { G: nativeBox(180, 120, 820, 760) },
+    '刂': { G: nativeBox(300, 60, 760, 820) },
+    '㐅': { G: foreignJigmo, ink: 4188 },
+    '乂': { G: nativeBox(60, -80, 950, 750), ink: 3975 },
+    '夊': { G: foreignJigmo, ink: 5818 },
+    '夂': { G: nativeBox(80, -90, 920, 780), ink: 5397 },
+    '가': { G: jujakHangul },
+    '나': { G: bundledHangul },
+  })
+  // Jujak Batang Hangul companion remains allowed in Fangsong; bundled Sans Hangul is rejected.
+  await compose(src, '가', { fontStyle: 'fangsong' })
+  await compose(src, '나', { fontStyle: 'fangsong' }).catch(() => {})
+  await compose(src, '㐅', { fontStyle: 'fangsong' })
+  await compose(src, '夊', { fontStyle: 'fangsong' })
+  for (const sequence of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
+    await compose(src, sequence, { fontStyle: 'fangsong' })
+    const c = new Composer(src.store(), { fontStyle: 'fangsong' })
+    expect(c.glyphRecord('𰺿')).toBeNull()
+    expect(c.glyphRecord('가')).not.toBeNull()
+    expect(c.glyphRecord('나')).toBeNull()
+    expect(c.ink('㐅')).toBe(3975)
+    expect(c.ink('夊')).toBe(5397)
+    expect(c.cutOf({ h: '仮', v: 0, k: [0], b: [40, -50, 960, 840] })).toBeNull()
+    expect(c.pieceOf({ h: '仮', v: 0, k: [0], b: [40, -50, 960, 840] }).contours).toHaveLength(0)
+    const parts = c.compose(sequence)
+    expect(parts.length).toBeGreaterThanOrEqual(4)
+    expect(parts.every(p => !p.origin.includes('𰺿'))).toBe(true)
+    expect(parts.every(p => p.part.contours.every(ct => !ct.foreign))).toBe(true)
+  }
+})
+
+const f7FangsongDir = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/fangsong-bb67056')
+it.if(existsSync(join(f7FangsongDir, 'manifest.json')))('composes 𰺿, ⿺𰺿口, and ⿺𰺿刂 from real Zhuque Fangsong outlines with clear separation (#1003)', async () => {
+  const f7Src = createSource(async file => {
+    const p = join(f7FangsongDir, file)
+    if (!existsSync(p)) return null
+    const bytes = readFileSync(p)
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  })
+  await f7Src.ready()
+  for (const seq of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
+    const out = await compose(f7Src, seq, { fontStyle: 'fangsong', separate: true })
+    expect(out.parts.length).toBeGreaterThanOrEqual(3)
+    expect(out.parts.every(p => !p.origin.includes('𰺿'))).toBe(true)
+    if (seq !== '𰺿') {
+      const inner = out.parts.at(-1)
+      const frame = out.parts.slice(0, -1)
+      const zhuanRight = Math.max(...out.parts.slice(1, -1).map(p => p.box[0] + p.box[2]))
+      expect(inner.box[0]).toBeGreaterThanOrEqual(zhuanRight - 40)
+      expect(inner.box[2]).toBeGreaterThan(150)
+      expect(inner.box[3]).toBeGreaterThan(350)
+      const innerMask = pathMask(inner.d, 256)
+      const frameMask = pathMask(frame.map(p => p.d).join(''), 256)
+      expect(innerMask.some((ink, i) => ink && frameMask[i])).toBe(false)
+    }
+  }
+  const wu = await compose(f7Src, '㐅', { fontStyle: 'fangsong', separate: true })
+  expect(wu.parts.map(p => p.origin)).toEqual(['glyph 㐅'])
+  expect(wu.parts[0].d).toBe((await compose(f7Src, '乂', { fontStyle: 'fangsong' })).d)
+})
+
+describe('Woodblock 𰺿 (#1003)', () => {
+  const options = { fontStyle: 'woodblock', separate: true }
+  it('fits a smaller face and places the cart inside a nested cell', async () => {
+    const src = source(cartDonors)
+    await compose(src, '⿺𰺿口', options)
+    const c = new Composer(src.store(), { ...options, face: [0, 0, 500, 500] })
+    const cart = c.compose('𰺿')
+    expect(cart[0].target[2]).toBeLessThan(500)
+    expect(cart[0].target[2]).toBeGreaterThan(475)
+    const nested = c.node(['⿺', '𰺿', '口'], [100, 120, 375, 450])
+    expect(nested[0].target[0]).toBeCloseTo(100)
+    expect(nested[0].target[2]).toBeCloseTo(375)
+    expect(nested[1].target[3]).toBeCloseTo(450)
+  })
+
+  it('rejects excluded, foreign or mismatched cuts', async () => {
+    for (const [donor, exclude] of [[cartDonors.連.G, ['牟']], [{ ...cartDonors.連.G, v: 0 }, []], [cartDonors.牟.G, []]]) {
+      const src = source({ ...cartDonors, 連: { G: donor }, 𰺿: { G: { ...cartDonors.連.G, v: 0 } } })
+      await expect(compose(src, '𰺿', { ...options, exclude })).rejects.toThrow('Missing native Woodblock cuts')
+    }
+  })
+
+  for (const sequence of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
+    it(`keeps the four counters together and the foot clear in ${sequence}`, async () => {
+      const src = source(cartDonors)
+      const preview = await sketch(src, sequence, options)
+      const { d, parts } = await compose(src, sequence, options)
+      expect((await compose(source(cartDonors), sequence, { fontStyle: 'woodblock' })).d).toBe(d)
+      const [walk, top, base, side] = parts
+      expect(parts.map(p => p.leaf)).toEqual(sequence === '𰺿' ? [0, 0, 0] : [0, 0, 0, 1])
+      expect(preview.length).toBe(side ? 2 : 1)
+      const counters = pathRings(top.d)
+      expect(counters).toHaveLength(5)
+      // Both upper counters have a short bevel and a level roof.
+      for (const ring of [counters[1], counters[3]]) {
+        const xs = [], ys = []
+        for (let i = 0; i < ring.length; i += 2) { xs.push(ring[i]); ys.push(ring[i + 1]) }
+        const roof = xs.filter((_, i) => ys[i] === Math.max(...ys))
+        const span = (values) => Math.max(...values) - Math.min(...values)
+        expect(span(roof) / span(xs)).toBeCloseTo(0.89, 1)
+      }
+      const overlap = (a, b) => {
+        const mask = pathMask(a, 512)
+        return pathMask(b, 512).some((ink, i) => ink && mask[i])
+      }
+      expect(overlap(top.d, base.d)).toBe(true)
+      expect(overlap(walk.d, top.d + base.d)).toBe(false)
+      if (side) {
+        expect(side.box).toEqual(preview[1].box)
+        expect(side.box[0] - Math.max(right(top), right(base))).toBeGreaterThan(30)
+        expect(overlap(walk.d, side.d)).toBe(false)
+      }
+    })
+  }
 })

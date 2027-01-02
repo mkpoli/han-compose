@@ -24,7 +24,7 @@ def test_foreign_is_a_character_only_a_fallback_of_another_design_draws(kindred:
 @pytest.fixture(scope="module")
 def fangsong() -> compose.Composer:
     style = compose.STYLES["fangsong"]
-    if not all((cache_root() / "fonts" / source.file).exists() for source in (style.font, *style.fallbacks)):
+    if not (cache_root() / "fonts" / style.font.file).exists():
         pytest.skip("The Fangsong fonts are not cached.")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import compose_ids
@@ -32,8 +32,29 @@ def fangsong() -> compose.Composer:
     return compose_ids._composer("fangsong")
 
 
-@pytest.mark.parametrize(("sequence", "char"), [("⿱雨龍", "靇"), ("⿺走馬", "𧽙"), ("⿰虫⿱艹魚", "䔡")])
-def test_a_character_only_jigmo_draws_is_composed_in_zhuque(fangsong: compose.Composer, sequence: str, char: str) -> None:
-    assert fangsong.font.has(char) and not fangsong.font.own(char)
+@pytest.mark.parametrize(("sequence", "char"), [("⿱雨龍", "靇"), ("⿺走馬", "𧽙"), ("⿰虫⿱艹魚", "䔡"), ("⿺辶叀", "𰺿"), ("⿺𰺿口", "𰺿"), ("⿺𰺿刂", "𰺿")])
+def test_fangsong_never_falls_back_to_jigmo_and_composes_in_zhuque(fangsong: compose.Composer, sequence: str, char: str) -> None:
+    assert not fangsong.font.has(char) and not fangsong.font.own(char)
     drawn = fangsong.compose(sequence)
+    assert drawn
     assert all(fangsong.font.own(part.origin.split()[-1]) for part in drawn)
+
+
+@pytest.mark.parametrize("sequence", ["𰺿", "⿺𰺿口", "⿺𰺿刂"])
+def test_woodblock_cart(sequence: str) -> None:
+    if not (cache_root() / "fonts" / compose.STYLES["woodblock"].font.file).exists():
+        pytest.skip("Nôm Na Tống is not cached.")
+    font = compose.Font.of("woodblock")
+    walk, head, base, *side = compose.Composer(font, {}).compose(sequence)
+    assert all(font.own(p.origin.split()[-1]) and p.fixed for p in [walk, head, base, *side])
+    assert len(head.part.contours) == 5
+    for counter in (head.part.contours[1], head.part.contours[3]):
+        x, y = counter.light.T
+        roof = x[y == max(y)]
+        assert (max(roof) - min(roof)) / (max(x) - min(x)) == pytest.approx(0.89, abs=0.03)
+    assert (compose.raster([head], 512) & compose.raster([base], 512)).any()
+    assert not (compose.raster([walk], 512) & compose.raster([head, base, *side], 512)).any()
+    if sequence != "𰺿":
+        assert side[0].target[0] - max(head.target[2], base.target[2]) > 30
+    with pytest.raises(LookupError, match="Missing native Woodblock cuts"):
+        compose.Composer(font, {}, exclude={"牟"}).compose(sequence)
