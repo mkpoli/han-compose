@@ -1,9 +1,4 @@
-"""Build Regular Kai's paired Latin outlines (`data/sources/regular-latin/outlines.json.gz`).
-
-TW-Kai's built-in Latin is a narrow, high-contrast serif that clashes with its brush Kai strokes.
-Yuji Syuku (The Yuji Project Authors, SIL OFL 1.1) draws upright, brush-calligraphic Latin whose
-terminals, modulation and weight match TW-Kai.
-"""
+"""Build the matched Latin outlines (OFL Fraunces) for Regular Kai."""
 
 from __future__ import annotations
 
@@ -18,6 +13,7 @@ from pathlib import Path
 import numpy as np
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -25,10 +21,12 @@ sys.path.insert(0, str(ROOT / "src"))
 from han_compose import compose as C
 from han_compose import web_export as W
 
-FONT_NAME = "YujiSyuku-Regular.ttf"
-FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/yujisyuku/YujiSyuku-Regular.ttf"
-FONT_SHA256 = "82728ebafc8c97391e2dab633414a806f344b8e4e2227d307179f07b548fca61"
+FONT_NAME = "Fraunces[SOFT,WONK,opsz,wght].ttf"
+FONT_URL = "https://github.com/google/fonts/raw/main/ofl/fraunces/Fraunces%5BSOFT%2CWONK%2Copsz%2Cwght%5D.ttf"
+FONT_SHA256 = "177ff6c0f14e5550a3c624247cd1189611d4eb65d000b14944c63d967958abbb"
 LICENCE = "SIL OFL 1.1"
+AXES = {"opsz": 24, "SOFT": 100, "wght": 215}
+OPTICAL_SCALE = 0.94
 RANGES = ((0x0021, 0x007E), (0x00A1, 0x00FF))
 OUT = ROOT / "data" / "sources" / "regular-latin" / "outlines.json.gz"
 
@@ -54,10 +52,10 @@ def contour_length(light: np.ndarray) -> float:
 
 
 def build(font_path: Path) -> dict:
-    tt = TTFont(font_path)
+    tt = instantiateVariableFont(TTFont(font_path), AXES, inplace=False)
     gs = tt.getGlyphSet()
     cmap = tt.getBestCmap()
-    scale = C.EM / tt["head"].unitsPerEm
+    scale = OPTICAL_SCALE * C.EM / tt["head"].unitsPerEm
     default_stem = C.STYLES["regular"].stem_curve
     records: dict[str, dict] = {}
 
@@ -98,6 +96,7 @@ def build(font_path: Path) -> dict:
             records[ch] = {
                 "k": ch,
                 "G": {"v": 1, **W.part_record(part)},
+                "os": OPTICAL_SCALE,
                 "ink": round(ink, 1),
                 "o": len(contours),
                 "nl": len(contours),
@@ -111,7 +110,9 @@ def build(font_path: Path) -> dict:
                 "sha256": FONT_SHA256,
                 "url": FONT_URL,
                 "license": LICENCE,
-                "face": "regular",
+                "axes": AXES,
+                "optical_scale": OPTICAL_SCALE,
+                "faces": ["regular"],
             }
         ],
         "records": records,
@@ -119,7 +120,7 @@ def build(font_path: Path) -> dict:
 
 
 def main() -> None:
-    cache = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/tmp/kai-latin-audition")
+    cache = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("/tmp/fraunces-build")
     font_path = fetch_font(cache)
     payload = build(font_path)
     OUT.parent.mkdir(parents=True, exist_ok=True)
