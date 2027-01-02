@@ -80,6 +80,8 @@ export declare class Composer {
     _forced: Map<any, any>;
     /** @type {boolean | undefined} Whether this face's own 艹 splits its head (`splitGrass`). */
     _splitGrass: boolean | undefined;
+    /** How many drawings of a part beside its dot the one at work is nested in (`dotHeld`). */
+    dotsDeep: number;
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
     _hostGrass: WeakMap<object, Map<string, boolean>>;
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
@@ -731,6 +733,11 @@ export declare class Composer {
     /** The parts drawing `node` in `region`, with the correction its description carries, where the
      *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
     node(node: any, region: any, atRoot?: boolean, sideBySide?: boolean): any;
+    /** The `parts` of a part and the dot it holds at a corner (⿺光丶, ⿸中丶), the dot kept the size of one and the
+     *  other part the size it has alone (`dotSeat`). */
+    dotHeld(node: any, parts: any, region: any, atRoot: any): any;
+    /** The drawing `dotHeld` asks for, `own` the face's own dot. */
+    dotSeated([op, held, char]: [any, any, any], parts: any, own: any, region: any, atRoot: any): any;
     /** The parts a nested construct draws `node` with in `region`: null for a description that is no
      *  such construct, and for one left to the composer, where a glyph it is drawn from is excluded or
      *  missing or the export draws another. */
