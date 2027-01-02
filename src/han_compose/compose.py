@@ -712,18 +712,18 @@ def _jian_variants_data() -> dict[str, list[dict]]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-_JIAN_OPS_RE = re.compile(r"M|L|Q(\d+)(\*?)")
+_PACKED_OPS_RE = re.compile(r"M|L|Q(\d+)(\*?)")
 
 
-def _decode_jian_part(record: dict) -> Part:
-    """Decode one `web_export.part_record` entry from `jian-variants.json` into a native `Part`."""
+def _decode_packed_part(record: dict) -> Part:
+    """Decode a quadratic `web_export.part_record` as a native part."""
     import base64
 
     width = tuple(float(v) for v in record["w"]) if "w" in record else None
     contours: list[Contour] = []
     for ops_str, light_b64, delta_b64 in record["p"]:
         ops: list[tuple[str, int, bool]] = []
-        for match in _JIAN_OPS_RE.finditer(ops_str):
+        for match in _PACKED_OPS_RE.finditer(ops_str):
             tok = match.group(0)
             if tok == "M":
                 ops.append(("moveTo", 1, False))
@@ -744,7 +744,7 @@ def _jian_variant_part(style: str, char: str) -> Part | None:
     pair = _jian_variants_data().get(style)
     if not pair or len(pair) < 2:
         return None
-    return _decode_jian_part(pair[0 if char == "幵\U000e0102" else 1])
+    return _decode_packed_part(pair[0 if char == "幵\U000e0102" else 1])
 
 
 @cache
@@ -1504,6 +1504,26 @@ def _decode_mao_variant(record: dict) -> Part:
     return Part(contours)
 
 
+_EXTENSIONS = frozenset("𪜀𱺵𢀛𤍾𡥦𠮚𭰏")
+
+
+@cache
+def _extension_forms() -> dict:
+    data = json.loads(Path(__file__).with_name("extension-forms.json").read_text(encoding="utf-8"))
+    # The browser already keeps the four editable cuts of 爨 in reading order.
+    path = ROOT / "js" / "src" / "cuan-forms.json"
+    cuan = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    for style in ("regular", "pen-writing"):
+        face = data[style]
+        layers = []
+        if style in cuan:
+            for ch, group in zip("𦥑同冖𤍾", cuan[style]["groups"], strict=True):
+                face["forms"]["爨" + ch] = {**group, "donors": "爨"}
+                layers.append([ch, "爨" + ch])
+        face["layouts"]["⿱⿱⿴𦥑同冖𤍾"] = layers or [["爨", "爨"]]
+    return data
+
+
 class Font:
     """A style's variable font with a `wght` axis, read at weight 400 and at the style's `heavy`, and
     static fonts that draw what it lacks: a glyph from one of those has one set of points, and its
@@ -1629,17 +1649,26 @@ class Font:
         pair = _mao_variants().get(self.style.name)
         return pair[0 if char == "冒\U000E0101" else 1] if pair else None
 
+    @cached_property
+    def extension_forms(self) -> dict:
+        face = _extension_forms().get(self.style_name)
+        return face if face and face["sha256"] == self.sha256 else {}
+
+    def extension(self, char: str) -> dict | None:
+        if char in _EXTENSIONS and self._name(char) is None:
+            return self.extension_forms.get("forms", {}).get(char)
+        return None
+
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
         return (self._name(char) is not None
                 or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None)
+                or _jian_variant_part(self.style_name, char) is not None
+                or self.extension(char) is not None)
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None):
+        if self.own(char):
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1649,10 +1678,7 @@ class Font:
 
     def has(self, char: str) -> bool:
         char = full_form(char) or char
-        return (self._name(char) is not None
-                or self._mao_variant(char) is not None
-                or _jian_variant_part(self.style_name, char) is not None
-                or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks)))
+        return self.own(char) or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
 
     @cached_property
     def sha256(self) -> str:
@@ -1663,7 +1689,7 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None:
+        if self._name(char) is not None or self.extension(char) is not None:
             return self.sha256
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1685,6 +1711,8 @@ class Font:
         elif name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
             self._parts[char] = native_jian
             return native_jian
+        elif name is None and (extension := self.extension(char)) is not None:
+            part = _decode_packed_part(extension)
         elif name is None and len(char) == 1:
             for fallback in self.fallbacks:
                 if ord(char) in fallback.cmap:
@@ -5362,6 +5390,33 @@ class Composer:
                max(p.target[2] for p in rest), max(p.target[3] for p in rest))
         return [*kept, Placed(body, body.box, box, native=0.0, origin=f"construct {spec['host']} {spec['keep']}")]
 
+    def _extension_layout(self, sequence: str) -> list[Placed] | None:
+        """Use the same crown and cuts as the browser, retaining editable operands."""
+        if _EXTENSIONS.isdisjoint(sequence) or not isinstance(self.font, Font):
+            return None
+        data = self.font.extension_forms
+        layout = data.get("layouts", {}).get(sequence)
+        if len(sequence) == 1 and self.font.extension(sequence):
+            layout = [[sequence, sequence]]
+        if not layout:
+            return None
+        if sequence in self.exclude or not self.exclude.isdisjoint(sequence):
+            raise LookupError(f"Excluded operand of {sequence}")
+        result = []
+        for name, source, *fit in layout:
+            rec = data["forms"].get(source)
+            if name in self.exclude or (rec and not self.exclude.isdisjoint(rec["donors"])):
+                raise LookupError(f"Excluded component of {sequence}")
+            part = (_decode_packed_part(rec) if rec and len(source) > 1
+                    else self._raw_own_glyph(source))
+            if part is None:
+                raise LookupError(f"No primary outline for {source}")
+            target = tuple(fit[0]) if fit else part.box
+            weight = tuple(fit[1]) if self.weighted and len(fit) > 1 else (0, 0)
+            result.append(Placed(part, part.box, target, weight=weight, native=self.ink("", part),
+                                 origin=f"glyph {name}", fixed=True))
+        return result
+
     def compose(self, sequence: str) -> list[Placed]:
         """The parts that draw `sequence`, with the loose marks written after it (⿰木口́): a mark
         beside the drawing takes a margin the character shrinks out of, and none takes part in its
@@ -5375,6 +5430,8 @@ class Composer:
         if marks:
             from .marks import marked
             return marked(self, key(tree), marks)
+        if (extension := self._extension_layout(sequence)) is not None:
+            return extension
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
@@ -5917,6 +5974,9 @@ class Composer:
         stroke, char = char, self._face_stroke(char)
         if self._mao_donor_excluded(char):
             return None
+        if char in _EXTENSIONS and isinstance(self.font, Font) and (record := self.font.extension(char)):
+            if self._excludes_leaf(char) or any(self._excludes_leaf(ch) for ch in record["donors"]):
+                return None
         if char in ("幵\U000e0102", "幵\U000e0103") and self.font._name(char) is None:
             rising = char == "幵\U000e0102"
             takes_foot = self._style_name != "woodblock" or not rising
