@@ -10,6 +10,14 @@ const mask = parts => fill(groupRings(parts, 32), 192, bounds(parts))
 const draw = glyph => placed(glyph, glyph.box, glyph.box, 0, 'glyph')
 const hosts = [['月', '有'], ['冂', '冇'], ['巾', '布'], ['工', '左'], ['口', '右'], [['⿰', '丨', '子'], '存']]
 
+function expectBarClearance(frame, held) {
+  for (let x = 100; x < 140; x++) {
+    const col = Array.from({ length: 192 }, (_, y) => y * 192 + x)
+    const roof = col.findIndex(i => held[i])
+    if (roof >= 0) expect(roof - col.findLastIndex(i => frame[i])).toBeGreaterThan(3)
+  }
+}
+
 for (const [style, records] of Object.entries(faces)) {
   const composer = { fontStyle: style, exclude: new Set(), glyphRecord: ch => records[ch] }
   const original = () => [draw(partOf(records.有)), draw(partOf(records.用))]
@@ -39,6 +47,18 @@ for (const [style, records] of Object.entries(faces)) {
       bounds(parts).forEach((v, i) => expect(v).toBeCloseTo(before[i], 5))
     }
   })
+  test(style + ' joins 用 and 月 only to the left sweep of 龵', () => {
+    for (const inner of '用月') {
+      const parts = original(), box = bounds(parts)
+      fitHand(composer, ['⿸', '龵', inner], parts)
+      const [frame, held] = parts.map(p => fill(groupRings([p], 32), 192, box))
+      const joint = []
+      held.forEach((ink, i) => { if (ink && frame[i]) joint.push(i) })
+      expect(joint.length).toBeGreaterThan(8)
+      expect(joint.every(i => i % 192 < 96)).toBe(true)
+      expectBarClearance(frame, held)
+    }
+  })
   test(style + ' places 用, open and flat components under the hand', () => {
     for (const inner of '用𠘨且角日土火') {
       const tree = ['⿸', '𠂇', inner], parts = original()
@@ -51,11 +71,7 @@ for (const [style, records] of Object.entries(faces)) {
       const frame = fill(groupRings(parts.slice(0, 1)), 192, bounds(parts))
       const held = fill(groupRings(parts.slice(1)), 192, bounds(parts))
       if (inner === '且' || inner === '角') expect(held.some((ink, i) => ink && frame[i])).toBe(false)
-      for (let x = 100; x < 140; x++) {
-        const col = Array.from({ length: 192 }, (_, y) => y * 192 + x)
-        const roof = col.findIndex(i => held[i])
-        if (roof >= 0) expect(roof - col.findLastIndex(i => frame[i])).toBeGreaterThan(3)
-      }
+      expectBarClearance(frame, held)
     }
   })
 }

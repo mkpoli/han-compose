@@ -29,6 +29,14 @@ def ink(parts, bounds):
     return C.fill(rings, 192, bounds).astype(bool)
 
 
+def assert_bar_clearance(frame, held):
+    for x in range(100, 140):
+        top = np.flatnonzero(held[:, x])
+        bar = np.flatnonzero(frame[:, x])
+        if len(top) and len(bar):
+            assert top[0] - bar[-1] > 3
+
+
 def test_native_joints(composer):
     glyph = composer.font.glyph
     for child, host in [("月", "有"), ("冂", "冇"), ("巾", "布"), ("工", "左"), ("口", "右"), (("⿰", "丨", "子"), "存")]:
@@ -53,6 +61,18 @@ def test_primary_family(composer, hand):
         assert _visible(parts) == pytest.approx(before)
 
 
+@pytest.mark.parametrize("child", ["用", "月"])
+def test_join_left_sweep_only(composer, child):
+    parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
+    bounds = _visible(parts)
+    fit_hand(composer, child, parts, hand="龵")
+    frame, held = (ink([p], bounds) for p in parts)
+    _, x = np.nonzero(frame & held)
+    assert len(x) > 8
+    assert np.all(x < 96)
+    assert_bar_clearance(frame, held)
+
+
 def test_clearance(composer):
     glyph = composer.font.glyph
     for child in "用𠘨且角日土火":
@@ -63,11 +83,7 @@ def test_clearance(composer):
         frame, held = (ink([p], bounds) for p in parts)
         if child in "且角":
             assert not np.any(held & frame)
-        for x in range(100, 140):
-            top = np.flatnonzero(held[:, x])
-            bar = np.flatnonzero(frame[:, x])
-            if len(top) and len(bar):
-                assert top[0] - bar[-1] > 3
+        assert_bar_clearance(frame, held)
 
 
 def test_exclusion(composer):
