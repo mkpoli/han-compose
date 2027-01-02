@@ -4844,6 +4844,7 @@ export class Composer {
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
+    if (LEI_CROSSING.test(sequence) && ![...sequence].some(ch => this.excluded(ch) || this.forced(ch))) sequence = '⿱畾⿱㇒⿻一止'
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
@@ -4974,6 +4975,7 @@ export class Composer {
       this.preserveEnclosureInk(tree, rendered, out)
       if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       if (this.fontStyle === 'fangsong' && !this.partial && sequence.includes('⿵[@')) fitContactDonors(this, tree, out, keyOf)
+      if (!this.partial && LEI_CROSSING.test(sequence)) fitLeiCrossing(this, out)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)
       clearHookContacts(this, out)
@@ -4996,7 +4998,6 @@ export class Composer {
         const edge = mapped(union([EM_BOX, frame]), frame, face)
         keepInside(out.filter(part => !beside.includes(part)), edge, wave)
       }
-      if (!this.partial && !marks && LEI_CROSSING.test(sequence)) fitLeiCrossing(this, out)
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }

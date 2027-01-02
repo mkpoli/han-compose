@@ -5564,6 +5564,9 @@ class Composer:
         if marks:
             from .marks import marked
             return marked(self, key(tree), marks)
+        if re.fullmatch("⿱畾⿱[㇒丿]⿻[一㇐]止", sequence) and not self.exclude.intersection(sequence):
+            sequence = "⿱畾⿱㇒⿻一止"
+            tree, _ = described(sequence)
         if (extension := self._extension_layout(sequence)) is not None:
             return extension
         if contains_rate_form(sequence):
@@ -5647,7 +5650,7 @@ class Composer:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
         if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
             _keep_wave_inside(placed)
-        if re.fullmatch("⿱畾⿱[㇒丿]⿻[一㇐]止", sequence):
+        if sequence == "⿱畾⿱㇒⿻一止":
             from .lei_crossing import fit_lei_crossing
             fit_lei_crossing(self, placed)
         return placed
@@ -8059,15 +8062,19 @@ class Composer:
         """Draw the standalone crossing of 𡋨 and 𢓩. 一 spans the region a third of the
         way down 止's stem, with 止's right bar 46% down the gap below 一 and left stroke starting
         28.5% down that gap (matching JS `COMPONENT_FIXES['⿻一止']`)."""
-        if self.exclude.intersection((bar_char, "止", f"⿻{bar_char}止")):
+        if self.exclude.intersection(("一", "㇐", "止", "⿻一止", "⿻㇐止")):
             return None
         rx0, ry0, rx1, ry1 = region
         rw, rh = rx1 - rx0, ry1 - ry0
         if rw <= 0 or rh <= 0:
             return None
-        bar_glyph = self._leaf_glyph(bar_char)
-        stop_glyph = self._leaf_glyph("止")
+        from .lei_crossing import matches
+
+        bar_glyph = self._own_glyph("一")
+        stop_glyph = self._own_glyph("止")
         if bar_glyph is None or stop_glyph is None:
+            return None
+        if not matches(self._style_name, stop_glyph, 1):
             return None
         stop = self._place(stop_glyph, region, self.ink("止"), "glyph 止")
         _, ty0, _, ty1 = stop.target

@@ -1,11 +1,25 @@
 """The four parts of 《篇海》 row 70, following the 1467–70 and 1515 prints."""
 
+import json
 from dataclasses import replace
+from functools import cache
+from pathlib import Path
 
 import numpy as np
 
 from .compose import Box, Composer, Part, Placed, _rings, mapped
 from .falling_top import FALLING_TOP
+
+
+@cache
+def _outlines() -> dict:
+    return json.loads(Path(__file__).with_name("lei-outlines.json").read_text(encoding="utf-8"))
+
+
+def matches(style: str, part: Part, index: int) -> bool:
+    from .web_export import outline_digest, part_record
+
+    return style in _outlines() and outline_digest(part_record(part)["p"]) == _outlines()[style][index]
 
 
 def _ink(parts: list[Placed]) -> Box:
@@ -22,6 +36,8 @@ def fit_lei_crossing(composer: Composer, parts: list[Placed]) -> None:
     host, bar, stop = (composer.font.glyph(ch) for ch in "疊一止")
     slash = composer._cut_stroke(FALLING_TOP)
     if host is None or slash is None or bar is None or stop is None:
+        return
+    if not matches(composer._style_name, host, 0) or not matches(composer._style_name, stop, 1):
         return
     floor = host.box[3] - 0.6 * (host.box[3] - host.box[1])
     fields = [c for c in host.contours if c.box[1] > floor]

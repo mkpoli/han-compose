@@ -43,3 +43,15 @@ it('rejects foreign and related-font contours even when a record claims ownershi
     expect(parts).toEqual([{ origin: 'ordinary' }])
   }
 })
+
+it.skipIf(!existsSync(join(root, faces.regular)))('uses the same crossing with aliases, marks or unrelated exclusions', async () => {
+  const src = exportSource(join(root, faces.regular))
+  const options = { fontStyle: 'regular', separate: true }
+  const seq = '⿱畾⿱㇒⿻一止'
+  const original = await compose(src, seq, options)
+  expect((await compose(src, '⿱畾⿱丿⿻㇐止', options)).d).toBe(original.d)
+  for (const text of [seq, seq + '\u0301']) {
+    const result = await compose(src, text, { ...options, exclude: ['木'] })
+    expect(result.parts.slice(0, 4).map(p => p.origin)).toEqual(['host 疊', 'host 采', 'glyph 一', 'glyph 止'])
+  }
+}, 60000)

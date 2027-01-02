@@ -1,5 +1,7 @@
 import { derived, groupRings, mapped, partInk, placed, pointsBox, union } from './geometry.js'
 import { FALLING_TOP } from './falling-top.js'
+import outlines from '../data/lei-outlines.json' with { type: 'json' }
+import { outlineDigest } from './sha256.js'
 
 export const LEI_CROSSING = /^⿱畾⿱[㇒丿]⿻[一㇐]止$/u
 
@@ -10,7 +12,7 @@ const ink = parts => union(groupRings(parts, 32).map(pointsBox))
  * for a shallow space, and the short slant from 采. The bar spans the full drawing.
  * @param {import('./compose.js').Composer} composer @param {any[]} parts */
 export function fitLeiCrossing(composer, parts) {
-  if (!parts.length || !composer.hosted || !composer.ruleOn('designed-cuts')) return
+  if (!parts.length || !composer.hosted || !composer.ruleOn('designed-cuts') || !composer.ruleOn('component-fixes')) return
   if ([...'畾疊采㇒丿一㇐止'].some(ch => composer.excluded(ch) || composer.forced(ch))) return
   if (![...'疊采一止'].every(ch => composer.own(ch))) return
   const host = composer.glyph('疊'), slash = composer.cutStroke(FALLING_TOP)
@@ -34,6 +36,8 @@ export function fitLeiCrossing(composer, parts) {
   }))
   const glyphs = [derived(host, fields), slash, bar, body]
   if (glyphs.some(g => g.contours.some(/** @param {any} c */ c => c.foreign || c.kindred))) return
+  const expected = /** @type {Record<string, string[]>} */ (outlines)[composer.fontStyle]
+  if (!expected || ['疊', '止'].some((ch, i) => outlineDigest(composer.glyphRecord(ch).p) !== expected[i])) return
   const frame = ink(parts)
   const x = composer.fontStyle === 'woodblock' ? 355 : 302
   const h = composer.fontStyle === 'sans' ? 55 : 74
