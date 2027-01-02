@@ -95,7 +95,7 @@ it('seats 一 and 王 cleanly in the lower-left pocket of ⿹耳X', async () => 
   }
 })
 
-it('draws 一 in ⿹耳一 as rising 提 (㇀) when ㇀ is available', async () => {
+it('tilts native 一 gently upward in ⿹耳一 without losing native stroke origin', async () => {
   const er = character('耳', [
     [65, 705, 938, 780],
     [255, 490, 735, 560],
@@ -105,14 +105,18 @@ it('draws 一 in ⿹耳一 as rising 提 (㇀) when ㇀ is available', async () 
     [700, -80, 780, 730],
   ])
   const yi = character('一', [[50, 380, 950, 460]])
-  const ti = character('㇀', [[120, 240, 820, 500]])
-  const map = { ...files, ...shards('g', Object.entries({ ...records, 耳: er, 一: yi, '㇀': ti })) }
+  const map = { ...files, ...shards('g', Object.entries({ ...records, 耳: er, 一: yi })) }
   const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
   const drawn = await compose(source, '⿹耳一', { fontStyle: 'fangsong' })
-  expect(drawn.origins).toContain('glyph ㇀')
+  expect(drawn.origins).toContain('glyph 一')
+  const pts = reach(drawn.parts[1].d)
+  const leftY = Math.min(...pts.filter(p => p[0] < 350).map(p => p[1]))
+  const rightY = Math.min(...pts.filter(p => p[0] > 450).map(p => p[1]))
+  // In SVG y-down coordinates, the right end rises gently higher (smaller y) than the left end.
+  expect(rightY).toBeLessThan(leftY)
 })
 
-it('prefers a native left-radical 耳 host cut (with rising 提) when available and respects exclude', async () => {
+it('prefers native left-radical 耳 and 王 host cuts (with rising 提) when available and respects exclude', async () => {
   const erBoxes = [
     [65, 705, 938, 780],
     [255, 490, 735, 560],
@@ -121,24 +125,29 @@ it('prefers a native left-radical 耳 host cut (with rising 提) when available 
     [220, 150, 300, 730],
     [700, -80, 780, 730],
   ]
+  const wangBoxes = [[120, 680, 880, 760], [180, 380, 820, 460], [80, 80, 920, 160], [460, 120, 540, 720]]
   const er = character('耳', erBoxes)
   const host = character('職', erBoxes)
+  const wang = character('王', wangBoxes)
+  const wangHost = character('理', wangBoxes)
   const yi = character('一', [[50, 380, 950, 460]])
-  const ti = character('㇀', [[120, 240, 820, 500]])
   const hostEntry = { h: '職', r: 0, v: 1, d: 0, c: { k: [0, 1, 2, 3, 4, 5], b: [50, -80, 938, 780] } }
+  const wangEntry = { h: '理', r: 0, v: 1, d: 0, c: { k: [0, 1, 2, 3], b: [80, 80, 920, 760] } }
   const map = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 耳: er, 職: host, 一: yi, '㇀': ti })),
-    ...shards('p', [['L\t耳', [hostEntry]]]),
+    ...shards('g', Object.entries({ ...records, 耳: er, 職: host, 王: wang, 理: wangHost, 一: yi })),
+    ...shards('p', [['L\t耳', [hostEntry]], ['L\t王', [wangEntry]]]),
   }
   const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
   const drawn = await compose(source, '⿹耳一', { fontStyle: 'sans' })
-  expect(drawn.origins).toEqual(['host 職', 'glyph ㇀'])
+  expect(drawn.origins).toEqual(['host 職', 'glyph 一'])
+  const drawnWang = await compose(source, '⿹耳王', { fontStyle: 'sans' })
+  expect(drawnWang.origins).toEqual(['host 職', 'host 理'])
   const excluded = await compose(source, '⿹耳一', { fontStyle: 'sans', exclude: ['職'] })
-  expect(excluded.origins).toEqual(['glyph 耳', 'glyph ㇀'])
+  expect(excluded.origins).toEqual(['glyph 耳', 'glyph 一'])
 })
 
-it('skips missing host shards to try the next L-host and refuses foreign ㇀ fallback', async () => {
+it('skips missing host shards to try the next L-host', async () => {
   const erBoxes = [
     [65, 705, 938, 780],
     [255, 490, 735, 560],
@@ -150,13 +159,11 @@ it('skips missing host shards to try the next L-host and refuses foreign ㇀ fal
   const er = character('耳', erBoxes)
   const fallbackHost = character('聯', erBoxes)
   const yi = character('一', [[50, 380, 950, 460]])
-  const foreignTi = character('㇀', [[120, 240, 820, 500]])
-  foreignTi.G.v = 0
   const missingEntry = { h: '職', r: 0, v: 1, d: 0, c: { k: [0, 1, 2, 3, 4, 5], b: [50, -80, 938, 780] } }
   const validEntry = { h: '聯', r: 1, v: 1, d: 0, c: { k: [0, 1, 2, 3, 4, 5], b: [50, -80, 938, 780] } }
   const map = {
     ...files,
-    ...shards('g', Object.entries({ ...records, 耳: er, 聯: fallbackHost, 一: yi, '㇀': foreignTi })),
+    ...shards('g', Object.entries({ ...records, 耳: er, 聯: fallbackHost, 一: yi })),
     ...shards('p', [['L\t耳', [missingEntry, validEntry]]]),
   }
   const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())

@@ -11591,24 +11591,44 @@ export class Composer {
     return null
   }
 
+  /** Native left-radical cut for 王 or 工 inside ⿹耳X whose bottom bar is a rising 提 (matching native 聽). */
+  earInnerHost(ch, room) {
+    if (!this.hosted || (ch !== '王' && ch !== '工') || this.excluded(ch)) return null
+    const entries = this.hostsOf(ch, 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
+    const preferred = ch === '王'
+      ? ['理', '珍', '現', '球', '珠', '玩', '環', '玳', '玭', '瑞']
+      : ['功', '巧', '攻', '項', '紅', '江', '扛']
+    const byChar = new Map()
+    for (const h of entries) if (!byChar.has(h.h)) byChar.set(h.h, h)
+    const order = [...preferred.filter(h => byChar.has(h)), ...[...byChar.keys()].filter(h => !preferred.includes(h))]
+    for (const host of order.slice(0, 16)) {
+      const h = byChar.get(host)
+      if (!this.cutOf(h)) continue
+      const piece = this.pieceOf(h)
+      if (!piece?.contours?.length) {
+        if (this.data.pending?.(host)) return null
+        continue
+      }
+      return this.place(piece, room, this.ink(ch), `host ${host}`)
+    }
+    if (ch === '王' && !this.excluded('𤣩') && this.own('𤣩')) {
+      const g = this.glyph('𤣩')
+      if (g?.contours?.length) return this.place(g, room, this.ink('王'), 'glyph 𤣩')
+    }
+    return null
+  }
+
   /** Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native left-radical
-   *  耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too low, and seat
-   *  the enclosed part in the lower-left pocket under ㇀ and left of 耳's descending right stem. */
+   *  耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too low, seat
+   *  王/工 from native rising-提 L-hosts, and give 一 a subtle rising tilt under 耳's 提. */
   earFrame(children, region) {
     if (typeof children[0] !== 'string' || children[0] !== '耳' || this.excluded('耳') || this.partial) return null
     const hostEar = this.earHost(region)
     let outer = hostEar ? [hostEar] : this.node(children[0], region)
-    // Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀),
-    // using only the face's own ㇀ or a native stroke-donor cut (never a foreign fallback).
-    let innerNode = children[1]
-    if ((innerNode === '一' || innerNode === '㇐') && !this.excluded('㇀') && (this.own('㇀') || this.cutStroke('㇀'))) {
-      try {
-        if (this.node('㇀', region).length) innerNode = '㇀'
-      } catch {}
-    }
+    const innerNode = children[1]
     const probe = this.node(innerNode, region)
-    const rising = innerNode === '㇀'
-    const flat = rising || (probe.length === 1 && (
+    const flatBar = innerNode === '一' || innerNode === '㇐'
+    const flat = flatBar || (probe.length === 1 && (
       Math.max(probe[0].source[2] - probe[0].source[0], 1)
       / Math.max(probe[0].source[3] - probe[0].source[1], 1) >= 1.5
     ))
@@ -11635,28 +11655,33 @@ export class Composer {
       }
     }
     const room = pocket.room
-    const inner = this.node(innerNode, room)
+    const hostInner = typeof innerNode === 'string' ? this.earInnerHost(innerNode, room) : null
+    const inner = hostInner ? [hostInner] : this.node(innerNode, room)
     if (!inner.length) return outer
     if (flat && inner.length === 1) {
       const p = inner[0]
       const sw = Math.max(p.source[2] - p.source[0], 1), sh = Math.max(p.source[3] - p.source[1], 1)
       const rw = room[2] - room[0]
       const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
-      if (rising) {
-        // Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening;
-        // allow slightly more vertical room for steep native donor cuts (e.g. Woodblock 刁 ㇀) so they stay bold.
-        const steep = sh / sw > 0.65
-        const topY = room[3] + (steep ? 0.55 : 0.40) * (pocket.riseTop - room[3])
-        const availH = topY - room[1]
-        const naturalH = Math.min((steep ? 0.38 : 0.32) * rw, Math.max(0.75 * sh * rw / sw, 0.24 * rw))
-        const wantH = Math.min(availH, naturalH)
-        p.target = [room[0], topY - wantH, room[2], topY]
-      } else {
-        const availH = room[3] - room[1]
-        const wantH = Math.min(availH, Math.max(sh * earSy, sh * rw / sw))
-        const drop = Math.min(0.5 * (availH - wantH), 0.45 * wantH)
-        const topY = room[3] - drop
-        p.target = [room[0], topY - wantH, room[2], topY]
+      const availH = room[3] - room[1]
+      const wantH = Math.min(availH, Math.max(sh * earSy, sh * rw / sw))
+      const drop = Math.min(0.5 * (availH - wantH), 0.45 * wantH)
+      const topY = room[3] - drop
+      p.target = [room[0], topY - wantH, room[2], topY]
+      if (flatBar) {
+        // Gentle rising tilt (~5°) on native 一 so it echoes 耳's 提 without over-steepening or losing native stroke weight.
+        const sx = (p.target[2] - p.target[0]) / sw, sy = (p.target[3] - p.target[1]) / sh
+        const midX = (p.source[0] + p.source[2]) / 2, slope = 0.09
+        const contours = p.part.contours.map(contour => {
+          const light = contour.light.slice(), heavy = contour.heavy.slice()
+          for (let i = 0; i < light.length; i += 2) {
+            const dy = slope * (light[i] - midX) * sx / Math.max(sy, 1e-6)
+            light[i + 1] += dy
+            heavy[i + 1] += slope * (heavy[i] - midX) * sx / Math.max(sy, 1e-6)
+          }
+          return { ...contour, light, heavy }
+        })
+        p.part = derived(p.part, contours, p.part.box)
       }
     }
     return [...outer, ...inner]

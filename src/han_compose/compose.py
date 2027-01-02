@@ -9897,29 +9897,48 @@ class Composer:
             return p
         return None
 
+    def _ear_inner_host(self, char: str, room: Box) -> Placed | None:
+        """Native left-radical cut for 王 or 工 inside ⿹耳X whose bottom bar is a rising 提 (matching native 聽)."""
+        if not self.hosted or char not in ("王", "工") or char in self.exclude:
+            return None
+        preferred = (
+            ("理", "珍", "現", "球", "珠", "玩", "環", "玳", "玭", "瑞")
+            if char == "王"
+            else ("功", "巧", "攻", "項", "紅", "江", "扛")
+        )
+        by_char: dict[str, tuple[str, int]] = {}
+        for host, i, depth, _ in self.hosts.get((char, "L"), ()):
+            if depth == 0 and host not in self.exclude and not self._foreign(host) and host not in by_char:
+                by_char[host] = (host, i)
+        order = [c for c in preferred if c in by_char] + [c for c in by_char if c not in preferred]
+        for host in order[:16]:
+            _, i = by_char[host]
+            found = self._cut_host(host)
+            if found is None or i >= len(found.pieces):
+                continue
+            piece = found.pieces[i]
+            if not piece.contours:
+                continue
+            return self._place(piece, room, self.ink(char), f"host {host}")
+        if char == "王" and "𤣩" not in self.exclude and not self._foreign("𤣩"):
+            g = self.font.glyph("𤣩")
+            if g is not None and g.contours:
+                return self._place(g, room, self.ink("王"), "glyph 𤣩")
+        return None
+
     def _ear_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native
         left-radical 耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too
-        low, and seat the enclosed part in the lower-left pocket under ㇀ and left of 耳's descending
-        right stem."""
+        low, seat 王/工 from native rising-提 L-hosts, and give 一 a subtle rising tilt under 耳's 提."""
         if not isinstance(children[0], str) or children[0] != "耳" or "耳" in self.exclude:
             return None
         host_ear = self._ear_host(region)
         outer = [host_ear] if host_ear is not None else self._node(children[0], region)
         drawn = [part.contours() for part in outer]
-        # Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀),
-        # using only the face's own ㇀ or a native stroke-donor cut (never a foreign fallback).
         inner_node: Node = children[1]
-        if (isinstance(inner_node, str) and inner_node in ("一", "㇐")
-                and "㇀" not in self.exclude and self._rising_stroke() is not None):
-            try:
-                if self._node("㇀", region):
-                    inner_node = "㇀"
-            except (LookupError, ValueError):
-                pass
         probe = self._node(inner_node, region)
-        rising = inner_node == "㇀"
-        flat = rising or (
+        flat_bar = isinstance(inner_node, str) and inner_node in ("一", "㇐")
+        flat = flat_bar or (
             len(probe) == 1
             and max(probe[0].source[2] - probe[0].source[0], 1.0)
             / max(probe[0].source[3] - probe[0].source[1], 1.0)
@@ -9947,7 +9966,8 @@ class Composer:
                     contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
                 part.part = Part(contours)
         room = pocket.room
-        inner = self._node(inner_node, room)
+        host_inner = self._ear_inner_host(inner_node, room) if isinstance(inner_node, str) else None
+        inner = [host_inner] if host_inner is not None else self._node(inner_node, room)
         if not inner:
             return outer
         if flat and len(inner) == 1:
@@ -9956,21 +9976,25 @@ class Composer:
             sh = max(p.source[3] - p.source[1], 1.0)
             rw = room[2] - room[0]
             ear_sy = outer[0].scale[1]
-            if rising:
-                # Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening;
-                # allow slightly more vertical room for steep native donor cuts (e.g. Woodblock 刁 ㇀) so they stay bold.
-                steep = sh / sw > 0.65
-                top_y = room[3] + (0.55 if steep else 0.40) * (pocket.rise_top - room[3])
-                avail_h = top_y - room[1]
-                natural_h = min((0.38 if steep else 0.32) * rw, max(0.75 * sh * rw / sw, 0.24 * rw))
-                want_h = min(avail_h, natural_h)
-                p.target = (room[0], top_y - want_h, room[2], top_y)
-            else:
-                avail_h = room[3] - room[1]
-                want_h = min(avail_h, max(sh * ear_sy, sh * rw / sw))
-                drop = min(0.5 * (avail_h - want_h), 0.45 * want_h)
-                top_y = room[3] - drop
-                p.target = (room[0], top_y - want_h, room[2], top_y)
+            avail_h = room[3] - room[1]
+            want_h = min(avail_h, max(sh * ear_sy, sh * rw / sw))
+            drop = min(0.5 * (avail_h - want_h), 0.45 * want_h)
+            top_y = room[3] - drop
+            p.target = (room[0], top_y - want_h, room[2], top_y)
+            if flat_bar:
+                # Gentle rising tilt (~5°) on native 一 so it echoes 耳's 提 without over-steepening or losing native stroke weight.
+                sx = (p.target[2] - p.target[0]) / sw
+                sy = max((p.target[3] - p.target[1]) / sh, 1e-6)
+                mid_x = (p.source[0] + p.source[2]) / 2.0
+                slope = 0.09
+                contours = []
+                for contour in p.part.contours:
+                    light = contour.light.copy()
+                    heavy = contour.heavy.copy()
+                    light[:, 1] += slope * (light[:, 0] - mid_x) * sx / sy
+                    heavy[:, 1] += slope * (heavy[:, 0] - mid_x) * sx / sy
+                    contours.append(replace(contour, light=light, heavy=heavy, width=contour.width, weigh=None))
+                p.part = Part(contours)
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False,
