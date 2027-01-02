@@ -1132,6 +1132,9 @@ export declare class Composer {
      *  the top 54%, the lower the rest, and the lower reaches a little into the upper's band so the
      *  pair closes up rather than standing apart as two characters. @param {(string | any[])[]} children @param {number[]} region */
     hangulBlock(children: (string | any[])[], region: number[]): any[];
+    /** Balance stroke weights of a dense stacked Hangul column (e.g. ᄃᆞ륵) so top, bottom, bar ㅡ,
+     *  and araea dot ᆞ share harmonious vertical/horizontal stroke thickness in every face. */
+    balanceHangulColumn(columnStrokes: any, fw: any): void;
     /** A run of conjoining jamo that no glyph spells, stood in its syllable's 配置: the initial
      *  above a horizontal vowel or beside a vertical one, the final below, and the 아래아 a dot of
      *  its own under the initial. Every letter is drawn from its own outline, so the run carries the
