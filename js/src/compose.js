@@ -3070,7 +3070,8 @@ export class Composer {
       if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
         if (!Object.hasOwn(diVariant, this.fontStyle)
             || this.excluded('示')
-            || this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇')) return null
+            || this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇')
+            || (this.fontStyle === 'regular' && this.excluded('亘'))) return null
         own = { G: diVariant[this.fontStyle] }
       }
     }

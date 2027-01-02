@@ -28,35 +28,46 @@ def drawing(face, style):
     if style == "fangsong":
         host = read("摘")
         lower = fit([host[i] for i in (0, 2, 3)], (167, -109, 833, 697))
+    elif style == "regular":
+        # In TW-Kai 啇 the top dot fuses into the long bar; rather than patching the cut
+        # seam, remove the fused bar+dot cleanly along the bar's underside and union with
+        # TW-Kai's real native 一 bar from 亘 (matching width & stroke weight natively).
+        di_raw = read("啇")
+        cut = pathops.Path()
+        cut.moveTo(150, 950)
+        cut.lineTo(150, 672)
+        cut.lineTo(880, 691)
+        cut.lineTo(880, 950)
+        cut.close()
+        trimmed = pathops.op(outline(di_raw), cut, pathops.PathOp.DIFFERENCE)
+        gen_bar = max(read("亘"), key=lambda c: bounds([c])[1])
+        gbx0, gby0, gbx1, gby1 = bounds([gen_bar])
+        gsx = (833.0 - 207.0) / (gbx1 - gbx0)
+        gsy = (746.2 - 671.0) / (gby1 - gby0)
+        long_bar = RecordingPen()
+        for op, args in gen_bar.value:
+            pts = tuple(((x - gbx0) * gsx + 207.0, (y - gby0) * gsy + 671.0) for x, y in args)
+            getattr(long_bar, op)(*pts)
+        body = pathops.op(trimmed, outline([long_bar]), pathops.PathOp.UNION)
+        body_pen = RecordingPen()
+        body.draw(body_pen)
+        lower = [body_pen]
     else:
         lower = read("啇")
         # Bridge the stem/dot along the top edge of the long bar without horizontal
         # wings that would notch into the rising bar edge or leave dot-root hooks.
-        # For Regular Kai, first fill the 2.5-unit concave hollow at the dot root
-        # (525.4, 713.0) up to the smooth chord (525.4, 716.0) so the bar has no 凹陷.
         seams = {
             "woodblock":   [(469.0, 744.0), (524.0, 744.0)],
-            "regular":     [(440.4, 707.1), (525.4, 716.0), (575.0, 720.6)],
             "pen-writing": [(468.0, 691.0), (522.0, 694.0), (535.0, 695.5)],
         }
         pts = seams[style]
-        base_shape = outline(lower)
-        if style == "regular":
-            bridge = pathops.Path()
-            bridge.moveTo(440.4, 685.0)
-            bridge.lineTo(440.4, 707.1)
-            bridge.lineTo(525.4, 716.0)
-            bridge.lineTo(571.3, 719.8)
-            bridge.lineTo(571.3, 685.0)
-            bridge.close()
-            base_shape = pathops.op(base_shape, bridge, pathops.PathOp.UNION)
         cut = pathops.Path()
         cut.moveTo(pts[0][0] - 60, 950)
         for x, y in pts:
             cut.lineTo(x, y)
         cut.lineTo(pts[-1][0] + 60, 950)
         cut.close()
-        body = pathops.op(base_shape, cut, pathops.PathOp.DIFFERENCE)
+        body = pathops.op(outline(lower), cut, pathops.PathOp.DIFFERENCE)
         body_pen = RecordingPen()
         body.draw(body_pen)
         lower = [body_pen]
