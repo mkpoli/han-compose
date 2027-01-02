@@ -5572,18 +5572,26 @@ class Composer:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
-        if not marks and any(p.origin.endswith(", pen") for p in placed):
-            self._keep_bent_extent(sequence, placed)
+        pen = not self._measuring_bends and any(p.origin.endswith(", pen") for p in placed)
+        if pen:
+            self._keep_bent_extent(sequence, placed, tree)
         if dot_pairs and len(placed) == len(_leaves(tree)):
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
+        if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
+            _keep_wave_inside(placed)
         return placed
 
-    def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:
+    def _keep_bent_extent(self, sequence: str, placed: list[Placed], tree: Node) -> None:
         """Fit the joined pen drawing to the ordinary chain's visible size, including its neighbours."""
         if self._measuring_bends or any(p.cut for p in placed):
             return
+        # Two isolated strokes take their own compact height, like a wave on its own.
+        if isinstance(tree, tuple) and tree[0] == "⿱" and len(placed) == 2 and placed[1].fixed:
+            head, foot = (bent_stroke(child) if isinstance(child, str) else None for child in tree[1:])
+            if foot and foot.lying_wave and (_is_stroke(tree[1]) or (head and head.lying_wave)):
+                return
         self._measuring_bends = True
         try:
             before = self.compose(sequence)
@@ -5600,15 +5608,37 @@ class Composer:
             return (*points.min(axis=0), *points.max(axis=0))
 
         target = ink(before)
+        solo = bent_stroke(sequence)
+        if solo and solo.lying_wave:
+            target = bent_room(solo, target)
         if sequence == THREE and len(placed) == 1 and _area(target) > 0:
             # Keep the native pen width when drawing a narrow bowl.
             part = bent_part(bent_stroke(THREE), self.font.style.name, target, self.font.stem[0])
             placed[0] = replace(placed[0], part=part, source=part.box, target=part.box,
                                 native=self.ink(sequence, part))
-        source = ink(placed)
-        if _area(source) > 0 and _area(target) > 0:
-            for p in placed:
-                p.target = mapped(p.target, source, target)
+
+        def fit() -> None:
+            source = ink(placed)
+            if _area(source) > 0 and _area(target) > 0:
+                for p in placed:
+                    p.target = mapped(p.target, source, target)
+
+        fit()
+        # Set the horizontal pen at the final span. Only the overshoot of the round ends remains.
+        if not isinstance(tree, tuple) or tree[0] != "⿱" or getattr(tree, "ga", None) or len(placed) < 2:
+            return
+        head, foot = (bent_stroke(child) if isinstance(child, str) else None for child in tree[1:])
+        if foot and foot.lying_wave and placed[-1].origin.endswith(", pen"):
+            groups = [placed[:-1], [placed[-1]]]
+            self._fit_above_wave(groups, foot, target, tree[1])
+            placed[0], placed[-1] = groups[0][0], groups[1][0]
+        elif head and head.lying_wave and placed[0].origin.endswith(", pen"):
+            groups = [[placed[0]], placed[1:]]
+            self._fit_under_wave(groups, head)
+            placed[0] = groups[0][0]
+        else:
+            return
+        fit()
 
     def _keep_shared_extent(self, sequence: str, placed: list[Placed]) -> None:
         """Shared frames and joined strokes keep the ink extent of the ordinary layout."""
@@ -6247,21 +6277,25 @@ class Composer:
         # In a stack the 3 stands clear of the bar over or under it.
         x0, y0, x1, y1 = region
         clear = min(0.45 * self.font.stem[0][0], 0.12 * (y1 - y0)) if bent.kind == "three" and y1 - y0 < 0.85 * (x1 - x0) else 0
-        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[0])
+        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[1 if bent.lying_wave else 0], upright=self.font.stem[0])
         placed = Placed(part, part.box, part.box, origin=f"chain {node}, pen")
         placed.native = self.ink(node, part)
         return [placed]
 
-    def _under_cover(self, op: str, children: list[Node], groups: list[list[Placed]]) -> None:
+    def _under_cover(self, op: str, children: list[Node], groups: list[list[Placed]], region: Box | None = None) -> None:
         """The part under a lying bent stroke, or under a cover, brought to it."""
         if self._measuring_bends:
             return _fit_under_cover(op, children, groups)
         if op == "⿰" and len(children) == 2:
             self._fit_beside_bent(children, groups)
-        if op == "⿱" and len(groups) == 2 and len(groups[0]) == 1 and groups[1] and isinstance(children[0], str):
-            bent = bent_stroke(children[0])
-            if bent is not None and bent.kind == "lie":
-                self._fit_under_wave(groups, bent)
+        if op == "⿱" and len(groups) == 2 and groups[0] and groups[1]:
+            foot = bent_stroke(children[1]) if isinstance(children[1], str) else None
+            if len(groups[1]) == 1 and groups[1][0].origin.endswith(", pen") and foot and foot.lying_wave:
+                self._fit_above_wave(groups, foot, region, children[0])
+                return
+            head = bent_stroke(children[0]) if isinstance(children[0], str) else None
+            if len(groups[0]) == 1 and head and head.kind == "lie":
+                self._fit_under_wave(groups, head)
                 return
         _fit_under_cover(op, children, groups)
 
@@ -6281,21 +6315,69 @@ class Composer:
         groups[i][0] = replace(groups[i][0], part=part, source=part.box, target=part.box,
                                native=self.ink(children[i], part))
 
+    def _fit_above_wave(self, groups: list[list[Placed]], bent: Bent, region: Box | None, head: Node) -> None:
+        """A low wave below a group leaves the rest of the column for the upper ink."""
+        upper, wave = groups[0], groups[1][0]
+        base = _ink_box(upper)
+        if _area(base) <= 0:
+            return
+        left, low, right, high = _ink_box([*upper, wave])
+        bottom, top = (region[1], region[3]) if region else (low, high)
+        stem = self.font.stem[1]
+        other = bent_stroke(head) if isinstance(head, str) else None
+        pair = other and other.lying_wave and len(upper) == 1 and upper[0].origin.endswith(", pen")
+        stroke = _is_stroke(head)
+        inset = 0 if pair or stroke else (right - left) * 0.035
+        room = bent_room(bent, (left + inset, bottom, right - inset, top))
+        height = min(room[3] - room[1], (top - bottom) * 0.4)
+        gap = min(0.2 * (top - bottom), max(0.055 * (top - bottom), WAVE_GAP * stem[0]))
+        spare = top - bottom - height - gap
+        if spare <= 0:
+            return
+        head_room = bent_room(other, (left, bottom, right, top)) if pair else base
+        head_height = min(head_room[3] - head_room[1], (top - bottom) * 0.4) if pair else base[3] - base[1]
+        pad = max(0, (spare - head_height) / 2) if pair or stroke else 0
+        foot = bottom + pad + height + gap
+
+        def draw(p: Placed, shape: Bent, y: float, size: float) -> Placed:
+            part = bent_part(shape, self.font.style.name, (room[0], y, room[2], y + size), stem, upright=self.font.stem[0])
+            return replace(p, part=part, source=part.box, target=part.box, fixed=True,
+                           native=sum(c.length for c in part.contours))
+
+        groups[1][0] = draw(wave, bent, bottom + pad, height)
+        if pair:
+            upper[0] = draw(upper[0], other, top - pad - head_height, head_height)
+            return
+        # Keep a single dot or bar at its own size.
+        growth = 1 if stroke else WAVE_GROWTH
+        width = min(right - left, growth * (base[2] - base[0]))
+        mid = (left + right) / 2
+        goal = (mid - width / 2, max(foot, top - pad - growth * (base[3] - base[1])), mid + width / 2, top - pad)
+        for p in upper:
+            p.target = mapped(p.target, base, goal)
+
     def _fit_under_wave(self, groups: list[list[Placed]], bent: Bent) -> None:
         """A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
         written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
         down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111)."""
-        lower, stem = groups[1], self.font.stem[0]
+        lower, stem = groups[1], self.font.stem[1 if bent.lying_wave else 0]
         base, wave = _ink_box(lower), _ink_box(groups[0])
         frame = (min(base[0], wave[0]), min(base[1], wave[1]), max(base[2], wave[2]), max(base[3], wave[3]))
         if base[3] <= base[1]:
             return
-        bar = _top_bar(lower) or base
+
+        # Thickening can close the slit below a short sloping bar in the mask (Regular 平).
+        bar = _top_bar(lower)
+        if bar is None and bent.lying_wave and any(any(p.weight) for p in lower):
+            bar = _top_bar([replace(p, weight=(0., 0.)) for p in lower])
+        bar = bar or base
         # As wide as the bar, or as a bar of common length where a brush writes it short.
         spread = min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
         wide = spread * max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
         room = bent_room(bent, (0, frame[1], wide, frame[3]))
-        high, gap = min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), stem[0] * WAVE_GAP
+        landing = bent.ends_low and len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
+        high = min(room[3] - room[1], 0.3 * (frame[3] - frame[1]))
+        gap = 0.45 * stem[0] if bent.lying_wave and landing else self.font.stem[0][0] * WAVE_GAP
         top = frame[3] - high - gap
         if top <= base[1]:
             return
@@ -6307,19 +6389,25 @@ class Composer:
             x0, y0, x1, y1 = p.target
             p.target = (goal + (x0 - base[0]) * across, base[1] + (y0 - base[1]) * share,
                         goal + (x1 - base[0]) * across, base[1] + (y1 - base[1]) * share)
-        bar = _top_bar(lower) or _ink_box(lower)
+        # Carry the same bar and landing through the change of scale.
+        if bent.lying_wave:
+            edge = bar[4] if landing else bar[3]
+            bar = (goal + (bar[0] - base[0]) * across, base[1] + (bar[1] - base[1]) * share,
+                   goal + (bar[2] - base[0]) * across, base[1] + (bar[3] - base[1]) * share,
+                   base[1] + (edge - base[1]) * share)
+        else:
+            bar = _top_bar(lower) or _ink_box(lower)
         grown = _ink_box(lower)
         foot, wide = grown[3] + gap, max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
         # Its right end stays over the end of the bar, for the last leg to come down there.
         middle_x = (grown[0] + grown[2]) / 2
         left = max(grown[0], min(bar[2] + 0.02 * (grown[2] - grown[0]) - wide / 2, middle_x) - wide / 2)
         # The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
-        clear = len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
-        lands = bent.ends_low and clear
+        lands = landing if bent.lying_wave else bent.ends_low and len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
-                         (bar[2] - 0.65 * stem[0], bar[4] - WAVE_REACH * stem[0]) if lands else None)
-        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box,
+                         (bar[2] - 0.65 * self.font.stem[0][0], bar[4] - WAVE_REACH * stem[0]) if lands else None, self.font.stem[0])
+        groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box, fixed=bent.lying_wave,
                                native=sum(c.length for c in part.contours))
         if lands:
             # The two are written touching, so `_clear` keeps no gap between them.
@@ -6927,7 +7015,7 @@ class Composer:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0], room=inner_room, bounds=inner_room)
             else:
                 _fit_inside(groups[0], groups[1], region, self.font.stem[0][0])
-        self._under_cover(op, children, groups)
+        self._under_cover(op, children, groups, region)
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
         return [p for group in groups for p in group]
@@ -7361,7 +7449,7 @@ class Composer:
             self._pair_horizontal_donors(children, boxes, groups, region)
         if op in AXIS:
             self._space(AXIS[op], groups)
-        self._under_cover(op, children, groups)
+        self._under_cover(op, children, groups, region)
         if op == "⿱" and children[-1] in BARRED_FEET:
             self._clear_of_legs(children[-1], groups)
         if contact is not None:
@@ -10422,7 +10510,7 @@ class Composer:
                   and self._join_corner_strokes(children, groups, region))
         if not sweeping and not joined:
             self._space(axis, groups)
-        self._under_cover(op, children, groups)
+        self._under_cover(op, children, groups, region)
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
         return [p for i, group in enumerate(groups) if i not in omit for p in group]
@@ -11154,6 +11242,24 @@ def _ink_box(group: list[Placed]) -> Box:
              for placed in group for c in placed.contours()]
     return (min(b[0] for b in boxes), min(b[1] for b in boxes),
             max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _keep_wave_inside(placed: list[Placed]) -> None:
+    """Fit the final weighted drawing as one, including the wave's Bézier controls."""
+    inked = [p for p in placed if not p.cut and p.part.contours]
+    if not inked:
+        return
+    box = _ink_box(inked)
+    room = list(box)
+    # Match keepInside in JS. Leave four units on an axis that would clip after SVG rounding.
+    for axis, low in enumerate((0, ASCENT - EM)):
+        high = low + EM
+        if box[axis] <= low + 0.05 or box[axis + 2] >= high - 0.05:
+            room[axis] = max(box[axis], low + 4)
+            room[axis + 2] = min(box[axis + 2], high - 4)
+    if tuple(room) != box:
+        for p in placed:
+            p.target = mapped(p.target, box, tuple(room))
 
 
 def _masters(part: Part) -> tuple:
