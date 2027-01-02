@@ -12673,17 +12673,25 @@ export class Composer {
   overlayTeachers(children) {
     const C = this.C, keys = children.map(keyOf)
     const teachers = []
+    const seen = new Set()
     for (const index of [0, 1]) {
-      for (const h of upTo(this.hostsOf(keys[index], `⿻${index}`), C.OVERLAY_HOSTS)) {
+      const direct = this.hostsOf(keys[index], `⿻${index}`)
+      const base = variantBase(keys[index])
+      const lookupKey = direct.length || !base ? keys[index] : base
+      const list = direct.length ? direct : (base ? this.hostsOf(base, `⿻${index}`) : [])
+      for (const h of upTo(list, C.OVERLAY_HOSTS)) {
         if (this.excluded(h.h) || h.op !== '⿻' || h.ok.length !== 1) continue
+        const dedupeKey = `${h.h}:${h.d}`
+        if (seen.has(dedupeKey)) continue
         const other = this.hostsOf(h.ok[0], `⿻${1 - index}`).find(o => o.h === h.h && o.d === h.d && o.op === '⿻')
         if (!other) continue
-        const written = index === 0 ? [keys[0], h.ok[0]] : [h.ok[0], keys[1]]
+        seen.add(dedupeKey)
+        const written = index === 0 ? [lookupKey, h.ok[0]] : [h.ok[0], lookupKey]
         const pieces = index === 0 ? [h, other] : [other, h]
         teachers.push({ ch: h.h, pieces, written, frame: h.fr })
       }
     }
-    return teachers.filter(t => keys.every((k, j) => t.written[j] === k
+    return teachers.filter(t => keys.every((k, j) => t.written[j] === k || t.written[j] === variantBase(k)
       || (1 / C.OVERLAY_INK <= this.ink(k) / Math.max(this.ink(t.written[j]), 1) && this.ink(k) / Math.max(this.ink(t.written[j]), 1) <= C.OVERLAY_INK)))
   }
 
