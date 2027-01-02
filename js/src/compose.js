@@ -4008,7 +4008,67 @@ export class Composer {
       const targetH = Math.max(targetY1 - by0, 1)
       const sx = bw / yw
       const sy = Math.min(1, targetH / yh)
-      const yinShaped = yinContours.map(c => shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0))
+      const yinShaped = yinContours.map(c => {
+        const sc = shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0)
+        // Trim the left-crossing overshoot peninsula of 建/廴 so ⻎'s lower-left joins cleanly without crossing over.
+        if (!sc.ops?.length) return sc
+        const [sbx0, sby0, sbx1, sby1] = pointsBox(sc.light)
+        const sbw = Math.max(sbx1 - sbx0, 1), sbh = Math.max(sby1 - sby0, 1)
+        const spans = []
+        let off = 0
+        for (let oi = 0; oi < sc.ops.length; oi++) {
+          const op = sc.ops[oi]
+          const n = Array.isArray(op) ? op[1] : (op === 'Z' ? 0 : 1)
+          const p0 = off, p1 = off + n
+          off = p1
+          if (n > 0) {
+            let xmin = Infinity, ymin = Infinity, ymax = -Infinity
+            for (let p = p0; p < p1; p++) {
+              const px = sc.light[2 * p], py = sc.light[2 * p + 1]
+              if (px < xmin) xmin = px
+              if (py < ymin) ymin = py
+              if (py > ymax) ymax = py
+            }
+            const ex = sc.light[2 * (p1 - 1)], ey = sc.light[2 * (p1 - 1) + 1]
+            spans.push({ oi, p0, p1, xmin, ymid: (ymin + ymax) / 2, ex, ey })
+          }
+        }
+        let bestIdx = -1, bestX = Infinity
+        for (let si = 1; si < spans.length; si++) {
+          const s = spans[si]
+          if (s.ymid >= sby0 + 0.20 * sbh && s.ymid <= sby0 + 0.48 * sbh && s.xmin < sbx0 + 0.10 * sbw && s.xmin < bestX) {
+            bestX = s.xmin
+            bestIdx = si
+          }
+        }
+        if (bestIdx > 0) {
+          const inBand = s => s.ex < sbx0 + 0.16 * sbw && s.ey >= sby0 + 0.18 * sbh && s.ey <= sby0 + 0.50 * sbh
+          let start = bestIdx
+          while (start > 1 && inBand(spans[start - 1])) start--
+          let end = bestIdx
+          while (end + 1 < spans.length && inBand(spans[end])) end++
+          const entry = spans[start - 1], exit = spans[end]
+          if (start > 0 && end > start && end < spans.length
+              && entry.ex >= sbx0 + 0.15 * sbw && exit.ex >= sbx0 + 0.15 * sbw
+              && Math.abs(entry.ey - exit.ey) <= 0.14 * sbh && Math.abs(entry.ex - exit.ex) <= 0.10 * sbw) {
+            const firstOp = spans[start].oi, lastOp = spans[end].oi
+            const cutP0 = spans[start].p0, exitEnd = spans[end].p1
+            const newOps = [...sc.ops.slice(0, firstOp), ['L', 1], ...sc.ops.slice(lastOp + 1)]
+            /** @param {Float64Array} arr */
+            const splicePts = arr => {
+              const tailStart = exitEnd * 2
+              const out = new Float64Array(cutP0 * 2 + 2 + (arr.length - tailStart))
+              out.set(arr.subarray(0, cutP0 * 2), 0)
+              out[cutP0 * 2] = arr[(exitEnd - 1) * 2]
+              out[cutP0 * 2 + 1] = arr[(exitEnd - 1) * 2 + 1]
+              out.set(arr.subarray(tailStart), cutP0 * 2 + 2)
+              return out
+            }
+            return { ...sc, ops: newOps, light: splicePts(sc.light), heavy: splicePts(sc.heavy) }
+          }
+        }
+        return sc
+      })
       // Align the dot horizontally over the upper double-bend of the shaped 廴.
       const scaledTopY = by0 + yh * sy
       const topCut = by0 + 0.72 * (scaledTopY - by0)

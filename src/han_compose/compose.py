@@ -5990,7 +5990,52 @@ class Composer:
             target_h = max(target_y1 - by0, 1.0)
             sx = bw / yw
             sy = min(1.0, target_h / yh)
-            yin_shaped = [_shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0) for c in yin_contours]
+            def _trim_yin_left_overshoot(sc: Contour) -> Contour:
+                """Trim the left-crossing overshoot peninsula of 建/廴 so ⻎'s lower-left joins cleanly without crossing over."""
+                if not sc.ops or len(sc.light) == 0:
+                    return sc
+                sbx0, sby0, sbx1, sby1 = sc.box
+                sbw, sbh = max(sbx1 - sbx0, 1.0), max(sby1 - sby0, 1.0)
+                spans = []
+                off = 0
+                for oi, op in enumerate(sc.ops):
+                    n = op[1] if isinstance(op, tuple) else (0 if op == "Z" else 1)
+                    p0, p1 = off, off + n
+                    off = p1
+                    if n > 0:
+                        seg = sc.light[p0:p1]
+                        xmin = float(seg[:, 0].min())
+                        ymid = float((seg[:, 1].min() + seg[:, 1].max()) / 2.0)
+                        ex, ey = float(seg[-1, 0]), float(seg[-1, 1])
+                        spans.append((oi, p0, p1, xmin, ymid, ex, ey))
+                best_idx, best_x = -1, float("inf")
+                for si in range(1, len(spans)):
+                    _, _, _, xmin, ymid, _, _ = spans[si]
+                    if sby0 + 0.20 * sbh <= ymid <= sby0 + 0.48 * sbh and xmin < sbx0 + 0.10 * sbw and xmin < best_x:
+                        best_x = xmin
+                        best_idx = si
+                if best_idx > 0:
+                    def _in_band(s: tuple) -> bool:
+                        return s[5] < sbx0 + 0.16 * sbw and sby0 + 0.18 * sbh <= s[6] <= sby0 + 0.50 * sbh
+                    start = best_idx
+                    while start > 1 and _in_band(spans[start - 1]):
+                        start -= 1
+                    end = best_idx
+                    while end + 1 < len(spans) and _in_band(spans[end]):
+                        end += 1
+                    entry, exit_s = spans[start - 1], spans[end]
+                    if (start > 0 and end > start and end < len(spans)
+                            and entry[5] >= sbx0 + 0.15 * sbw and exit_s[5] >= sbx0 + 0.15 * sbw
+                            and abs(entry[6] - exit_s[6]) <= 0.14 * sbh and abs(entry[5] - exit_s[5]) <= 0.10 * sbw):
+                        first_op, last_op = spans[start][0], spans[end][0]
+                        cut_p0, exit_end = spans[start][1], spans[end][2]
+                        new_ops = [*sc.ops[:first_op], ("lineTo", 1, False), *sc.ops[last_op + 1:]]
+                        new_light = np.vstack([sc.light[:cut_p0], sc.light[exit_end - 1:exit_end], sc.light[exit_end:]])
+                        new_heavy = np.vstack([sc.heavy[:cut_p0], sc.heavy[exit_end - 1:exit_end], sc.heavy[exit_end:]])
+                        return replace(sc, ops=new_ops, light=new_light, heavy=new_heavy, upright=None)
+                return sc
+
+            yin_shaped = [_trim_yin_left_overshoot(_shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0)) for c in yin_contours]
             # Align the dot horizontally over the upper double-bend of the shaped 廴.
             scaled_top_y = by0 + yh * sy
             top_cut = by0 + 0.72 * (scaled_top_y - by0)

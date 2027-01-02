@@ -72,6 +72,28 @@ it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and pre
   expect(pen.chuoVariantGlyph('⻍')).toBeNull()
   expect(pen.chuoVariantGlyph('⻎')?.contours.length).toBe(2)
 
+  // Left-crossing overshoot peninsula on 建's 廴 contour is trimmed off cleanly.
+  const pts = new Float64Array([
+    220, 180,  // M entry
+    120, 200,  // L left overshoot out
+    80, 210,   // L leftmost tip (x < bx0 + 0.10*bw, y in [0.20, 0.48]*bh)
+    150, 225,  // L return
+    235, 210,  // L exit on stem
+    260, 600,  // L top of bend
+    950, -50,  // L bottom-right sweep
+    50, -60,   // L bottom-left tip
+  ])
+  const ops = [['M', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1], ['L', 1]]
+  const gJianCross = {
+    contours: [{ light: pts, heavy: new Float64Array(pts), ops }, rectContour(343, 85, 903, 801)],
+    box: [50, -60, 950, 801],
+  }
+  pen.glyph = ch => (ch === '⻌' || ch === '辶') ? gChuo : ch === '建' ? gJianCross : ch === '廴' ? gYin : null
+  const trimmed = pen.chuoVariantGlyph('⻎')
+  expect(trimmed?.contours.length).toBe(2)
+  // The leftmost overshoot vertex (80, 210) is excised so the body has fewer ops than the raw 建 contour.
+  expect(trimmed.contours[1].ops.length).toBeLessThan(ops.length)
+
   // Native faces like serif keep their own glyphs instead of synthesizing.
   const serif = Object.create(Composer.prototype)
   serif.fontStyle = 'serif'

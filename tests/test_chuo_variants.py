@@ -85,6 +85,24 @@ def test_chuo_variant_glyph_synthesizes_native_strokes_for_fangsong_and_regular(
     p_pen_2ece = pen_fake._chuo_variant_glyph("⻎")
     assert p_pen_2ece is not None and len(p_pen_2ece.contours) == 2
 
+    # Left-crossing overshoot peninsula on 建's 廴 contour is trimmed off cleanly.
+    cross_pts = np.array([
+        [220.0, 180.0],
+        [120.0, 200.0],
+        [80.0, 210.0],
+        [150.0, 225.0],
+        [235.0, 210.0],
+        [260.0, 600.0],
+        [950.0, -50.0],
+        [50.0, -60.0],
+    ], dtype=float)
+    cross_ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * 7
+    g_jian_cross = compose.Part([compose.Contour(light=cross_pts, heavy=cross_pts.copy(), ops=cross_ops), jian_inner])
+    pen_fake.font.glyph = lambda ch: {"⻌": g_chuo, "辶": g_chuo, "建": g_jian_cross, "廴": g_yin}.get(ch, g_foreign)
+    p_trimmed = pen_fake._chuo_variant_glyph("⻎")
+    assert p_trimmed is not None and len(p_trimmed.contours) == 2
+    assert len(p_trimmed.contours[1].ops) < len(cross_ops)
+
     # Native faces like Serif keep their own glyphs instead of synthesizing.
     serif_fake = compose.Composer.__new__(compose.Composer)
     serif_fake.exclude = set()
