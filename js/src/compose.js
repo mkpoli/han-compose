@@ -11631,14 +11631,23 @@ export class Composer {
     if (flat && inner.length === 1) {
       const p = inner[0]
       const sw = Math.max(p.source[2] - p.source[0], 1), sh = Math.max(p.source[3] - p.source[1], 1)
-      // Preserve a flat/rising stroke's natural bar height relative to 耳's placed vertical scale
-      // and tuck it snugly beneath ㇀ rather than stranding it near the bottom of a tall pocket.
+      const rw = room[2] - room[0]
       const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
-      const availH = room[3] - room[1]
-      const wantH = Math.min(availH, Math.max(sh * earSy, sh * (room[2] - room[0]) / sw))
-      const drop = Math.min(0.5 * (availH - wantH), 0.45 * wantH)
-      const topY = room[3] - drop
-      p.target = [room[0], topY - wantH, room[2], topY]
+      if (rising) {
+        // Let a parallel rising 提 (㇀) rise into the triangular clearance under 耳's own rising 提
+        // so its angle matches native 職/聯/聽 instead of being flattened into the left-end floor.
+        const topY = pocket.riseTop
+        const availH = topY - room[1]
+        const naturalH = Math.min(0.46 * rw, Math.max(sh * rw / sw, 0.36 * rw))
+        const wantH = Math.min(availH, Math.max(naturalH, sh * earSy))
+        p.target = [room[0], topY - wantH, room[2], topY]
+      } else {
+        const availH = room[3] - room[1]
+        const wantH = Math.min(availH, Math.max(sh * earSy, sh * rw / sw))
+        const drop = Math.min(0.5 * (availH - wantH), 0.45 * wantH)
+        const topY = room[3] - drop
+        p.target = [room[0], topY - wantH, room[2], topY]
+      }
     }
     return [...outer, ...inner]
   }

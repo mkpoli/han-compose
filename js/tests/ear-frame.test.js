@@ -39,7 +39,7 @@ it('uses a gentler floor for flat 一 while lifting higher for full held parts',
   expect(low.lifted).toBe(true)
   const liftedTi = 24 + low.move(300, 24)[1]
   expect((liftedTi - (-80)) / 860).toBeCloseTo(POCKET_FLOOR_FLAT, 5)
-  const natural = earPocket(syntheticEar(160), POCKET_FLOOR_FLAT)
+  const natural = earPocket(syntheticEar(180), POCKET_FLOOR_FLAT)
   expect(natural).not.toBeNull()
   expect(natural.lifted).toBe(false)
   const full = earPocket(syntheticEar(160), POCKET_FLOOR)

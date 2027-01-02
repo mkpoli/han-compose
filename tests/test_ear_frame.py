@@ -52,10 +52,10 @@ def test_flat_floor_lifts_less_and_keeps_natural_ear_unmoved() -> None:
     assert low is not None and low.lifted is True
     lifted_ti = 24.0 + low.move(300.0, 24.0)[1]
     assert abs((lifted_ti - (-80.0)) / 860.0 - POCKET_FLOOR_FLAT) < 1e-6
-    # An ear with ㇀ at y_rel ≈ 0.28 stays unmoved for flat 一, while lifting for full 王.
-    natural = ear_pocket(synthetic_ear(160.0), floor=POCKET_FLOOR_FLAT)
+    # An ear with ㇀ at y_rel ≈ 0.30 stays unmoved for flat 一, while lifting for full 王.
+    natural = ear_pocket(synthetic_ear(180.0), floor=POCKET_FLOOR_FLAT)
     assert natural is not None and natural.lifted is False
-    full = ear_pocket(synthetic_ear(160.0), floor=POCKET_FLOOR)
+    full = ear_pocket(synthetic_ear(180.0), floor=POCKET_FLOOR)
     assert full is not None and full.lifted is True
 
 

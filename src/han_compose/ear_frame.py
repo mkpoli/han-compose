@@ -16,8 +16,8 @@ from .filled_frames import Box, _runs
 
 #: Minimum share of 耳's height reserved below ㇀'s lowest point for a full held part (cf. native 聽: 0.44–0.47).
 POCKET_FLOOR = 0.44
-#: Minimum pocket floor for a single flat bar (e.g. 一), keeping 耳 uncrushed while clearing ㇀.
-POCKET_FLOOR_FLAT = 0.24
+#: Minimum pocket floor for a single flat/rising bar (e.g. 一/㇀), keeping 耳 uncrushed with room for a rising 提.
+POCKET_FLOOR_FLAT = 0.28
 #: Clearance from the descending right stem and from the underside of ㇀, in stem widths and frame shares.
 CLEAR_X, LEAST_CLEAR_X = 0.45, 0.04
 CLEAR_Y, LEAST_CLEAR_Y = 0.35, 0.03
@@ -36,6 +36,8 @@ class EarPocket:
     lifted: bool
     #: The lower-left room under ㇀ and to the left of 耳's descending right stem.
     room: Box
+    #: Upper y bound under the rising right end of 耳's ㇀, for a parallel rising 提 below it.
+    rise_top: float
 
 
 def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocket | None:
@@ -71,18 +73,22 @@ def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocke
     if scan_x1 <= scan_x0:
         return None
     lows = []
+    right_lows = []
     for k in range(16):
         x = scan_x0 + (scan_x1 - scan_x0) * k / 15
         col = _runs(rings, 1, x)
         # Ignore any stray tiny noise below y0; take the lowest ink run at this x.
         if col:
             lows.append(col[0][0])
+            if k >= 10:
+                right_lows.append(col[0][0])
     if not lows:
         return None
     ti_min = min(lows)
     # Sanity check: ㇀ must be above y0 and well below the top bar.
     if ti_min <= y0 + 0.02 * h or ti_min >= y0 + 0.70 * h:
         return None
+    ti_right = max(right_lows) if right_lows else ti_min
 
     target_floor = y0 + floor * h
     lifted = ti_min < target_floor
@@ -98,11 +104,13 @@ def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocke
             return 0.0, ny - y
 
         pocket_top = target_floor
+        pocket_right_top = target_floor + (ti_right - ti_min) * upper_scale
     else:
         def move(_x: float, _y: float) -> tuple[float, float]:
             return 0.0, 0.0
 
         pocket_top = ti_min
+        pocket_right_top = ti_right
 
     clear_x = max(CLEAR_X * stem_w, LEAST_CLEAR_X * w)
     clear_y = max(CLEAR_Y * stem_w, LEAST_CLEAR_Y * h)
@@ -110,6 +118,7 @@ def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocke
     rx1 = stem_l - clear_x
     ry0 = y0 + BOTTOM_INSET * h
     ry1 = pocket_top - clear_y
+    rise_top = max(ry1, pocket_right_top - clear_y)
     if rx1 <= rx0 + 0.10 * w or ry1 <= ry0 + 0.08 * h:
         return None
-    return EarPocket(move=move, lifted=lifted, room=(rx0, ry0, rx1, ry1))
+    return EarPocket(move=move, lifted=lifted, room=(rx0, ry0, rx1, ry1), rise_top=rise_top)

@@ -9946,14 +9946,22 @@ class Composer:
             p = inner[0]
             sw = max(p.source[2] - p.source[0], 1.0)
             sh = max(p.source[3] - p.source[1], 1.0)
-            # Preserve a flat/rising stroke's natural bar height relative to 耳's placed vertical scale
-            # and tuck it snugly beneath ㇀ rather than stranding it near the bottom of a tall pocket.
+            rw = room[2] - room[0]
             ear_sy = outer[0].scale[1]
-            avail_h = room[3] - room[1]
-            want_h = min(avail_h, max(sh * ear_sy, sh * (room[2] - room[0]) / sw))
-            drop = min(0.5 * (avail_h - want_h), 0.45 * want_h)
-            top_y = room[3] - drop
-            p.target = (room[0], top_y - want_h, room[2], top_y)
+            if rising:
+                # Let a parallel rising 提 (㇀) rise into the triangular clearance under 耳's own rising 提
+                # so its angle matches native 職/聯/聽 instead of being flattened into the left-end floor.
+                top_y = pocket.rise_top
+                avail_h = top_y - room[1]
+                natural_h = min(0.46 * rw, max(sh * rw / sw, 0.36 * rw))
+                want_h = min(avail_h, max(natural_h, sh * ear_sy))
+                p.target = (room[0], top_y - want_h, room[2], top_y)
+            else:
+                avail_h = room[3] - room[1]
+                want_h = min(avail_h, max(sh * ear_sy, sh * rw / sw))
+                drop = min(0.5 * (avail_h - want_h), 0.45 * want_h)
+                top_y = room[3] - drop
+                p.target = (room[0], top_y - want_h, room[2], top_y)
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False,
