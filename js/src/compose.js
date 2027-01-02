@@ -7455,7 +7455,6 @@ export class Composer {
     // ᄃᆞ over 륵 sets ㄷ ᆞ ㄹ ㅡ ㄱ from top to bottom.
     const below = part => DOT_VOWELS.has(jamoVowel(part.run)) || BELOW_VOWELS.has(jamoVowel(part.run))
     const column = parts.every(part => part.run && below(part))
-    // In a column the marks of both syllables stand together at the left of the block.
     // In a column the marks of both syllables stand together at the left of the block, sized as a
     // syllable's mark is rather than as the whole block's.
     const markFrame = [x0, y0 + h * 0.25, x0 + w * 0.5, y0 + h * 0.75]
@@ -7477,13 +7476,29 @@ export class Composer {
       const unit = fh / (consonants + vowels * VOWEL)
       let top = fy1
       drawn = []
+      const dense = letters.length >= 4
+      const columnStrokes = []
       letters.forEach((letter, i) => {
         const tall = kinds[i] === 'V', slot = tall ? unit * VOWEL : unit
-        const height = slot * (1 + OVERLAP), width = fw * (tall ? 0.9 : 0.72)
-        const cx = fx0 + fw / 2
-        drawn.push(...this.runLeaf(letter, [cx - width / 2, top - height + (height - slot) / 2, cx + width / 2, top + (height - slot) / 2]))
+        // A dot needs a square of its own. A single bar ㅡ has its entire glyph height as its
+        // stroke thickness, so size it to match the column's balanced horizontal stroke weight
+        // rather than stretching it to the slot height.
+        const dot = letter === '\u119e', bar = dense && letter === '\u1173'
+        const width = dot ? Math.min(fw * 0.11, slot * 0.56) : fw * (tall ? 0.9 : 0.72)
+        const vBox = tall && !dot && !bar ? this.glyph(letter)?.box : null
+        const natVowelH = vBox && vBox[2] > vBox[0] ? (vBox[3] - vBox[1]) * (width / (vBox[2] - vBox[0])) : 0
+        const height = dot ? width
+          : bar ? slot * 0.55
+          : tall ? (natVowelH > 0 ? Math.min(slot * 0.95, natVowelH * 1.05) : slot * 0.95)
+          : slot * (1 + OVERLAP)
+        const cx = fx0 + fw / 2, cy = top - slot / 2
+        const pieces = this.runLeaf(letter, [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2])
+        if (dot || bar) for (const piece of pieces) piece.fixed = true
+        columnStrokes.push({ letter, kind: kinds[i], dot, bar, slot, cx, cy, pieces })
+        drawn.push(...pieces)
         top -= slot
       })
+      if (dense) this.balanceHangulColumn(columnStrokes, fw)
     } else {
       // Keep the two syllables cleanly separated vertically so an upper araea dot never collides
       // with the lower syllable (e.g. ᄋᆞ over 라).
@@ -7517,6 +7532,155 @@ export class Composer {
     }
     for (const mark of marks) mark.fixed = true
     return [...drawn, ...marks]
+  }
+
+  /** Balance stroke weights of a dense stacked Hangul column (e.g. ᄃᆞ륵) so top, bottom, bar ㅡ,
+   *  and araea dot ᆞ share harmonious vertical/horizontal stroke thickness in every face. */
+  balanceHangulColumn(columnStrokes, fw) {
+    const signedArea = pts => {
+      let a = 0
+      for (let i = 0; i < pts.length; i += 2) {
+        const j = (i + 2) % pts.length
+        a += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+      }
+      return 0.5 * a
+    }
+    const growPoints = (pts, byX, byY, inkOnLeft) => {
+      const m = pts.length / 2
+      if (m < 3) return pts.slice()
+      const closing = pts[0] === pts[pts.length - 2] && pts[1] === pts[pts.length - 1]
+      const bodyLen = closing ? m - 1 : m
+      const verts = [], map = new Int32Array(bodyLen)
+      for (let i = 0; i < bodyLen; i++) {
+        const x = pts[2 * i], y = pts[2 * i + 1]
+        if (i === 0 || x !== verts.at(-1)[0] || y !== verts.at(-1)[1]) verts.push([x, y])
+        map[i] = verts.length - 1
+      }
+      const k = verts.length
+      if (k < 3 || Math.abs(signedArea(pts)) < 1e-6) return pts.slice()
+      const sign = inkOnLeft ? -1 : 1
+      const normal = (dx, dy) => {
+        const len = Math.hypot(dx, dy)
+        return len > 1e-9 ? [sign * (-dy) / len, sign * dx / len] : [0, 0]
+      }
+      const shifted = verts.map(([vx, vy], i) => {
+        const [px, py] = verts[(i + k - 1) % k], [nx, ny] = verts[(i + 1) % k]
+        const [ax, ay] = normal(vx - px, vy - py), [bx, by] = normal(nx - vx, ny - vy)
+        const ux = ax + bx, uy = ay + by, ulen = Math.hypot(ux, uy)
+        if (!(ulen > 1e-9)) return [vx, vy]
+        const uxn = ux / ulen, uyn = uy / ulen
+        const cosHalf = Math.max(0.35, Math.min(1, uxn * ax + uyn * ay))
+        return [vx + (uxn / cosHalf) * byX, vy + (uyn / cosHalf) * byY]
+      })
+      const out = new Float64Array(pts.length)
+      for (let i = 0; i < bodyLen; i++) {
+        const [gx, gy] = shifted[map[i]]
+        out[2 * i] = gx; out[2 * i + 1] = gy
+      }
+      if (closing) { out[pts.length - 2] = out[0]; out[pts.length - 1] = out[1] }
+      return out
+    }
+    const measureStrokes = (part, useHeavy) => {
+      const pts = part.contours.map(c => (useHeavy ? c.heavy : c.light))
+      const box = pts.reduce((b, arr) => union([b, pointsBox(arr)]), [Infinity, Infinity, -Infinity, -Infinity])
+      const bw = box[2] - box[0], bh = box[3] - box[1]
+      if (!(bw > 1 && bh > 1)) return [0, 0]
+      const N = 64
+      const mask = fill(rings(part.contours, pts, 4), N, box)
+      const hRuns = [], vRuns = []
+      const maxRunH = Math.floor(N * 0.45)
+      const maxRunV = Math.floor(N * (bh < 0.45 * bw ? 0.78 : 0.45))
+      for (let r = 0; r < N; r++) {
+        let run = 0
+        for (let c = 0; c < N; c++) {
+          if (mask[r * N + c]) run++
+          else if (run > 0) { if (run <= maxRunH) hRuns.push(run); run = 0 }
+        }
+        if (run > 0 && run <= maxRunH) hRuns.push(run)
+      }
+      for (let c = 0; c < N; c++) {
+        let run = 0
+        for (let r = 0; r < N; r++) {
+          if (mask[r * N + c]) run++
+          else if (run > 0) { if (run <= maxRunV) vRuns.push(run); run = 0 }
+        }
+        if (run > 0 && run <= maxRunV) vRuns.push(run)
+      }
+      const med = arr => { if (!arr.length) return 0; arr.sort((a, b) => a - b); return arr[arr.length >> 1] }
+      return [med(hRuns) * bw / N, med(vRuns) * bh / N]
+    }
+    const stem = this.C.stem, goalHs = []
+    const stackHScale = columnStrokes.length >= 5 ? 0.88 : 1.0
+    for (const entry of columnStrokes) {
+      if (entry.dot || entry.bar || entry.letter === '\u119f') continue
+      for (const p of entry.pieces) {
+        let maxD = 0
+        for (const c of p.part.contours) {
+          for (let i = 0; i < c.light.length; i++) maxD = Math.max(maxD, Math.abs(c.heavy[i] - c.light[i]))
+        }
+        const staticFallback = maxD <= 1
+        if (staticFallback) {
+          const areas = p.part.contours.filter(c => c.light.length >= 6).map(c => signedArea(c.light))
+          const inkOnLeft = areas.length > 0 && areas.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0) > 0
+          p.part = derived(p.part, p.part.contours.map(c => ({ ...c, heavy: growPoints(c.light, 24, 24, inkOnLeft) })), p.part.box)
+        }
+        const [srcV, srcH] = measureStrokes(p.part, false)
+        const [heavyV, heavyH] = measureStrokes(p.part, true)
+        const [sx, sy] = scaleOf(p)
+        if (!(srcV > 1 && srcH > 1 && sx > 0.1 && sy > 0.1)) continue
+        let goalV, goalH
+        if (staticFallback && this.fontStyle === 'pen-writing') {
+          goalV = Math.min(srcV * 0.84, stem[0][0] * 1.02)
+          goalH = Math.min(srcH * 0.72, stem[1][0] * 0.86) * stackHScale
+        } else if (staticFallback) {
+          goalV = srcV * 0.88
+          goalH = srcH * 0.76 * stackHScale
+        } else if (this.fontStyle === 'regular') {
+          goalV = Math.max(srcV * 1.12, stem[0][0] * 1.18)
+          goalH = Math.max(srcH * 1.08, stem[1][0] * 0.96) * (columnStrokes.length >= 5 ? 0.94 : 1.0)
+        } else {
+          goalV = srcV * 0.85
+          goalH = srcH * 0.86 * stackHScale
+        }
+        const growV = staticFallback && heavyV - srcV <= 2 ? 48 : heavyV - srcV
+        const growH = staticFallback && heavyH - srcH <= 2 ? 48 : heavyH - srcH
+        if (Math.abs(growV) <= 2 && Math.abs(growH) <= 2) continue
+        const minWx = growV > 2 ? Math.max(-0.65, -0.45 * srcV / growV) : -0.65
+        const minWy = growH > 2 ? Math.max(-0.65, -0.45 * srcH / growH) : -0.65
+        const wx = Math.abs(growV) > 2 ? Math.max(minWx, Math.min(1.6, (goalV / sx - srcV) / growV)) : 0
+        const wy = Math.abs(growH) > 2 ? Math.max(minWy, Math.min(2.2, (goalH / sy - srcH) / growH)) : 0
+        p.weight = [wx, wy]
+        p.fixed = true
+        if (entry.kind !== 'V') goalHs.push(goalH)
+      }
+    }
+    if (!goalHs.length) return
+    goalHs.sort((a, b) => a - b)
+    const columnH = goalHs[goalHs.length >> 1]
+    for (const entry of columnStrokes) {
+      if (entry.bar) {
+        for (const p of entry.pieces) {
+          const box = p.source, bh = box[3] - box[1]
+          const [, barInkH] = measureStrokes(p.part, false)
+          const ratio = bh > 1 && barInkH > 1 ? Math.min(1, Math.max(0.35, barInkH / bh)) : 0.85
+          const targetH = Math.min(entry.slot * 0.65, (columnH * 0.92) / ratio)
+          p.target = [p.target[0], entry.cy - targetH / 2, p.target[2], entry.cy + targetH / 2]
+          p.weight = [0, 0]
+          p.fixed = true
+        }
+      } else if (entry.dot) {
+        for (const p of entry.pieces) {
+          const box = p.source, bw = box[2] - box[0], bh = box[3] - box[1]
+          const [dw, dh] = measureStrokes(p.part, false)
+          const fillRatio = bw > 1 && bh > 1 && dw > 1 && dh > 1 ? Math.min(dw / bw, dh / bh) : 0.8
+          const targetInk = Math.max(columnH * 0.96, fw * 0.075)
+          const side = Math.min(entry.slot * 0.62, fw * 0.135, targetInk / Math.max(fillRatio, 0.45))
+          p.target = [entry.cx - side / 2, entry.cy - side / 2, entry.cx + side / 2, entry.cy + side / 2]
+          p.weight = [0, 0]
+          p.fixed = true
+        }
+      }
+    }
   }
 
   /** A run of conjoining jamo that no glyph spells, stood in its syllable's 配置: the initial
