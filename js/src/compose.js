@@ -14573,6 +14573,7 @@ export class Composer {
         const cands = [
           this.host('⿱', 1, found.host, ['雨'], box, false),
           this.host('⿱', 0, found.host, ['兀'], box, false),
+          this.host('⿱', 0, found.host, ['寸'], box, false),
         ].filter(c => c && stretchOf(c.piece.box, box) <= this.C.STRETCH)
         if (cands.length) {
           cands.sort((a, b) => stretchOf(a.piece.box, box) - stretchOf(b.piece.box, box))

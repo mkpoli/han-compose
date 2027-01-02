@@ -7943,6 +7943,7 @@ class Composer:
                     c for c in (
                         self._host("⿱", 1, name, ["雨"], box, placed=False),
                         self._host("⿱", 0, name, ["兀"], box, placed=False),
+                        self._host("⿱", 0, name, ["寸"], box, placed=False),
                     )
                     if c is not None and self._stretch(c[0].pieces[c[1]].box, box) <= STRETCH
                 ]
