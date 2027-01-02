@@ -429,15 +429,15 @@ it('seats non-counter hook operands via a narrow bay host cut or IDS expansion',
 })
 
 it('seats the inner counter on a borrowed hook glyph', async () => {
-  // A minimal export without the verified 儿 donor can still seat a fallback hook.
-  const hook = { ...fangsongStrokes['乚'], P: ['⿺0'] }
-  const counter = { G: riPieSixFaces.fangsong['日'], ink: 4000 }
+  // In a style that allows foreign fallback, a minimal export without a native hook can still seat a borrowed hook.
+  const hook = { ...bareHooks.fangsong['乚'], P: ['⿺0'] }
+  const counter = { G: riPieSixFaces.serif['日'], ink: 4000 }
   const input = {
     ...files,
     ...shards('g', Object.entries({ 乚: hook, 日: counter })),
   }
   const src = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
-  const { parts } = await compose(src, '⿺乚日', { separate: true, fontStyle: 'fangsong' })
+  const { parts } = await compose(src, '⿺乚日', { separate: true, fontStyle: 'serif' })
   expect(parts.map(p => p.origin)).toEqual(['enclosing 乚', 'glyph 日'])
   const [frame, inner] = parts
   expect(inner.box[3] / frame.box[3]).toBeGreaterThan(0.6)
@@ -463,8 +463,8 @@ it('uses the verified FangSong 儿 stroke before the foreign fallback and preser
   expect(frame.part.contours).toEqual(native.contours)
   const excludedDonor = new Composer(src.store(), { fontStyle: 'fangsong', exclude: ['儿'] })
   expect(excludedDonor.drawnGlyph('乚')).toBeNull()
-  expect(excludedDonor.hookFrame(['⿺', '乚', '日'], composer.face, false).parts[0].part.contours)
-    .toEqual(excludedDonor.borrowedGlyph('乚').contours)
+  // Fangsong never falls back to a foreign v=0 glyph even when the native donor is excluded.
+  expect(excludedDonor.borrowedGlyph('乚')).toBeNull()
   await expect(compose(src, '⿺乚日', { fontStyle: 'fangsong', exclude: ['乚'] })).rejects.toThrow('乚')
 })
 

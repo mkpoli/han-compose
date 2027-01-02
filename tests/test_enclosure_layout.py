@@ -1,10 +1,9 @@
-from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-from han_compose import compose
+from han_compose import compose, lone_dot
 
 
 @pytest.mark.parametrize("inner", ["黑", "鬼", "面", "甲", "食"])
@@ -979,17 +978,31 @@ def test_an_outer_drawn_as_its_kin_keeps_its_upper_part(monkeypatch):
     assert [p.origin for p in parts] == ["kin 赴", "kin 足"]
 
 
-def test_a_dot_held_by_a_lower_left_enclosure_keeps_the_size_of_a_dot():
+def test_a_held_dot_keeps_its_size_and_stands_where_its_operator_says():
+    region, source = (0, 0, 900, 900), (0, 0, 400, 300)
+    shape, empty = np.ones((lone_dot.SHAPE_GRID,) * 2, bool), np.zeros((lone_dot.SEAT_GRID,) * 2, bool)
+    for op, (x, y) in lone_dot.SPOTS.items():
+        x0, y0, x1, y1 = lone_dot.dot_seat(op, empty, shape, source, region)
+        assert x1 - x0 == pytest.approx(lone_dot.DOT_SIZE * 900)
+        assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
+        assert (x0 + x1) / 1800 == pytest.approx(x, abs=0.02)
+        assert (y0 + y1) / 1800 == pytest.approx(y, abs=0.02)
+    post = empty.copy()
+    post[:, 58:67] = True
+    assert lone_dot.dot_seat("⿺", post, shape, source, region)[0] > 630
+    assert lone_dot.dot_seat("⿺", ~empty, shape, source, region) is None
+    assert lone_dot.well_seated("⿺", (600, 600, 800, 780), region)
+    assert not lone_dot.well_seated("⿺", (420, 130, 800, 780), region)
+
+
+@pytest.mark.parametrize("layout, last", [(("⿰", ("⿱", "亻", "〓"), "木"), False), (("⿱", "丷", ("⿰", "开", "〓")), True)])
+def test_a_dot_standing_inside_a_split_frame_keeps_its_cell(monkeypatch, layout, last):
     c = compose.Composer(SimpleNamespace(own=lambda _: True), {})
-    c.ink = lambda *_: 1.0
-    points = np.array([(0.0, 0.0), (400.0, 0.0), (400.0, 300.0), (0.0, 300.0)])
-    ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
-    own = compose.Part([compose.Contour(ops, points, points)])
-    region = (0, 0, 900, 900)
-    small = compose.Placed(own, own.box, (600, 600, 800, 750), origin="learned 尤")
-    assert c._lone_dot(small, own, "丶", region) is small
-    x0, y0, x1, y1 = c._lone_dot(replace(small, target=(420, 130, 800, 780)), own, "丶", region).target
-    assert x1 - x0 == pytest.approx(compose.DOT_SIZE * 900)
-    assert (x1 - x0) / (y1 - y0) == pytest.approx(4 / 3)
-    assert y1 == 780
-    assert c._lone_dot(replace(small, target=(780, 100, 900, 800)), own, "丶", region).target[2] <= 900
+    points = np.array([(0.0, 0.0), (9.0, 0.0), (9.0, 9.0)])
+    ops = [("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("closePath", 0, False)]
+    part = compose.Part([compose.Contour(ops, points, points)])
+    parts = [compose.Placed(part, (0, 0, 9, 9), (0, 0, 9, 9))] * 3
+    monkeypatch.setattr(c, "_leaf_glyph", lambda _: part)
+    monkeypatch.setattr(c, "_respelled", lambda _: layout)
+    monkeypatch.setattr(c, "_dot_seated", lambda *_: "seated")
+    assert c._dot_held(("⿹", "休", "丶"), parts, (0, 0, 900, 900), False) == ("seated" if last else parts)

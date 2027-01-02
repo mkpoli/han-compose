@@ -1,12 +1,16 @@
 // @ts-nocheck
+import bowFrames from '../data/bow-frame.json' with { type: 'json' }
 import { growthDirection } from './component-fixes.js'
 import { componentParts } from './component-forms.js'
 import { reconnectStroke } from './stroke-donors.js'
 import { contourDigest, outlineDigest } from './sha256.js'
 import { derived, partOf, joinedDrawing, mapped, partInk, placed, union } from './geometry.js'
 
+export const bowFrame = '⿴⿻弓𠃊⿴囗⿻⿰丿丿丶'
+
 // Measured ink boxes in a 1000-unit em. Each row belongs to one leaf of the written IDS.
 const specimens = {
+  [bowFrame]: { styles: Object.keys(bowFrames), cells: [] },
   // 壥
   '⿰土㕓': {
     styles: ['fangsong'],
@@ -385,6 +389,21 @@ export function specimenParts(composer, node, region, keyOf) {
   }
   const cells = specimenFor(node, composer.fontStyle, keyOf)
   if (!cells) return null
+  if (keyOf(node) === bowFrame) {
+    // The preview and the drawing use the same six layers, including both separate falls.
+    const face = bowFrames[composer.fontStyle]
+    const manifest = composer.data.manifest, fonts = manifest?.composer?.font_sha256
+    const excluded = part => composer.excluded(keyOf(part)) ||
+      (Array.isArray(part) && part.slice(1).some(excluded))
+    if (excluded(node) || (manifest?.style && manifest.style !== composer.fontStyle) ||
+        fonts?.[face.font] !== face.sha256 ||
+        face.parts.some(p => [...p.donors].some(ch => composer.excluded(ch)))) return null
+    return face.parts.map(record => {
+      const part = partOf(record)
+      return { ...placed(part, part.box, mapped(part.box, composer.C.face, region),
+        partInk(part), `components ${record.donors}`), fixed: true }
+    })
+  }
   for (const ch of node.flat(Infinity)) if (composer.excluded(ch)) return null
   if (keyOf(node) === BIANG_IDS) {
     if (composer.fontStyle === 'pen-writing' && !composer.excluded('𰻞')) {

@@ -8,7 +8,10 @@ from han_compose import compose as C
 
 
 # What `_learned` asks of a composer that these parts have none of.
-NOTHING_SPECIAL = {'_under_cover': C._fit_under_cover, '_split_frame': lambda *args: None, '_barred_proxy': lambda k: None, '_form_proxy': lambda k: None, '_KANGXI_YU': ()}
+NOTHING_SPECIAL = {
+    '_under_cover': lambda op, children, groups, region: C._fit_under_cover(op, children, groups),
+    '_split_frame': lambda *args: None, '_barred_proxy': lambda k: None, '_form_proxy': lambda k: None, '_KANGXI_YU': (),
+}
 
 
 def rectangle(x0, y0, x1, y1):
@@ -70,8 +73,10 @@ def fake_composer(placed):
     replacement=NS(origin='alone donor',part=NS(contours=[]))
     calls=[]
     class Fake:
+        _measuring_bends = False
         # These tests exercise replacement after normalisation, not its glyph lookup.
         _normalize_requested_enclosures = staticmethod(lambda tree: tree)
+        _extension_layout = staticmethod(lambda sequence: None)
         _cancel_transforms = _normalize_repeated_grids = _standalone_repeated_grid = lambda self, tree: tree
         _standalone_pyramid = _standalone_expanded_overlay = lambda self, tree: tree
         face=(0,0,100,100);by_sequence={'⿷匚斤':'匠'};reuse=True;exclude={'匠'}  # noqa: RUF012 - read-only fixtures on a stand-in class

@@ -60,7 +60,7 @@ committed.
   The U+00B7 contour in `js/src/dotted-bopomofo.js` comes from this release’s
   `periodcentered` glyph. Its placement in ⿸ㄏ· follows the x row on
   [PDF page 23 of 《注音新疆回文常用字表》](https://commons.wikimedia.org/wiki/File:NLC416-13jh006298-75095_注音新疆回文常用字表.pdf?page=23).
-- **Jigmo** (CC0 1.0), static. It draws the ideographs Zhuque lacks; its strokes keep their own weight.
+- **Jujak Batang** (SIL OFL 1.1), static. Hangul companion for Zhuque Fangsong; missing ideographs compose from Zhuque Fangsong outlines rather than falling back to Jigmo.
 
 `serif`:
 
@@ -156,7 +156,7 @@ with every text in `data/licences/`.
 | Small Seal, the 48 sequences that spell a character | CHISE-IDS `IDS-SW-JIGUGE.txt` (MORIOKA Tomohiko and contributors) | GPL-2.0-or-later | `GPL-2.0-CHISE-IDS.txt` |
 | New Korean Orthography letters | Four drawings by Nanuun-saram on Wikimedia Commons, 2016-02-08 | CC BY-SA 4.0 | `CC-BY-SA-4.0-NewKorean.txt` |
 | Shuishu | The chart font of ISO/IEC 10646 Amendment 2.2 (WG2 N4922) | none stated | `NOTICE-Shuishu.txt` |
-| Regular Kai Latin | Yuji Syuku 3.002 (The Yuji Project Authors / Kinuta Font Factory) | SIL OFL 1.1 | `OFL-YujiSyuku.txt` |
+| Regular Kai Latin | [Fraunces](https://github.com/undercasetype/Fraunces) (The Fraunces Project Authors; `opsz=24, SOFT=100, wght=215`, 94% optical scale) | SIL OFL 1.1 | `OFL-Fraunces.txt` |
 | Woodblock Katakana | Noto Serif CJK JP 2.003 (Adobe and Google) | SIL OFL 1.1 | `OFL-NotoSerifCJK.txt` |
 | Palette fallback | Plangothic, Noto Sans CJK, BabelStone Han PUA | SIL OFL 1.1; Arphic Public License | `OFL-Plangothic.txt`, `OFL-NotoSansCJK.txt`, `Arphic-Public-License.txt` |
 | Unicode fallback | The Noto fonts, Jigmo, Noto Emoji, GNU Unifont, Iosevka, UniHieroglyphica | per source, with its copyright line, in `data/unicode/outlines.json` | `OFL-1.1.txt`, `CC0-1.0.txt` |
@@ -180,7 +180,7 @@ ships the licence texts beside it.
   contour indices (`c.k`), is outline data of the style's fonts. A `sans` export's are Noto Sans CJK
   JP's (© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source') or Plangothic P1
   and P2's (Copyright (c) 2024 by Fitzgerald P. Köeingsegg; no Reserved Font Name), under the
-  **SIL OFL 1.1**. A `regular` export's are TW-Kai's, under the **Open Government Data License 1.0**, whose full text is `OGL.txt`. A `pen-writing` export's are Kureedo Full's and GenZui Sans's, under the **SIL OFL 1.1**. A `fangsong` export's are Zhuque Fangsong's, under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. A `woodblock` export's are Nôm Na Tống's, under the **MIT License**, whose full text is `MIT.txt`. A `serif` export's are Noto Serif CJK JP's (© 2017-2024 Adobe (http://www.adobe.com/); no
+  **SIL OFL 1.1**. A `regular` export's are TW-Kai's, under the **Open Government Data License 1.0**, whose full text is `OGL.txt`. A `pen-writing` export's are Kureedo Full's and GenZui Sans's, under the **SIL OFL 1.1**. A `fangsong` export's are Zhuque Fangsong's and Jujak Batang's, under the **SIL OFL 1.1**. A `woodblock` export's are Nôm Na Tống's, under the **MIT License**, whose full text is `MIT.txt`. A `serif` export's are Noto Serif CJK JP's (© 2017-2024 Adobe (http://www.adobe.com/); no
   Reserved Font Name) or WenJin Mincho's (Takushun Wu and upstream authors, with its Reserved Font
   Names and upstream Source Han Serif, Chiron Sung HK, Shanggu Fonts, GlyphWiki and Noto notices),
   under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. `OFL.txt` holds the

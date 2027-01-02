@@ -159,16 +159,18 @@ it('cuts a component the face does not draw from the same axis of another place'
 })
 
 // 𲎰 is Extension J: Jigmo alone draws it, no sequence describes it and no host holds a cut of it.
-it('draws a character only another face draws, with no sequence, in every style', async () => {
+it('draws a character only another face draws, with no sequence, in styles with foreign fallback (and refuses in fangsong)', async () => {
   const foreign = character('𲎰', [[100, 0, 300, 800]])
   foreign.G.v = 0
   const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, '𲎰': foreign })), ...shards('g', [['𲎰', foreign]]) }
-  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+  for (const fontStyle of ['sans', 'serif', 'regular', 'pen-writing']) {
     const out = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle })
     expect(out.origins).toContain('glyph 𲎰')
     const cells = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle, layout: 'cells' })
     expect(cells.origins).toContain('cells 𲎰')
   }
+  await expect(compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong' })).rejects.toThrow()
+  await expect(compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong', layout: 'cells' })).rejects.toThrow()
 })
 
 // 𲖀 is ⿰口推 in the bundled Extension J sequences; the export holds Jigmo's outline alone.
@@ -295,13 +297,14 @@ it('draws bars beside another part from their own glyph, not a cut spread on the
   expect((await compose(sourceOf(trees), '⿰木口', { fontStyle: 'sans' })).origins.some(origin => origin.endsWith(' 休'))).toBe(true)
 })
 
-it('keeps the outline of another face when the sequence of its character cannot be drawn', async () => {
+it('keeps the outline of another face when the sequence of its character cannot be drawn (and refuses in fangsong)', async () => {
   const foreign = { ...character('𲎰', [[100, 0, 300, 800]]), s: '⿰木牙' }
   foreign.G.v = 0
   const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, '𲎰': foreign })), ...shards('g', [['𲎰', foreign]]) }
-  const out = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong' })
+  const out = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'serif' })
   expect(out.origins).toContain('glyph 𲎰')
   expect(out.missing ?? []).not.toContain('𲎰')
+  await expect(compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong' })).rejects.toThrow()
 })
 
 it('keeps the baseline of 丛 when a dental host offers a bar above 从', async () => {

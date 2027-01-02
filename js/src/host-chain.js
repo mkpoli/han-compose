@@ -110,7 +110,7 @@ function widenUprightGap(piece, [left, right], box) {
  * addresses the packed donor's [contour, first point, last point, anchor point].
  * @param {any} piece @param {number[][][]} spans @param {number[]} box @param {number[]} [hookRun]
  * @param {{scale: number, rise: number}} [pen] */
-function fitStrokeSpans(piece, spans, box, hookRun, pen) {
+export function fitStrokeSpans(piece, spans, box, hookRun, pen) {
   // A wide standalone Kai 㠯 retains the rising bars of 官. Allocate their
   // rise inside the target height before distributing space between counters.
   const scale = pen?.scale ?? 1

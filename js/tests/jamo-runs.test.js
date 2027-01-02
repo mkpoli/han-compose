@@ -12,6 +12,14 @@ import vowels from './fixtures/jamo-vowels.json' with { type: 'json' }
 
 const read = path => JSON.parse(gunzipSync(readFileSync(new URL(`../data/${path}`, import.meta.url))))
 const source = fallback => unicodeSource({ fallback, load: async name => read(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`) })
+// Real Fangsong exports supply Hangul jamo from their non-bundled Jujak Batang companion
+// (bundled Sans Hangul is rejected in Fangsong per #1082).
+const fangsongJamo = () => {
+  const jamo = read('unicode/outlines/011.json.gz')
+  const marks = read('unicode/outlines/030.json.gz')
+  const raw = { ...jamo, '〮': marks['〮'], '〯': marks['〯'] }
+  return Object.fromEntries(Object.entries(raw).map(([k, r]) => [k, { ...r, G: r?.G ? { ...r.G, v: 0 } : r?.G }]))
+}
 // Boxes are [x, y, width, height], y down in the drawing's 1000-unit box.
 const right = part => part.box[0] + part.box[2]
 const bottom = part => part.box[1] + part.box[3]
@@ -54,8 +62,10 @@ describe('a run of jamo', () => {
 })
 
 it('leaves the dot vowel and horizontal bar clear of their neighbours in a column (#213)', async () => {
+  const jamo = fangsongJamo()
   for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
-    const data = { ...files, ...shards('g', Object.entries(vowels[fontStyle] ?? {})) }
+    const records = fontStyle === 'fangsong' ? { ...jamo, ...(vowels[fontStyle] ?? {}) } : (vowels[fontStyle] ?? {})
+    const data = { ...files, ...shards('g', Object.entries(records)) }
     const src = source(createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null))
     const drawn = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
     expect(drawn.origins).toEqual(['glyph ᄃ', 'glyph ᆞ', 'glyph ᄅ', 'glyph ᅳ', 'glyph ᆨ', 'mark 〮'])
@@ -83,8 +93,9 @@ it('keeps the compound vowel ᆟ wider than the single dot in a column', async (
 
 it('balances stacked consonant weights without fixing compound vowels', async () => {
   const { Composer } = await import('../src/compose.js')
-  const src = source()
-  await compose(src, '⿱ᄃᆟ륵')
+  const data = { ...files, ...shards('g', Object.entries({ ...fangsongJamo(), ...(vowels.fangsong ?? {}) })) }
+  const src = source(createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null))
+  await compose(src, '⿱ᄃᆟ륵', { fontStyle: 'fangsong' })
   const c = new Composer(src.store(), { fontStyle: 'fangsong' })
   const parts = c.compose('⿱ᄃᆟ륵')
   expect(parts[0].fixed).toBe(true)         // ᄃ consonant balanced directly
