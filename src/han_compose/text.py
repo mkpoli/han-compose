@@ -306,6 +306,9 @@ def _unit(chars: str, at: int) -> int | None:
         if (arity := ARITY.get(chars[at])) is not None:
             note = C._modifier(chars, at + 1) if chars[at] in C.MODIFIABLE else ""
             at += len(note) + 3 if note else 1
+            ga = C.ga_modifier_at(chars, at)
+            if ga:
+                at += len(ga) + 3
             wanted += arity
             continue
         named = _NAMED.match(chars, at)

@@ -84,12 +84,21 @@ def test_neighbours_are_kept_apart_where_they_stand(angle, order, mirror):
     turn_parts(pair, REGION, angle)
     first, second = (pair[k] for k in (order[::-1] if mirror else order))
     spaced = [(0, [pair[0]], [pair[1]]), (0, [pair[0]], [other])]
-    turned = turned_spacing(spaced, pair, angle)
+    turned = turned_spacing(turned_spacing(spaced, pair, 0) if mirror else spaced, pair, angle)
     assert turned[0][0] == 1
     assert turned[0][1][0] is first
     assert turned[0][2][0] is second
     assert turned[1] is spaced[1]
     assert turned_spacing(spaced[:1], pair, 45) == []
+
+
+@pytest.mark.parametrize(("axis", "angle", "along", "back"), [
+    (0, 0, 0, True), (1, 0, 1, False), (0, 180, 0, True), (1, 180, 1, True),
+    (0, 90, 1, False), (1, 90, 0, True), (0, 270, 1, True), (1, 270, 0, False)])
+def test_every_turn_and_mirror_gives_neighbours_their_new_order(axis, angle, along, back):
+    # Parts on one spot: the order does not hang on where their middles lie.
+    a, b = (part([[0, 0], [200, 100]], REGION) for _ in range(2))
+    assert turned_spacing([(axis, [a], [b])], [a, b], angle) == [(along, [b], [a]) if back else (along, [a], [b])]
 
 
 def test_a_weight_taken_in_still_counts():

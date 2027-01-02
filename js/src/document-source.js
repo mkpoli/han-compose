@@ -12,7 +12,7 @@ import { parsePath as readPath } from './document-path.js'
 
 /** A document node: a component, a slot, a group of one node, or an operator with its children. A
  *  document's nodes are its own kind of node, kinds included, so a node is read by its `kind`.
- *  @typedef {{ id: string, kind: string, char?: string, child?: Node, op?: string, children?: Node[], note?: string, marks?: string }} Node */
+ *  @typedef {{ id: string, kind: string, char?: string, child?: Node, op?: string, children?: Node[], note?: string, ga?: string, marks?: string }} Node */
 /** A document is the editor's own: the engine reads its `root` and writes nothing back, so the
  *  editor's other fields (its format and version, its render recipe) may ride along.
  *  @typedef {{ root: Node } & Record<string, unknown>} Document */
@@ -38,7 +38,7 @@ function toSequence(node) {
   if (node.kind === 'component') return node.char + (node.marks ?? '')
   if (node.kind === 'slot') return SLOT
   if (node.kind === 'group') return toSequence(/** @type {Node} */ (node.child))
-  return node.op + (node.note ? `[${node.note}]` : '') + (node.children ?? []).map(toSequence).join('') + (node.marks ?? '')
+  return node.op + (node.note ? `[${node.note}]` : '') + (node.ga ? `[@${node.ga}]` : '') + (node.children ?? []).map(toSequence).join('') + (node.marks ?? '')
 }
 
 /** The segments of a path, once it is known to read. @param {string} d @returns {import('./document-path.js').Path} */

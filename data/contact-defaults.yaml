@@ -1,0 +1,102 @@
+# Provisional GA-IDS contact defaults registry (Tier 3 [@…] operator modifiers).
+# Bare IDCs have unspecified contact and resolve via:
+#   pair -> component class -> operator fallback.
+# Canonical normalization NEVER strips an explicit [@c*] modifier even when it
+# matches the default below.
+version: 0.1.0-provisional
+status: provisional
+
+semantics:
+  bare_idc: unspecified
+  never_strip_explicit: true
+  closed_world_aliases:
+    c: all-touch
+    c0: all-detached
+    ct: top-touch-only
+    cb: bottom-touch-only
+    cl: left-touch-only
+    cr: right-touch-only
+  vector_syntax: "c:[01?]+(/[01?]+)*"
+  ternary_boundary_separator: "/"
+  ternary_shorthands:
+    c: "1/1"
+    c0: "0/0"
+  pair_syntax: "c:<index>-<index>"
+
+# Operator-level fallbacks (used when neither pair nor component-class matches).
+operators:
+  "⿰":
+    contact: detached
+    gap_em: 0.06
+  "⿱":
+    contact: detached
+    gap_em: 0.06
+  "⿲":
+    contact: detached
+    gap_em: 0.05
+  "⿳":
+    contact: detached
+    gap_em: 0.05
+  "⿴":
+    contact: detached
+    gap_em: 0.08
+  "⿵":
+    contact: detached
+    gap_em: 0.08
+  "⿶":
+    contact: detached
+    gap_em: 0.08
+  "⿷":
+    contact: detached
+    gap_em: 0.08
+  "⿸":
+    contact: detached
+    gap_em: 0.08
+  "⿹":
+    contact: detached
+    gap_em: 0.08
+  "⿺":
+    contact: detached
+    gap_em: 0.08
+  "⿼":
+    contact: detached
+    gap_em: 0.08
+  "⿽":
+    contact: detached
+    gap_em: 0.08
+
+# Component-class defaults.
+classes:
+  stroke_join_vertical_horizontal:
+    op: "⿱"
+    first: ["丨", "亅"]
+    second: ["一", "㇐"]
+    contact: touch
+  enclosure_full_cross:
+    op: "⿴"
+    outer: ["囗"]
+    inner: ["十"]
+    contact: detached
+
+# Explicit pair defaults (highest priority when bare IDC is written).
+pairs:
+  # 啇 (u5547-j vs u5547-jn): bare ⿵冂古 stays style-dependent (unspecified);
+  # write ⿵[@ct]冂古 for flush ceiling contact and ⿵[@c0]冂古 for detached.
+  "⿵冂古":
+    contact: style-default
+    variants:
+      "U+5547 U+E0100": "⿳亠丷⿵[@ct]冂古"
+      "U+5547 U+E0101": "⿳亠丷⿵[@c0]冂古"
+  "⿱丨㇐":
+    contact: touch
+  "⿱丨一":
+    contact: touch
+  "⿴囗十":
+    contact: detached
+    variants:
+      all_touch: "⿴[@c:1111]囗十"
+      all_detached: "⿴[@c0]囗十"
+  "⿰丨二":
+    contact: detached
+    variants:
+      second_touches: "⿰[@c:01]丨二"
