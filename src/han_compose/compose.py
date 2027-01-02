@@ -68,6 +68,7 @@ from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .ga_contact import ContactSpec, ga_modifier_at, is_ga_modifier, parse_contact_modifier
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
+from .one_dot_walk import ONE_DOT_WALK, seat_one_dot
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .bent_stroke import THREE, Bent, bent_part, bent_room, bent_seat, bent_stroke
@@ -6435,7 +6436,11 @@ class Composer:
             seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
                              stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
             return parts
-        parts = self._node_parts(node, region, at_root, regroup)
+        # Characters are described with 辶 whichever walk they draw, so the one-dot walk takes their cuts.
+        walked = type(node) is tuple and node[0] == "⿺" and node[1] == ONE_DOT_WALK
+        parts = self._node_parts(renoded(node, ["辶", *node[2:]]) if walked else node, region, at_root, regroup)
+        if walked:
+            seat_one_dot(parts)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
