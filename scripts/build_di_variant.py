@@ -20,10 +20,10 @@ from han_compose import compose as C, web_export
 OUT = Path(__file__).resolve().parents[1] / "src/han_compose/di-variant.json"
 
 
-def kai_bars(di, shi):
-    """Use both horizontals of TW-Kai 示 with their native width ratio."""
+def kai_bars(di, shi, lan):
+    """Pair the short bar of 示 with the unbroken bottom stroke of 拦."""
     outer, counter, mouth = di
-    cross, _, short, _ = shi
+    short = shi[2]
 
     # Follow 啇 up the left dot and resume at the right dot. Join the
     # inner edges of the dots to the outer edges under the new bar.
@@ -34,23 +34,21 @@ def kai_bars(di, shi):
     body.lineTo(outer.value[50][1][-1])
     body.value.extend(outer.value[51:])
 
-    # The long stroke of 示 starts on the right side of 丨. Close its underside
-    # across the root of 丨, retaining both terminals and the entire upper edge.
-    long = RecordingPen()
-    long.moveTo(cross.value[25][1][-1])
-    long.value.extend(cross.value[26:])
+    # 示 sets the relative width and centre of the short stroke. Its long
+    # bar runs into 丨, whereas 拦 has a free underside at almost this width.
     left, _, right, _ = bounds(di)
-    x, _, end, _ = bounds([long, short])
+    x, _, end, _ = bounds([shi[0], short])
     sx = (right - left) / (end - x)
-    # Keep the standalone height. Allow a little more weight than a uniform
-    # reduction of 示 so the long bar meets the two dots at full thickness.
-    sy = 0.89
-    bars = []
-    for bar, ceiling in [(long, 735), (short, 859.4)]:
-        placed = RecordingPen()
-        bar.replay(TransformPen(placed, (sx, 0, 0, sy, left - sx * x, ceiling - sy * bounds([bar])[3])))
-        bars.append(placed)
-    return [body, mouth, *bars]
+    top = RecordingPen()
+    short.replay(TransformPen(top, (sx, 0, 0, 0.89, left - sx * x, 859.4 - 0.89 * bounds([short])[3])))
+
+    # Match the width of 啇 and retain the native height of the long stroke.
+    bar = lan[4]
+    x, _, end, y = bounds([bar])
+    sx = (right - left) / (end - x)
+    long = RecordingPen()
+    bar.replay(TransformPen(long, (sx, 0, 0, 1, left - sx * x, 735 - y)))
+    return [body, mouth, long, top]
 
 
 def drawing(face, style):
@@ -63,7 +61,7 @@ def drawing(face, style):
         host = read("摘")
         lower = fit([host[i] for i in (0, 2, 3)], (167, -109, 833, 697))
     elif style == "regular":
-        return kai_bars(read("啇"), read("示"))
+        return kai_bars(read("啇"), read("示"), read("拦"))
     else:
         lower = read("啇")
         # Bridge the stem/dot along the top edge of the long bar without horizontal
@@ -147,10 +145,25 @@ def record(style, cache=None):
     heavy, width = font._own_heavy("啇", contours)
     for c, h in zip(contours, heavy, strict=True):
         c.heavy, c.width = h, width
+    if style == "regular":
+        # The two dots suppress growth at opposite ends of the same curve.
+        # Give the whole underside and the short vertical one offset
+        # so weighting cannot bow the middle of the bar inward.
+        gap = contours[1]
+        if len(gap.light) != 22 or not (gap.light[0, 0] < 381 and gap.light[17, 1] > 667):
+            raise ValueError("Unexpected TW-Kai 啇 counter")
+        offset = (gap.heavy[[18, 20], 1] - gap.light[[18, 20], 1]).mean()
+        gap.heavy[14:, 1] = gap.light[14:, 1] + offset
+        gap.heavy[0] = gap.heavy[-1]
+        gap.heavy[14:18, 0] = gap.heavy[17, 0]
+        # Keep the dot shoulders tangent at the new corners.
+        gap.heavy[1] = (gap.heavy[0] + gap.heavy[2]) / 2
+        gap.heavy[13] = (gap.heavy[12] + gap.heavy[14]) / 2
     donors = "摘示" if style == "fangsong" else "啇示"
     result = {"v": 1, "donors": donors, "font": font.style.font.file, "sha256": font.sha256,
               **web_export.part_record(C.Part(contours))}
     if style == "regular":
+        result["donors"] = "啇示拦"
         result["layouts"] = kai_layouts(font)
         result["weight"] = [0.22, 0.07]
     return result

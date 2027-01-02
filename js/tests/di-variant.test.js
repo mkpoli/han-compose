@@ -31,7 +31,7 @@ for (const face of ['woodblock', 'fangsong', 'regular', 'pen-writing']) {
     const parts = composer.compose('⿰扌' + di)
     expect(parts).toHaveLength(2)
     expect(parts.every(p => [...p.target, ...p.weight].every(Number.isFinite))).toBe(true)
-    for (const donor of [di, '示', face === 'fangsong' ? '摘' : '啇'])
+    for (const donor of [di, ...cuts[face].donors])
       expect(make(face, [donor]).glyph(di)).toBeFalsy()
   })
 }
@@ -61,7 +61,7 @@ test('the face cut supersedes bundled and foreign fallbacks, keeps its own metri
 
 test('regular and pen-writing cut seams have smooth heavy-master offsets without hooks or notches', () => {
   for (const [face, xMin, xMax, yMin, yMax] of [
-    ['regular', 450, 580, 700, 730],
+    ['regular', 450, 600, 700, 730],
     ['pen-writing', 460, 540, 685, 705],
   ]) {
     const glyph = make(face).glyph(di)
@@ -95,6 +95,24 @@ test('TW-Kai has a single brush tip at the left of the long bar in both masters'
   }
 })
 
+test('TW-Kai keeps the smooth rising underside of 拦 between the two dots', () => {
+  const { contours } = make('regular').glyph(di)
+  for (const master of ['light', 'heavy']) {
+    const mask = fill(rings(contours, contours.map(c => c[master]), 32), 1000, [0, -120, 1000, 880])
+    const edge = []
+    const ceiling = Math.max(...contours.slice(0, 3).map(c => pointsBox(c[master])[3]))
+    expect(pointsBox(contours[3][master])[1]).toBeGreaterThan(ceiling)
+    for (let x = 440; x <= 570; x += 10) {
+      let y = 260
+      while (y > 150 && !mask[y * 1000 + x]) y--
+      expect(y).toBeGreaterThan(150)
+      edge.push(y)
+    }
+    expect(edge[0] - edge.at(-1)).toBeGreaterThan(6)
+    for (let i = 1; i < edge.length; i++) expect(edge[i]).toBeLessThanOrEqual(edge[i - 1])
+  }
+})
+
 test('TW-Kai retains the native neighbour in each compound without touching the frame', () => {
   const composer = make('regular')
   for (const [name, host] of [['女', '嫡'], ['扌', '摘'], ['攵', '敵'], ['𧾷', '蹢'], ['釒', '鏑']]) {
@@ -103,7 +121,7 @@ test('TW-Kai retains the native neighbour in each compound without touching the 
     expect(parts.map(p => p.origin)).toContain('cut ' + host)
     const [a, b] = parts.map(p => fill(groupRings([p], 32), 512, [0, -120, 1000, 880]))
     expect(a.some((value, i) => value && b[i])).toBe(false)
-    for (const excluded of [host, name, '示', '啇', di])
+    for (const excluded of [host, name, '示', '啇', '拦', di])
       expect(make('regular', [excluded]).diLayout(seq)).toBeNull()
   }
 })

@@ -42,6 +42,13 @@ def test_kai_bars():
         rings = C._rings(part.contours, [getattr(c, master) for c in part.contours], steps=32)
         mask = C.fill(rings, 1000, (0, -120, 1000, 880))
         # The left terminal is one continuous stroke, with no split or stray fragment.
+        assert getattr(top, master)[:, 1].min() > max(
+            getattr(c, master)[:, 1].max() for c in part.contours if c is not top
+        )
+        underside = mask[260:150:-1, 440:571:10]
+        assert underside.any(axis=0).all()
+        edge = np.argmax(underside, axis=0)
+        assert edge[-1] - edge[0] > 6 and np.all(np.diff(edge) >= 0)
         assert np.all(np.count_nonzero(np.diff(mask[:300, 214:330], axis=0), axis=0) == 2)
 
 
@@ -54,7 +61,7 @@ def test_kai_compounds():
         assert parts[int(host == "敵")].origin == "cut " + host
         a, b = (C.fill(C._rings(p.part.contours, p.contours()), 512, (0, -120, 1000, 880)) for p in parts)
         assert not np.any(a & b)
-        for donor in (name, host, "示", "啇", DI):
+        for donor in (name, host, "示", "啇", "拦", DI):
             composer.exclude = {donor}
             assert composer._di_layout(seq) is None
         composer.exclude.clear()
