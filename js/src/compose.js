@@ -55,6 +55,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
 import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
 import { seatLoneDot } from './lone-dot.js'
+import { ONE_DOT_WALK, TWO_DOT_WALK, seatOneDot, seatTwoDots, wholeGlyph } from './one-dot-walk.js'
 import { TICK, TICK_HOST, inkAcross, seatTick, tickedFrame } from './head-tick.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
@@ -118,7 +119,7 @@ import { booklet, bookletParts } from './rcc-booklet.js'
 import { rccParts, rccDonors, rccLeafBoxes, numberRccLeaves, editableRccParts } from './rcc-forms.js'
 import { recordedNativeGlyph } from './recorded-native.js'
 import { recordedArcParts, recordedArcDonors } from './recorded-arcs.js'
-import { THREE, bentPart, bentRoom, bentSeat, bentStroke, bentStrokeParts, bentThreeParts, endsLow } from './bent-stroke.js'
+import { THREE, bentPart, bentRoom, bentSeat, bentStroke, bentStrokeParts, bentThreeParts, endsLow, lyingWave } from './bent-stroke.js'
 import { recordedChainNative } from './recorded-chains.js'
 import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
@@ -955,6 +956,173 @@ const HELD_NOTE = '_xx_,'
 const INNER_STEMS = Object.freeze({ at: [0.355, 0.655], foot: 0.04, legs: 0.75 })
 /** How much of the space between the right inner stem and the leg beside it the leg's hook leaves clear. */
 const HOOK_CLEAR = 0.2
+/** Bodies made of bars that two stems pierce between their sides (⿻𫜹⿰丨丨, the middle of 𭵄): where the stems
+ *  stand, as shares of the body's width, and how far they run past its top and foot, as shares of the height.
+ *  Those of a closed body stop on its lowest bar. Read off GlyphWiki's 𭵄, 𠙐, 𬻇, 覀, 𠀎. */
+const BARRED_BODIES = Object.freeze({
+  𫜹: { at: [0.36, 0.67], over: 0.2, under: 0 },
+  彐: { at: [0.36, 0.67], over: 0.2, under: 0 },
+  '⺕': { at: [0.31, 0.6], over: 0.2, under: 0 },
+  口: { at: [0.35, 0.65], over: 0, under: 0 },
+  𠮛: { at: [0.36, 0.64], over: 0.14, under: 0 },
+  吕: { at: [0.36, 0.64], over: 0.1, under: 0 },
+  二: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
+  三: { at: [0.32, 0.68], over: 0.14, under: 0.14 },
+  𠄠: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
+})
+/** Measure the horizontal span `[left, right]` of a vertical stem's clean mid-shaft. */
+function stemShaftSpan(part) {
+  const c = part.contours[0], flat = rings([c], [c.light], 12)[0]
+  const [x0, y0, x1, y1] = part.box
+  if (!flat || flat.length < 6 || !(y1 > y0)) return [x0, x1]
+  const yMid = (y0 + y1) / 2
+  let mn = Infinity, mx = -Infinity
+  for (let i = 0; i < flat.length; i += 2) {
+    const j = (i + 2) % flat.length
+    const ay = flat[i + 1], by = flat[j + 1]
+    if ((ay - yMid) * (by - yMid) <= 0 && ay !== by) {
+      const x = flat[i] + (yMid - ay) * (flat[j] - flat[i]) / (by - ay)
+      if (x < mn) mn = x
+      if (x > mx) mx = x
+    }
+  }
+  return mx > mn ? [mn, mx] : [x0, x1]
+}
+/** Trim seated terminal flare(s) off a vertical stem (丨) while keeping free ends and both masters intact. */
+function trimStemEnds(part, trimBottom, trimTop) {
+  if ((!trimBottom && !trimTop) || part.contours.length !== 1) return part
+  const c = part.contours[0]
+  const [flatL] = rings([c], [c.light], 12), [flatH] = rings([c], [c.heavy], 12)
+  if (!flatL || !flatH || flatL.length < 6 || flatL.length !== flatH.length) return part
+  const [, y0, , y1] = part.box, h = y1 - y0
+  if (!(h > 1)) return part
+  const clip = (ptsL, ptsH, yCut, keepAbove) => {
+    const outL = [], outH = [], n = ptsL.length / 2
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n
+      const axL = ptsL[2 * i], ayL = ptsL[2 * i + 1], bxL = ptsL[2 * j], byL = ptsL[2 * j + 1]
+      const axH = ptsH[2 * i], ayH = ptsH[2 * i + 1], bxH = ptsH[2 * j], byH = ptsH[2 * j + 1]
+      const aIn = keepAbove ? ayL >= yCut : ayL <= yCut
+      const bIn = keepAbove ? byL >= yCut : byL <= yCut
+      const clampH = y => (keepAbove ? Math.max(y, yCut) : Math.min(y, yCut))
+      if (aIn && bIn) {
+        outL.push(bxL, byL); outH.push(bxH, clampH(byH))
+      } else if (aIn && !bIn) {
+        const t = (yCut - ayL) / (byL - ayL)
+        outL.push(axL + t * (bxL - axL), yCut); outH.push(axH + t * (bxH - axH), yCut)
+      } else if (!aIn && bIn) {
+        const t = (yCut - ayL) / (byL - ayL)
+        outL.push(axL + t * (bxL - axL), yCut, bxL, byL)
+        outH.push(axH + t * (bxH - axH), yCut, bxH, clampH(byH))
+      }
+    }
+    return [outL, outH]
+  }
+  let ptsL = Array.from(flatL), ptsH = Array.from(flatH)
+  if (trimBottom) [ptsL, ptsH] = clip(ptsL, ptsH, y0 + 0.28 * h, true)
+  if (trimTop && ptsL.length >= 6) [ptsL, ptsH] = clip(ptsL, ptsH, y1 - 0.25 * h, false)
+  if (ptsL.length < 6) return part
+  const light = Float64Array.from(ptsL), heavy = Float64Array.from(ptsH)
+  const ops = [['M', 1, false], ...Array.from({ length: ptsL.length / 2 - 1 }, () => ['L', 1, false])]
+  const contour = { ...c, ops, light, heavy }
+  return { ...derived(part, [contour], pointsBox(light)), rigid: part.rigid }
+}
+/** Follow the inner wall and stop each stem in its local bar, even where the bar slopes. */
+function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) {
+  if (!(x1 > x0 && y1 > y0)) return
+  const n = 128, ink = fill(groupRings(body), n, [x0, y0, x1, y1])
+  // Across the middle 60% the rows with a clear centre reveal the wall.
+  const walls = [], openings = []
+  for (let row = 26; row < 102; row++) {
+    let col = n / 2
+    while (col < n && !ink[row * n + col]) col++
+    if (col <= n / 2 || col === n) continue
+    walls.push(col)
+    let left = n / 2 - 1
+    while (left >= 0 && !ink[row * n + left]) left--
+    if (left >= 0 && col - left > n / 3) openings.push([left + 1, col])
+  }
+  let scale = 1
+  if (walls.length >= 8) {
+    walls.sort((a, b) => a - b)
+    const wall = (walls[(walls.length - 1) >> 1] + walls[walls.length >> 1]) / (2 * n)
+    scale = Math.max(0.8, Math.min(1, wall / 0.9))
+  }
+  // In 𠮛 the top bar overhangs the box. In 吕 the two boxes can be
+  // different widths. Divide the common opening into three clear counters.
+  let room = null
+  if (boxed && openings.length >= 8) {
+    const inset = Math.floor(openings.length / 5)
+    const l = openings.map(o => o[0]).sort((a, b) => b - a)[inset] / n
+    const r = openings.map(o => o[1]).sort((a, b) => a - b)[inset] / n
+    if (r - l > 1 / 3) room = [l, r]
+  }
+  // Follow the bar across both sides of the stem, allowing a one-pixel
+  // rise per column so a thin slanted stroke can still span the sample.
+  const spans = (i, step) => {
+    for (let dx = 1; dx <= 6; dx++) {
+      i += step
+      if (ink[i]) continue
+      if (ink[i - n]) i -= n
+      else if (ink[i + n]) i += n
+      else return false
+    }
+    return true
+  }
+  const seat = (col, top) => {
+    const index = r => (top ? r : n - r - 1) * n + col
+    let start = 0
+    while (start < 38) {
+      if (!ink[index(start)]) { start++; continue }
+      let end = start, crosses = false
+      while (end <= 38 && ink[index(end)]) {
+        const i = index(end++)
+        if (spans(i, -1) && spans(i, 1)) crosses = true
+      }
+      if (end > 38) break
+      if (crosses) {
+        const offset = (start + end) * (y1 - y0) / (2 * n)
+        return top ? y1 - offset : y0 + offset
+      }
+      start = end
+    }
+    return null
+  }
+  stems.forEach((p, i) => {
+    const [left, foot, right, top] = p.target, half = (right - left) / 2
+    const hasPart = p.part?.contours?.length === 1 && p.source
+    const origW = hasPart ? p.source[2] - p.source[0] : 0
+    const scaleX = origW > 0 ? (right - left) / origW : 0
+    const [shaftL, shaftR] = hasPart && scaleX > 0 ? stemShaftSpan(p.part) : [0, 0]
+    let width = shaftR > shaftL ? (shaftR - shaftL) * scaleX / (x1 - x0) : half * 2 / (x1 - x0)
+    let share = shares[i] * scale
+    if (room) {
+      const span = room[1] - room[0]
+      width = Math.min(width, 0.24 * span)
+      share = room[i] + (i ? -1 : 1) * (span / 3 - width / 6)
+    } else if (!boxed && walls.length >= 8 && width > 0.05) {
+      // The open left of 𫜹 has no wall. Share the extra ink of a broad
+      // upright between the open side and the two spaces on its right.
+      share -= Math.min(0.035, (width - 0.05) / 2)
+    }
+    const x = x0 + share * (x1 - x0), col = Math.floor(share * n)
+    const seatedFoot = seat(col, false)
+    const seatedTop = closeTop ? seat(col, true) : null
+    const newFoot = seatedFoot ?? foot, newTop = seatedTop ?? top
+    if (hasPart && scaleX > 0 && shaftR > shaftL) {
+      const trimmed = trimStemEnds(p.part, seatedFoot !== null, seatedTop !== null)
+      const [tL, tR] = stemShaftSpan(trimmed), tW = tR - tL, tCX = (tL + tR) / 2
+      const finalScaleX = tW > 0 ? (width * (x1 - x0)) / tW : scaleX
+      p.part = trimmed
+      p.source = trimmed.box
+      p.target = [x - (tCX - trimmed.box[0]) * finalScaleX, newFoot, x + (trimmed.box[2] - tCX) * finalScaleX, newTop]
+    } else {
+      const radius = width * (x1 - x0) / 2
+      p.target = [x - radius, newFoot, x + radius, newTop]
+    }
+  })
+}
+
 /** How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height. */
 const STEM_RISE = 0.13
 /** Where four legs in a row stand (卌), as shares of the width, and how far the inner two stop short of
@@ -1025,8 +1193,8 @@ function barredFrameParts(children) {
 
 /** Two stems laid over a part whose legs they stand between, or null: the part, and how the stems
  *  meet it. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨), rise through 冄 (𨱸), or
- *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too. `first` says the part is written first.
- *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs', first: boolean } | null} */
+ *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too, or pierce a body of bars (𫜹). `first` says the part is written first.
+ *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs' | 'bars', first: boolean } | null} */
 function stemPair(children) {
   if (children.length !== 2) return null
   for (const at of [0, 1]) {
@@ -1037,6 +1205,7 @@ function stemPair(children) {
     if (other !== '〢' && keyOf(other) !== '⿰丨丨') continue
     if (host === '冄') return { host, way: 'through', first }
     if (host === '廾' || host === '卄') return { host, way: 'legs', first }
+    if (Object.hasOwn(BARRED_BODIES, host)) return { host, way: 'bars', first }
   }
   return null
 }
@@ -2359,8 +2528,8 @@ const FALLBACK_IDS = { '𢀛': '⿱工口' }
 const fallbackSequence = ch => Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null
 // Leave 𰺿 intact until enclosure layout can place its neighbour beside 叀.
 const CART_IDS = { '𰺿': '⿺辶叀', '叀': '⿱𤰔厶', '𤰔': '⿻[:-1]十日' }
-/** Hangul syllables and jamo (supplied natively for Fangsong by its Jujak Batang companion). */
-const HANGUL_CHAR = /^[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]$/u
+/** Hangul syllables, jamo, and tone marks (supplied natively for Fangsong by its Jujak Batang companion). */
+const HANGUL_CHAR = /^[\u1100-\u11FF\u302E\u302F\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]$/u
 // As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
 // are read for them, as each loads its record.
 const FRAMES_ENOUGH = 3, FRAMES_READ = 8
@@ -4807,10 +4976,13 @@ export class Composer {
           for (const p of out) p.target = mapped(p.target, ink, reference)
         }
       }
-      if (!this.measuringBends && !this.partial && !marks && out.some(p => p.origin?.endsWith(', pen'))) {
-        this.keepBentExtent(sequence, out)
+      if (!this.partial) {
+        const pen = !this.measuringBends && out.some(p => p.origin?.endsWith(', pen'))
+        if (pen && !marks) this.keepBentExtent(sequence, out, tree)
+        const wave = pen && leafTexts(tree).some(text => lyingWave(bentStroke(text)))
+        const edge = mapped(union([EM_BOX, frame]), frame, face)
+        keepInside(out.filter(part => !beside.includes(part)), edge, wave)
       }
-      if (!this.partial) keepInside(out.filter(part => !beside.includes(part)), mapped(union([EM_BOX, frame]), frame, face))
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -4818,8 +4990,11 @@ export class Composer {
 
   /** Measure the chain in its ordinary layout, then fit the joined stroke and
    *  its neighbours together so the contact survives the change of scale. */
-  keepBentExtent(sequence, parts) {
+  keepBentExtent(sequence, parts, tree) {
     if (parts.some(p => p.flips || p.cut || p.empty !== undefined)) return
+    // Two isolated strokes take their own compact height, like a wave on its own.
+    if (tree[0] === '⿱' && parts.length === 2 && parts[1].fixed && lyingWave(bentStroke(tree[2])) &&
+        (isStroke(tree[1]) || lyingWave(bentStroke(tree[1])))) return
     const ordinary = new Composer(this.data, {
       face: this.face, fontStyle: this.fontStyle, separate: this.separate, keepBars: this.keepBars, exclude: this.exclude,
       plain: this.plain, carSlots: this.carSlots, disableRules: this.disabledRules && [...this.disabledRules],
@@ -4833,15 +5008,34 @@ export class Composer {
       return
     }
     const ink = group => union(groupRings(group, 32).map(pointsBox))
-    const to = ink(before)
+    const solo = bentStroke(sequence)
+    const to = lyingWave(solo) ? bentRoom(solo, ink(before)) : ink(before)
     if (sequence === THREE && parts.length === 1 && area(to) > 0) {
       // Draw the bowl with the face's pen at the final width. Squeezing the
       // wide draft into a narrow cell would thin only its upright stroke.
       const part = bentPart(bentStroke(THREE), this.fontStyle, to, this.stem0[0])
       Object.assign(parts[0], { part, source: part.box, target: part.box, native: partInk(part) })
     }
-    const from = ink(parts)
-    if (area(from) > 0 && area(to) > 0) for (const p of parts) p.target = mapped(p.target, from, to)
+    const fit = () => {
+      const from = ink(parts)
+      if (area(from) > 0 && area(to) > 0) for (const p of parts) p.target = mapped(p.target, from, to)
+    }
+    fit()
+    // The ordinary chain can be much taller than the draft. Set the horizontal pen at
+    // the final span, then absorb only the overshoot of its round ends.
+    if (tree[0] !== '⿱' || tree.ga || parts.length < 2) return
+    const foot = bentStroke(tree[2])
+    if (lyingWave(foot) && parts.at(-1).origin.endsWith(', pen')) {
+      const groups = [parts.slice(0, -1), [parts.at(-1)]]
+      this.fitAboveWave(groups, foot, to, tree[1])
+      parts[0] = groups[0][0]
+      parts[parts.length - 1] = groups[1][0]
+    } else if (lyingWave(bentStroke(tree[1])) && parts[0].origin.endsWith(', pen')) {
+      const groups = [[parts[0]], parts.slice(1)]
+      this.fitUnderWave(groups, tree[1])
+      parts[0] = groups[0][0]
+    } else return
+    fit()
   }
 
   /** Whether `tree` is drawn in cells (`compose`'s `layout: 'auto'`): no character spells it as a
@@ -5812,6 +6006,21 @@ export class Composer {
     return { record: h, get piece() { return self.pieceOf(h) } }
   }
 
+  /** `parts` with two dots on their walk, where they are a character's own glyph that joins the walk to what it holds
+   *  (近 in Fangsong): the character is drawn from its parts instead. */
+  walkApart(node, parts, region, atRoot, sideBySide) {
+    const whole = wholeGlyph(parts)
+    if (!whole || this.expanding.has(whole)) return parts
+    this.expanding.add(whole)
+    try {
+      const apart = this.drawNode(node, region, atRoot, sideBySide)
+      return seatTwoDots(apart) ? apart : parts
+    } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+      return parts
+    } finally { this.expanding.delete(whole) }
+  }
+
   // A partial or mismatched export can still offer a foreign glyph for 𰺿.
   // Keep the native cut and the preview subject to the same availability check.
   woodblockCart(node, region, atRoot) {
@@ -5852,8 +6061,11 @@ export class Composer {
     const ge = woodblockGeParts(this, keyOf(node), region)
     if (ge) return ge
     const dotted = isDottedHe(node)
+    // A face's own ⻍ is often another design's, so its cuts are those of 辶.
+    const counted = Array.isArray(node) && node[0] === '⿺' && node[1] === TWO_DOT_WALK
+    const walk = counted ? Object.assign([...node], { note: node.note, 1: '辶' }) : node
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
-    const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
+    let parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(walk, region, atRoot, sideBySide), this, region)
     if (Array.isArray(node) && hasGA(node) && !this.separate && parts.length > 1) {
       const bare = stripGA(node)
       const bareEncoded = this.bySequence(keyOf(bare)) ?? this.bySequence(keyOf(this.joined(bare)))
@@ -5876,6 +6088,11 @@ export class Composer {
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)
+    if ((Array.isArray(node) && node[0] === '⿺' && (node[1] === ONE_DOT_WALK || node[1] === '辶'))
+        || (atRoot && node === '辶')) {
+      seatOneDot(parts)
+    }
+    if (counted && !seatTwoDots(parts)) parts = this.walkApart(walk, parts, region, atRoot, sideBySide)
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
@@ -15277,6 +15494,35 @@ export class Composer {
       // Written ⿰〢〢 and 一, the bar alone is the other operand.
       return children.includes('一') ? laid(row, [crossing]) : laid([row[0], row[3], crossing], [row[1], row[2]])
     }
+    if (found.way === 'bars') {
+      const { at, over, under } = BARRED_BODIES[found.host]
+      const box = [x0, y0 + under * h, x1, y1 - over * h]
+      let body = null
+      // For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
+      // host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
+      if ((found.host === '𫜹' || found.host === '彐' || found.host === '⺕') &&
+          typeof this.host === 'function' &&
+          ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) || (typeof this.own === 'function' && !this.own(found.host)))) {
+        const cands = [
+          this.host('⿱', 1, found.host, ['雨'], box, false),
+          this.host('⿱', 0, found.host, ['兀'], box, false),
+          this.host('⿱', 0, found.host, ['寸'], box, false),
+        ].filter(c => c && stretchOf(c.piece.box, box) <= this.C.STRETCH)
+        if (cands.length) {
+          cands.sort((a, b) => stretchOf(a.piece.box, box) - stretchOf(b.piece.box, box))
+          const best = cands[0]
+          body = [placed(best.piece, best.piece.box, fitted(best.piece.box, box), this.ink(best.record.h), `learned ${best.record.h}`)]
+        }
+      }
+      body ??= this.node(found.host, box)
+      if (!body.length) return null
+      const bodyBox = union(body.map(p => p.target))
+      const srcW = body[0].source[2] - body[0].source[0]
+      const press = srcW > 0 ? Math.min(1, (bodyBox[2] - bodyBox[0]) / srcW) : 1
+      const stems = this.innerStems(at, bodyBox, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
+      if (stems && !under) fitBarredStems(body, bodyBox, stems, at, !over, ['口', '𠮛', '吕'].includes(found.host))
+      return stems && laid(body, stems)
+    }
     const through = found.way === 'through'
     const under = [x0, y0, x1, through ? y1 - STEM_RISE * h : y1]
     const host = this.barredFrames(through ? ['冂', '二'] : [found.host, '一'], under)
@@ -17372,6 +17618,46 @@ export class Composer {
     }
   }
 
+  /** A low wave below a group leaves the rest of the column for the upper ink. */
+  fitAboveWave(groups, bent, region, head) {
+    const [upper, [wave]] = groups
+    const base = inkBounds(upper), frame = union([base, inkBounds([wave])])
+    if (!frame.every(Number.isFinite) || area(base) <= 0) return
+    const [left, low, right, high] = frame
+    const bottom = region?.[1] ?? low, top = region?.[3] ?? high
+    const stem = this.stem0[1], other = bentStroke(head)
+    const pair = lyingWave(other) && upper.length === 1 && upper[0].origin.endsWith(', pen')
+    const stroke = isStroke(head)
+    const inset = pair || stroke ? 0 : (right - left) * 0.035
+    const room = bentRoom(bent, [left + inset, bottom, right - inset, top])
+    const height = Math.min(room[3] - room[1], (top - bottom) * 0.4)
+    const gap = Math.min(0.2 * (top - bottom), Math.max(0.055 * (top - bottom), WAVE_GAP * stem[0]))
+    const spare = top - bottom - height - gap
+    if (spare <= 0) return
+    const headRoom = pair ? bentRoom(other, [left, bottom, right, top]) : base
+    const headHeight = pair ? Math.min(headRoom[3] - headRoom[1], (top - bottom) * 0.4) : base[3] - base[1]
+    const pad = pair || stroke ? Math.max(0, (spare - headHeight) / 2) : 0
+    const foot = bottom + pad + height + gap
+    const draw = (p, shape, y, size) => {
+      const part = bentPart(shape, this.fontStyle, [room[0], y, room[2], y + size], stem, undefined, this.stem0[0])
+      return { ...p, part, source: part.box, target: part.box, native: partInk(part), fixed: true }
+    }
+    groups[1][0] = draw(wave, bent, bottom + pad, height)
+    if (pair) {
+      upper[0] = draw(upper[0], other, top - pad - headHeight, headHeight)
+      return
+    }
+    // Keep a single dot or bar at its own size.
+    const growth = stroke ? 1 : WAVE_GROWTH
+    const width = Math.min(right - left, growth * (base[2] - base[0]))
+    const mid = (left + right) / 2
+    const goal = [mid - width / 2, Math.max(foot, top - pad - growth * (base[3] - base[1])), mid + width / 2, top - pad]
+    for (const p of upper) {
+      p.target = mapped(p.target, base, goal)
+      if (p.flips) p.flips = p.flips.map(f => ({ ...f, about: mapped([...f.about, ...f.about], base, goal).slice(0, 2) }))
+    }
+  }
+
   /** A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
    *  written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
    *  down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111). */
@@ -17379,12 +17665,20 @@ export class Composer {
     const bent = bentStroke(head), wave = groups[0][0], lower = groups[1]
     const base = inkBounds(lower), frame = union([inkBounds(groups[0]), base])
     if (!bent || !frame.every(Number.isFinite) || base[3] <= base[1]) return
-    let bar = topBar(lower) ?? base
+    // Thickening can close the slit below a short sloping bar in the mask (Regular 平).
+    let bar = topBar(lower)
+    if (!bar && lyingWave(bent) && lower.some(p => p.weight.some(Boolean))) {
+      bar = topBar(lower.map(p => ({ ...p, weight: [0, 0] })))
+    }
+    bar ??= base
     // As wide as the bar, or as a bar of common length where a brush writes it short.
     const spread = Math.min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
     let wide = spread * Math.max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
+    const stem = this.stem0[lyingWave(bent) ? 1 : 0]
     const room = bentRoom(bent, [0, frame[1], wide, frame[3]])
-    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), gap = this.stem0[0][0] * WAVE_GAP
+    const landing = endsLow(bent) && bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
+    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1]))
+    const gap = lyingWave(bent) && landing ? 0.45 * stem[0] : this.stem0[0][0] * WAVE_GAP
     const top = frame[3] - high - gap
     if (top <= base[1]) return
     const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
@@ -17398,7 +17692,10 @@ export class Composer {
       p.target = [spreadX(x0), raised(y0), spreadX(x1), raised(y1)]
       if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: [spreadX(flip.about[0]), raised(flip.about[1])] }))
     }
-    bar = topBar(lower) ?? inkBounds(lower)
+    // Carry the same bar and landing through the change of scale.
+    if (lyingWave(bent)) {
+      bar = [spreadX(bar[0]), raised(bar[1]), spreadX(bar[2]), raised(bar[3]), raised(bar[4] ?? bar[3])]
+    } else bar = topBar(lower) ?? inkBounds(lower)
     const grown = inkBounds(lower), foot = grown[3] + gap
     wide = Math.max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
     // Its right end stays over the end of the bar, for the last leg to come down there.
@@ -17408,10 +17705,10 @@ export class Composer {
     const start = Math.max(grown[0], left)
     const box = [start, foot, start + wide, foot + high]
     // The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
-    const clear = bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
-    const lands = endsLow(bent) && clear
-    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
+    const lands = lyingWave(bent) ? landing : endsLow(bent) && bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
+    const part = bentPart(bent, this.fontStyle, box, stem, lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * stem[0]] : undefined, this.stem0[0])
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
+    if (lyingWave(bent)) groups[0][0].fixed = true
     // The two are written touching, so `clear` keeps no gap between them.
     const kept = lands ? this.spaced?.findIndex(([, a, b]) => a === groups[0] && b === lower) ?? -1 : -1
     if (kept >= 0) this.spaced.splice(kept, 1)
@@ -17432,9 +17729,16 @@ export class Composer {
     if (!this.measuringBends && op === '⿰' && children.length === 2) this.fitBesideBent(children, groups)
     // A sparse marked cover still needs a diagonal, even after its parent allocates the stack.
     const head = children[0]
-    if (op === '⿱' && groups.length === 2 && groups[0]?.length === 1 && groups[1]?.length && !this.measuringBends && bentStroke(head)?.kind === 'lie') {
-      this.fitUnderWave(groups, head)
-      return
+    if (op === '⿱' && groups.length === 2 && groups[0]?.length && groups[1]?.length && !this.measuringBends) {
+      const foot = bentStroke(children[1])
+      if (groups[1].length === 1 && groups[1][0].origin?.endsWith(', pen') && lyingWave(foot)) {
+        this.fitAboveWave(groups, foot, region, head)
+        return
+      }
+      if (groups[0].length === 1 && bentStroke(head)?.kind === 'lie') {
+        this.fitUnderWave(groups, head)
+        return
+      }
     }
     if (op === '⿱' && Array.isArray(head) && ['⿱', '⿸'].includes(head[0])
       && typeof head[1] === 'string' && partKey(head[1]) === '耂' && groups[0]?.length === 2
@@ -18205,13 +18509,18 @@ const EDGE_CLEAR = 4
 /** Bring a drawing whose strokes grew over the edge of the picture back inside it, as one. A single glyph keeps the
  *  place its font gives it, and a mark beside the drawing, which is not among `parts`, the one it has there.
  *  @param {any[]} parts @param {number[]} edge the room of the drawing in the picture */
-function keepInside(parts, edge) {
+function keepInside(parts, edge, wave = false) {
   const inked = parts.filter(part => !part.operandOnly && !part.cut && part.part?.contours.length)
-  if (inked.length < 2) return
+  if (!inked.length || (inked.length === 1 && !wave)) return
   const box = union(inked.flatMap(part => drawnContours(part).map(pointsBox))), room = box.slice()
-  for (const axis of [0, 1]) if (box[axis] < edge[axis] || box[axis + 2] > edge[axis + 2]) {
-    room[axis] = Math.max(box[axis], edge[axis] + EDGE_CLEAR)
-    room[axis + 2] = Math.min(box[axis + 2], edge[axis + 2] - EDGE_CLEAR)
+  for (const axis of [0, 1]) {
+    // A wave's face can extend past the SVG. Include its controls and allow for rounding to tenths.
+    const low = wave ? Math.max(edge[axis], EM_BOX[axis]) : edge[axis]
+    const high = wave ? Math.min(edge[axis + 2], EM_BOX[axis + 2]) : edge[axis + 2]
+    if (wave ? box[axis] > low + 0.05 && box[axis + 2] < high - 0.05
+      : box[axis] >= low && box[axis + 2] <= high) continue
+    room[axis] = Math.max(box[axis], low + EDGE_CLEAR)
+    room[axis + 2] = Math.min(box[axis + 2], high - EDGE_CLEAR)
     if (room[axis] >= room[axis + 2]) return
   }
   if (room.every((edge, at) => edge === box[at])) return
