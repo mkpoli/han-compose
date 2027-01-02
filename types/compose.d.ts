@@ -2166,9 +2166,21 @@ export declare class Composer {
      *  of its parts has no record loaded. 甘 and 冓 lead to 卄 and 𠀎, which a cut at the necks would take a 艹 out of.
      *  @param {string} ch @param {Set<string>} [seen] */
     mayHoldGrass(ch: string, seen?: Set<string>): any;
-    /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
-     *  from one junction on the curved spine to the other; the closing segment restores the spine. */
-    pigStroke(region: any): ({
+    /** Older synthetic masters turn back at some concave joints. Carry the stem's
+     *  displacement through those joints before cutting either branch. */
+    pigStem(glyph: any, ranges: any): {
+        contours: any[];
+        box: number[];
+    };
+    /** Replace the branch by a cubic following the stem's incoming and outgoing tangents.
+     *  The detached stroke closes along exactly the same curve in reverse. */
+    splitPigBranch(glyph: any, [first, last]: [any, any]): {
+        contours: any[];
+        box: number[];
+    }[];
+    /** 𧰧 lacks the middle left branch of 豕. Its lower branch is the second cut.
+     *  Use the same native outline for the source and both cuts. */
+    pigStroke(region: any, mode?: string): ({
         part: any;
         source: any;
         target: any;
@@ -2183,6 +2195,7 @@ export declare class Composer {
         native: any;
         origin: any;
         cut: boolean;
+        operandOnly?: boolean | undefined;
     })[] | null;
     /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
      *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
