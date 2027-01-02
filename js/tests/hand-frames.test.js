@@ -48,7 +48,7 @@ for (const [style, records] of Object.entries(faces)) {
     }
   })
   test(style + ' joins upright corners to the sweep without touching the bar', () => {
-    const cases = [['𠂇', '且'], ...Array.from('用月且日田', inner => ['龵', inner])]
+    const cases = [['𠂇', '且'], ...Array.from('用月且日田口巾冂𠘨', inner => ['龵', inner])]
     for (const [hand, inner] of cases) {
       const parts = original(), box = bounds(parts)
       fitHand(composer, ['⿸', hand, inner], parts)

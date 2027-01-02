@@ -62,7 +62,7 @@ def test_primary_family(composer, hand):
         assert _visible(parts) == pytest.approx(before)
 
 
-@pytest.mark.parametrize("hand,child", [("𠂇", "且"), *(("龵", ch) for ch in "用月且日田")])
+@pytest.mark.parametrize("hand,child", [("𠂇", "且"), *(("龵", ch) for ch in "用月且日田口巾冂𠘨")])
 def test_join_left_sweep_only(composer, hand, child):
     parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
     bounds = _visible(parts)
