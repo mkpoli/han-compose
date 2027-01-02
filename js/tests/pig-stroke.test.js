@@ -38,7 +38,7 @@ for (const [fontStyle, G] of Object.entries(faces)) {
     expect(body.source).toEqual(G.b)
     const [source] = draw(false, '𧰧')
     expect(source.source).toEqual(G.b)
-    expect(source.part.contours).toEqual(draw(false, '㇯豕㇒')[0].part.contours)
+    expect(source.part.contours).toEqual(draw(false, '㇯[1]豕㇒')[0].part.contours)
     const whole = draw(false, '豕')[0]
     const apart = ['sans', 'serif'].includes(fontStyle)
     expect(Boolean(stroke.operandOnly)).toBe(apart)
@@ -85,7 +85,11 @@ test('numbered ㇒ follows the requested occurrence', () => {
     rec: key => key === '豕' ? { G: branches.sans } : null }
   const c = new Composer(data)
   let automatic = false
-  c.pigStroke = () => { automatic = true; return null }
+  const original = c.pigStroke.bind(c)
+  c.pigStroke = (region, which) => {
+    if (which === 'lower') automatic = true
+    return original(region, which)
+  }
   c.less = (_, __, index) => index === 1 ? [] : null
   c.subtracted(c.parse('㇯[1]𧰧㇒'), c.face, true)
   expect(automatic).toBe(false)
