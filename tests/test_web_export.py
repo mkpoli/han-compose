@@ -761,10 +761,10 @@ def test_a_characters_record_lists_what_kanjivg_lets_subtraction_take_out(compos
     record = web_export.char_record(composer, "兵", places, composer.layout.tables["all"], {})
     gone = record["G"]["ls"]
     glyph = composer.font.glyph("兵")
-    # 兵 has one 丶 and two ㇒: the dot is listed, by its type and by its character; the ㇒ is not.
-    assert gone["丶"] == gone["㇔"] and len(gone["丶"]) == 1 and "㇒" not in gone
-    # KanjiVG groups the first stroke of 斤 as 丿: that one is listed by the group's name.
-    assert len(gone["丿"]) == 1 and set(gone["丿"]) < set(gone["斤"])
+    assert gone["丶"] == gone["㇔"] and len(gone["丶"]) == 1
+    # Both spellings select the second ㇒, outside the 斤 group.
+    assert gone["㇒"] == gone["丿"]
+    assert set(gone["丿"]).isdisjoint(gone["斤"])
     kept = composer.kvg.less("兵", "丶").contours
     assert kept == [c for k, c in enumerate(glyph.contours) if k not in gone["丶"]]
     # What the drawing takes out is what the record lists.

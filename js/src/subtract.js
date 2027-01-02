@@ -193,12 +193,11 @@ export function listing(record, count, outlines) {
   }
   /** Every place a name stands in, in writing order. @param {string} name */
   const all = name => {
-    const one = at(name)
-    if (one) return [one]
     const out = []
     for (let k = 1; k <= 24; k++) { const held = at(`${name}@${k}`); if (held) out.push(held) }
-    // One listed of several: the others could not be cut. The second or later is still the last known.
-    return out.length > 1 || (out.length && !lo[`${name}@1`]) ? out : []
+    if (out.length > 1 || (out.length && !lo[`${name}@1`])) return out
+    const one = at(name)
+    return one ? [one] : []
   }
   /** The middle of what goes with an entry. @param {{ touches: number[], cut: any[] | null }} entry @param {any[]} contours */
   const middle = (entry, contours) => {
@@ -215,9 +214,9 @@ export function listing(record, count, outlines) {
  * that name, else the last of several, else a near one. Null where one of them is not named.
  * Of several strokes, the later ones are those nearest the one found first: a part stands together.
  * @param {ReturnType<typeof listing>} names @param {string[]} wanted @param {any[]} contours The glyph's.
- * @param {{ allowed?: (touches: number[]) => boolean, first?: boolean, index?: number }} [options] `first` takes the first of several, `index` the one so numbered or none.
+ * @param {{ allowed?: (touches: number[]) => boolean, first?: boolean }} [options] `first` takes the first of several.
  */
-export function namedStrokes(names, wanted, contours, { allowed = () => true, first = false, index = 0 } = {}) {
+export function namedStrokes(names, wanted, contours, { allowed = () => true, first = false } = {}) {
   const used = new Set(), out = []
   /** One stroke has several names: it is known by its contours, or by the entry that holds its cut. */
   const idOf = (/** @type {{ name: string, touches: number[], cut: any[] | null }} */ at) => at.cut ? at.name : at.touches.join()
@@ -225,7 +224,6 @@ export function namedStrokes(names, wanted, contours, { allowed = () => true, fi
   let near = null
   /** @template {{ touches: number[], cut: any[] | null }} T @param {T[]} found @returns {T} */
   const chosen = found => {
-    if (index) return found[index - 1]
     if (found.length < 2 || !near) return first ? found[0] : found[found.length - 1]
     const [x, y] = near, away = found.map(at => { const [a, b] = names.middle(at, contours); return Math.hypot(a - x, b - y) })
     return found[away.indexOf(Math.min(...away))]
@@ -235,13 +233,11 @@ export function namedStrokes(names, wanted, contours, { allowed = () => true, fi
     const pick = (/** @type {string[]} */ list, /** @type {boolean} */ like) => {
       for (const name of list) {
         const found = free(name)
-        if (index && found.length < index) continue
         if (found.length) return { ...chosen(found), stroke: name, how: like || names.all(name).length > 1 ? 'similar' : 'exact', near: like }
       }
       return null
     }
     let found = pick(SAME[stroke] ?? [stroke], false)
-    if (!found && index) return null
     if (!found && (stroke === '丶' || stroke === '㇔')) for (const [holder, list] of DOTS) {
       const inside = names.at(holder)?.touches
       const leg = inside && list.flatMap(name => names.all(name).filter(at => allowed(at.touches) && !used.has(idOf(at)) && at.touches.every(k => inside.includes(k))).map(at => ({ ...at, stroke: name, how: 'similar', near: true })))[0]

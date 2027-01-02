@@ -49,10 +49,10 @@ def test_only_nested_horizontal_expansion_bypasses_prediction(monkeypatch, child
     learned, fallback = object(), object()
     monkeypatch.setattr(c, '_instance', lambda *args: None)
     monkeypatch.setattr(c, '_respelled', lambda node: node)
-    monkeypatch.setattr(c, '_learned', lambda *args: learned)
+    monkeypatch.setattr(c, '_learned', lambda *args, contact=None: learned)
     monkeypatch.setattr(c, '_transplant', lambda *args: None)
     monkeypatch.setattr(c, '_template', lambda *args, **kwargs: None)
-    monkeypatch.setattr(c, '_shares', lambda *args: fallback)
+    monkeypatch.setattr(c, '_shares', lambda *args, contact=None: fallback)
     result = c._node((parent, 'D', child), (0, 0, 100, 100), at_root=at_root)
     assert result is (fallback if skip and not at_root and parent == '⿰' else learned)
 

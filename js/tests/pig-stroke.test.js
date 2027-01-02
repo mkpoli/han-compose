@@ -7,13 +7,13 @@ import woodblockPig from './fixtures/woodblock-pig.json' with { type: 'json' }
 // Native 豕 records from exports c66fb03, bdfd736 and bb67056.
 import branches from './fixtures/pig-branches.json' with { type: 'json' }
 
-test('regular (TW-Kai) cuts the middle left-falling stroke out of ㇯豕㇒', () => {
+test('regular (TW-Kai) cuts the middle left-falling stroke out of ㇯[1]豕㇒', () => {
   const data = { manifest: { constants, spelled: [] }, layout: null,
     rec: key => key === '豕' ? { G: regularPig } : null, hosts: () => [], places: () => [] }
-  const drawn = new Composer(data, { fontStyle: 'regular' }).compose('㇯豕㇒')
+  const drawn = new Composer(data, { fontStyle: 'regular' }).compose('㇯[1]豕㇒')
   expect(drawn.map(part => part.origin)).toEqual(['glyph 豕 minus ㇒'])
   expect(drawn[0].part.contours).toHaveLength(1)
-  const separated = new Composer(data, { fontStyle: 'regular', separate: true }).compose('㇯豕㇒')
+  const separated = new Composer(data, { fontStyle: 'regular', separate: true }).compose('㇯[1]豕㇒')
   expect(separated.map(part => [part.origin, Boolean(part.cut)])).toEqual([
     ['glyph 豕 minus ㇒', false],
     ['stroke of 豕', true],
@@ -38,7 +38,7 @@ for (const [fontStyle, G] of Object.entries(faces)) {
     expect(body.source).toEqual(G.b)
     const [source] = draw(false, '𧰧')
     expect(source.source).toEqual(G.b)
-    expect(source.part.contours).toEqual(draw(false, '㇯豕㇒')[0].part.contours)
+    expect(source.part.contours).toEqual(draw(false, '㇯[1]豕㇒')[0].part.contours)
     const whole = draw(false, '豕')[0]
     const apart = ['sans', 'serif'].includes(fontStyle)
     expect(Boolean(stroke.operandOnly)).toBe(apart)
@@ -85,7 +85,11 @@ test('numbered ㇒ follows the requested occurrence', () => {
     rec: key => key === '豕' ? { G: branches.sans } : null }
   const c = new Composer(data)
   let automatic = false
-  c.pigStroke = () => { automatic = true; return null }
+  const original = c.pigStroke.bind(c)
+  c.pigStroke = (region, which) => {
+    if (which === 'lower') automatic = true
+    return original(region, which)
+  }
   c.less = (_, __, index) => index === 1 ? [] : null
   c.subtracted(c.parse('㇯[1]𧰧㇒'), c.face, true)
   expect(automatic).toBe(false)
