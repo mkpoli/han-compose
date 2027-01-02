@@ -705,7 +705,13 @@ export function cartParts(composer, text, region, atRoot, donors) {
   const car = glyphs.連.contours
   const walk = put('連', [car[4], car[5], car[7]])
   // Close 車 along the floor of 日, taking its top bar and stem in one cut.
-  const head = [...car.slice(0, 4), contourSections(car, [6, 5, 36])]
+  // The upper right counter in 連 slopes across its full width. Mirror the
+  // short bevel of the left counter at the right wall before narrowing 叀.
+  const [tip, , , , , , wall] = car[1].light
+  const [right, shoulder, , floor, left, , , roof] = car[3].light
+  const light = Float64Array.of(right, shoulder, right, floor, left, floor, left, roof, right - (tip - wall), roof)
+  const upperRight = { ...car[1], light, heavy: light }
+  const head = [...car.slice(0, 3), upperRight, contourSections(car, [6, 5, 36])]
   const narrow = contour => {
     const light = contour.light.map((v, i) => {
       if (i % 2) return v

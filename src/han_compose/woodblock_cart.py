@@ -39,7 +39,12 @@ def cart_parts(composer: Composer, text: str, region: Box, at_root: bool) -> lis
     car = cuts["連"]
     walk = put("連", [car[i] for i in (4, 5, 7)])
     # Close 車 along the floor of 日. Its four counters and its top bar stay together.
-    head = [*car[:4], reconnected(car, [[6, 5, 40]])]
+    # Mirror the left counter's short bevel at the right wall before narrowing 叀.
+    bevel = car[1].light[0, 0] - car[1].light[3, 0]
+    (right, shoulder), (_, floor), (left, _), (_, roof) = car[3].light
+    points = np.array([(right, shoulder), (right, floor), (left, floor), (left, roof), (right - bevel, roof)])
+    upper_right = Contour(car[1].ops, points, points)
+    head = [*car[:3], upper_right, reconnected(car, [[6, 5, 40]])]
     if side:
         # Take space from the counters, preserving the thickness of the three stems.
         narrow = []

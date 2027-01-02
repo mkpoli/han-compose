@@ -48,6 +48,10 @@ def test_woodblock_cart(sequence: str) -> None:
     walk, head, base, *side = compose.Composer(font, {}).compose(sequence)
     assert all(font.own(p.origin.split()[-1]) and p.fixed for p in [walk, head, base, *side])
     assert len(head.part.contours) == 5
+    for counter in (head.part.contours[1], head.part.contours[3]):
+        x, y = counter.light.T
+        roof = x[y == max(y)]
+        assert (max(roof) - min(roof)) / (max(x) - min(x)) == pytest.approx(0.89, abs=0.03)
     assert (compose.raster([head], 512) & compose.raster([base], 512)).any()
     assert not (compose.raster([walk], 512) & compose.raster([head, base, *side], 512)).any()
     if sequence != "𰺿":

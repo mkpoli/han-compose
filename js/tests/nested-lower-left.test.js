@@ -824,7 +824,16 @@ describe('Woodblock 𰺿 (#1003)', () => {
       const [walk, top, base, side] = parts
       expect(parts.map(p => p.leaf)).toEqual(sequence === '𰺿' ? [0, 0, 0] : [0, 0, 0, 1])
       expect(preview.length).toBe(side ? 2 : 1)
-      expect(pathRings(top.d)).toHaveLength(5)
+      const counters = pathRings(top.d)
+      expect(counters).toHaveLength(5)
+      // Both upper counters have a short bevel and a level roof.
+      for (const ring of [counters[1], counters[3]]) {
+        const xs = [], ys = []
+        for (let i = 0; i < ring.length; i += 2) { xs.push(ring[i]); ys.push(ring[i + 1]) }
+        const roof = xs.filter((_, i) => ys[i] === Math.max(...ys))
+        const span = (values) => Math.max(...values) - Math.min(...values)
+        expect(span(roof) / span(xs)).toBeCloseTo(0.89, 1)
+      }
       const overlap = (a, b) => {
         const mask = pathMask(a, 512)
         return pathMask(b, 512).some((ink, i) => ink && mask[i])
