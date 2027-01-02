@@ -29,7 +29,7 @@ def test_learned_falls_back_to_the_own_glyph_when_a_host_cut_exceeds_stretch():
     frame = rectangle(120, -60, 880, 760)
     font = SimpleNamespace(glyph={"一": bar, "冂": frame}.get, own=lambda _: True, stem=((80, 80), (80, 80)))
     c = SimpleNamespace(
-        _under_cover=C._fit_under_cover,
+        _under_cover=lambda op, children, groups, region: C._fit_under_cover(op, children, groups),
         font=font, exclude=set(), face=(0, -120, 1000, 880), reuse=False, standalone=None, hosted=True,
         _learned_boxes=lambda op, keys, region: [(120, 330, 880, 415), (180, -55, 840, 295)],
         _host=lambda op, i, child, siblings, box, **kw: (
