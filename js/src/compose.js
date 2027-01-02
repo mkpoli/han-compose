@@ -4397,16 +4397,16 @@ export class Composer {
     const mid = base.contours[midIdx]
     const [bx0, , bx1] = pointsBox(mid.light)
     const bw = Math.max(bx1 - bx0, 1)
-    const dxL = (x0 - 0.16 * w) - bx0
-    const dxR = (x1 + 0.16 * w) - bx1
+    const dxL = (x0 - 0.06 * w) - bx0
+    const dxR = (x1 + 0.24 * w) - bx1
     /** @param {Float64Array} pts */
     const stretch = pts => {
       const out = new Float64Array(pts.length)
       for (let k = 0; k < pts.length; k += 2) {
-        const u = Math.max(0, Math.min(1, (pts[k] - (bx0 + 0.25 * bw)) / (0.50 * bw)))
+        const u = Math.max(0, Math.min(1, (pts[k] - (bx0 + 0.22 * bw)) / (0.56 * bw)))
         const dx = dxL + u * (dxR - dxL)
         out[k] = pts[k] + dx
-        out[k + 1] = pts[k + 1] + 0.04 * dx
+        out[k + 1] = pts[k + 1] + 0.08 * dx
       }
       return out
     }

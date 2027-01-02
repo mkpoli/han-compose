@@ -6162,15 +6162,15 @@ class Composer:
         mid = base.contours[mid_idx]
         bx0, _, bx1, _ = mid.box
         bw = max(bx1 - bx0, 1.0)
-        dx_l = (x0 - 0.16 * w) - bx0
-        dx_r = (x1 + 0.16 * w) - bx1
+        dx_l = (x0 - 0.06 * w) - bx0
+        dx_r = (x1 + 0.24 * w) - bx1
 
         def _stretch(pts: np.ndarray) -> np.ndarray:
             out = pts.copy()
-            u = np.clip((out[:, 0] - (bx0 + 0.25 * bw)) / (0.50 * bw), 0.0, 1.0)
+            u = np.clip((out[:, 0] - (bx0 + 0.22 * bw)) / (0.56 * bw), 0.0, 1.0)
             dx = dx_l + u * (dx_r - dx_l)
             out[:, 0] = out[:, 0] + dx
-            out[:, 1] = out[:, 1] + 0.04 * dx
+            out[:, 1] = out[:, 1] + 0.08 * dx
             return out
 
         contours = [
