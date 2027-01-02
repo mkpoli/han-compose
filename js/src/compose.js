@@ -15669,6 +15669,15 @@ export class Composer {
       const open = cut?.[0] ?? (glyph && this.place(glyph, region, this.ink('𭕿'), 'glyph 𭕿'))
       if (open) return [{ ...open, leafSpan: 2 }]
     }
+    // Unnumbered closed-box bar subtractions whose remainder is an exact native character across all six faces.
+    if (!node.note && (taken === '一' || taken === '㇐')) {
+      const openBox = { 口: '冂', 囗: '冂', 中: '巾', 日: '口', 目: '日', 自: '白', 申: '中' }[base]
+      if (openBox && ![openBox, base, taken, keyOf(node)].some(ch => this.excluded(ch))
+          && (typeof this.own !== 'function' || this.own(openBox))) {
+        const glyph = this.glyph(openBox)
+        if (glyph) return [{ ...this.place(glyph, region, this.ink(openBox), `glyph ${openBox}`), leafSpan: 2 }]
+      }
+    }
     if (this.hosted && !node.note && base === '𧰧' && taken === '㇒') {
       const native = this.pigStroke(region, 'lower')
       if (native) {

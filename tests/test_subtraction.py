@@ -400,3 +400,30 @@ def test_open_chong_uses_the_encoded_glyph_when_available():
     glyph = c.font.glyph("木")
     c.font.glyph = {"𭕿": glyph}.get
     assert c.compose("㇯䖝一")[0].part is glyph
+
+
+def test_open_box_bar_subtractions_use_exact_native_glyphs():
+    c = fixture()
+    native = {ch: c.font.glyph("木") for ch in ("冂", "巾", "口", "日", "白", "中")}
+    orig_glyph = c.font.glyph
+    c.font.glyph = lambda ch: native.get(ch) or orig_glyph(ch)
+    c.font.own = lambda ch: ch in native
+    for seq, target in (
+        ("㇯口一", "冂"),
+        ("㇯口㇐", "冂"),
+        ("㇯囗一", "冂"),
+        ("㇯中一", "巾"),
+        ("㇯日一", "口"),
+        ("㇯目一", "日"),
+        ("㇯自一", "白"),
+        ("㇯申一", "中"),
+    ):
+        drawn = c.compose(seq)
+        assert len(drawn) == 1 and not drawn[0].cut and drawn[0].origin == f"glyph {target}"
+    # Indexed subtractions are not hijacked by the unnumbered table.
+    indexed = c.compose("㇯[2]日一")
+    assert all(p.origin != "glyph 口" for p in indexed)
+    # Excluding the target disables the native substitution and falls back to masking.
+    c.exclude = {"冂"}
+    masked = c.compose("㇯口一")
+    assert any(p.cut for p in masked)
