@@ -11634,12 +11634,11 @@ export class Composer {
       const rw = room[2] - room[0]
       const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
       if (rising) {
-        // Let a parallel rising 提 (㇀) rise into the triangular clearance under 耳's own rising 提
-        // so its angle matches native 職/聯/聽 instead of being flattened into the left-end floor.
-        const topY = pocket.riseTop
+        // Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening.
+        const topY = room[3] + 0.40 * (pocket.riseTop - room[3])
         const availH = topY - room[1]
-        const naturalH = Math.min(0.46 * rw, Math.max(sh * rw / sw, 0.36 * rw))
-        const wantH = Math.min(availH, Math.max(naturalH, sh * earSy))
+        const naturalH = Math.min(0.32 * rw, Math.max(0.75 * sh * rw / sw, 0.24 * rw))
+        const wantH = Math.min(availH, naturalH)
         p.target = [room[0], topY - wantH, room[2], topY]
       } else {
         const availH = room[3] - room[1]

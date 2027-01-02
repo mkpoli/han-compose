@@ -9949,12 +9949,11 @@ class Composer:
             rw = room[2] - room[0]
             ear_sy = outer[0].scale[1]
             if rising:
-                # Let a parallel rising 提 (㇀) rise into the triangular clearance under 耳's own rising 提
-                # so its angle matches native 職/聯/聽 instead of being flattened into the left-end floor.
-                top_y = pocket.rise_top
+                # Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening.
+                top_y = room[3] + 0.40 * (pocket.rise_top - room[3])
                 avail_h = top_y - room[1]
-                natural_h = min(0.46 * rw, max(sh * rw / sw, 0.36 * rw))
-                want_h = min(avail_h, max(natural_h, sh * ear_sy))
+                natural_h = min(0.32 * rw, max(0.75 * sh * rw / sw, 0.24 * rw))
+                want_h = min(avail_h, natural_h)
                 p.target = (room[0], top_y - want_h, room[2], top_y)
             else:
                 avail_h = room[3] - room[1]

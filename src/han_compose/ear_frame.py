@@ -17,7 +17,7 @@ from .filled_frames import Box, _runs
 #: Minimum share of 耳's height reserved below ㇀'s lowest point for a full held part (cf. native 聽: 0.44–0.47).
 POCKET_FLOOR = 0.44
 #: Minimum pocket floor for a single flat/rising bar (e.g. 一/㇀), keeping 耳 uncrushed with room for a rising 提.
-POCKET_FLOOR_FLAT = 0.28
+POCKET_FLOOR_FLAT = 0.25
 #: Clearance from the descending right stem and from the underside of ㇀, in stem widths and frame shares.
 CLEAR_X, LEAST_CLEAR_X = 0.45, 0.04
 CLEAR_Y, LEAST_CLEAR_Y = 0.35, 0.03

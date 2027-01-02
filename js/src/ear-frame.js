@@ -9,7 +9,7 @@
 /** Minimum share of 耳's height reserved below ㇀'s lowest point for a full held part (cf. native 聽: 0.44–0.47). */
 export const POCKET_FLOOR = 0.44
 /** Minimum pocket floor for a single flat/rising bar (e.g. 一/㇀), keeping 耳 uncrushed with room for a rising 提. */
-export const POCKET_FLOOR_FLAT = 0.28
+export const POCKET_FLOOR_FLAT = 0.25
 /** Clearance from the descending right stem and from the underside of ㇀, in stem widths and frame shares. */
 const CLEAR_X = 0.45, LEAST_CLEAR_X = 0.04
 const CLEAR_Y = 0.35, LEAST_CLEAR_Y = 0.03
