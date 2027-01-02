@@ -54,6 +54,7 @@ import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
 import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
 import { seatLoneDot } from './lone-dot.js'
+import { ONE_DOT_WALK, TWO_DOT_WALK, seatOneDot, seatTwoDots, wholeGlyph } from './one-dot-walk.js'
 import { TICK, TICK_HOST, inkAcross, seatTick, tickedFrame } from './head-tick.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
 // drawn from parts other characters' designers drew. The export carries what the composer reads
@@ -5968,6 +5969,21 @@ export class Composer {
     return { record: h, get piece() { return self.pieceOf(h) } }
   }
 
+  /** `parts` with two dots on their walk, where they are a character's own glyph that joins the walk to what it holds
+   *  (近 in Fangsong): the character is drawn from its parts instead. */
+  walkApart(node, parts, region, atRoot, sideBySide) {
+    const whole = wholeGlyph(parts)
+    if (!whole || this.expanding.has(whole)) return parts
+    this.expanding.add(whole)
+    try {
+      const apart = this.drawNode(node, region, atRoot, sideBySide)
+      return seatTwoDots(apart) ? apart : parts
+    } catch (error) {
+      if (!(error instanceof LookupError)) throw error
+      return parts
+    } finally { this.expanding.delete(whole) }
+  }
+
   // A partial or mismatched export can still offer a foreign glyph for 𰺿.
   // Keep the native cut and the preview subject to the same availability check.
   woodblockCart(node, region, atRoot) {
@@ -6008,8 +6024,11 @@ export class Composer {
     const ge = woodblockGeParts(this, keyOf(node), region)
     if (ge) return ge
     const dotted = isDottedHe(node)
+    // A face's own ⻍ is often another design's, so its cuts are those of 辶.
+    const counted = Array.isArray(node) && node[0] === '⿺' && node[1] === TWO_DOT_WALK
+    const walk = counted ? Object.assign([...node], { note: node.note, 1: '辶' }) : node
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
-    const parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(node, region, atRoot, sideBySide), this, region)
+    let parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(walk, region, atRoot, sideBySide), this, region)
     if (dotted) markDottedHe(parts, this)
     // An operand drawn from several pieces is still one leaf: how they number the operands of its own
     // description says nothing of the one written.
@@ -6020,6 +6039,11 @@ export class Composer {
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)
+    if ((Array.isArray(node) && node[0] === '⿺' && (node[1] === ONE_DOT_WALK || node[1] === '辶'))
+        || (atRoot && node === '辶')) {
+      seatOneDot(parts)
+    }
+    if (counted && !seatTwoDots(parts)) parts = this.walkApart(walk, parts, region, atRoot, sideBySide)
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))

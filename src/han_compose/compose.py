@@ -68,6 +68,7 @@ from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
 from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .ga_contact import ContactSpec, ga_modifier_at, is_ga_modifier, parse_contact_modifier
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
+from .one_dot_walk import ONE_DOT_WALK, TWO_DOT_WALK, seat_one_dot, seat_two_dots, whole_glyph
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .bent_stroke import THREE, Bent, bent_part, bent_room, bent_seat, bent_stroke
@@ -6435,12 +6436,36 @@ class Composer:
             seat_falling_top(parts, fallen, self._cut_stroke(FALLING_TOP),
                              stroke_donor(FALLING_TOP, self._style_name), self.ink("㇒"))
             return parts
-        parts = self._node_parts(node, region, at_root, regroup)
+        # Characters are described with 辶 whichever walk they draw, so the counted walks take their cuts.
+        walked = type(node) is tuple and node[0] == "⿺" and node[1] in (ONE_DOT_WALK, TWO_DOT_WALK)
+        walk = renoded(node, ["辶", *node[2:]]) if walked else node
+        parts = self._node_parts(walk, region, at_root, regroup)
+        if ((walked and node[1] == ONE_DOT_WALK)
+                or (type(node) is tuple and node[0] == "⿺" and node[1] == "辶")
+                or (at_root and node == "辶")):
+            seat_one_dot(parts)
+        elif walked and not seat_two_dots(parts):
+            parts = self._walk_apart(walk, parts, region, at_root, regroup)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
         return parts
+
+    def _walk_apart(self, node: Node, parts: list[Placed], region: Box, at_root: bool, regroup: bool) -> list[Placed]:
+        """`parts` with two dots on their walk, where they are a character's own glyph that joins the walk to what
+        it holds (近 in Fangsong): the character is drawn from its parts instead."""
+        whole = whole_glyph(parts)
+        if whole is None or whole in self._expanding:
+            return parts
+        self._expanding.add(whole)
+        try:
+            apart = self._node_parts(node, region, at_root, regroup)
+        except LookupError:
+            return parts
+        finally:
+            self._expanding.discard(whole)
+        return apart if seat_two_dots(apart) else parts
 
     def _lone_dot(self, dot: Placed, own: Part, char: str, region: Box) -> Placed:
         """The dot a ⿺ holds (⿺光丶, ⿺元丶), redrawn from the face's own where it was drawn larger than
