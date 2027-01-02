@@ -6097,6 +6097,52 @@ export class Composer {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
     }
+    // Keep wide-base left bars (二/三/工/土) clear of sweeping right legs (欠/攵), and keep the top
+    // pair's feet clear of a lower base (貝/心/皿) in stacks like ⿱⿰二欠貝.
+    if (Array.isArray(node) && !node.note && !node.ga && node[0] === '⿱'
+        && Array.isArray(node[1]) && !node[1].note && !node[1].ga && node[1][0] === '⿰'
+        && ['二', '三', '工', '土'].includes(node[1][1]) && ['欠', '攵'].includes(node[1][2])
+        && ['貝', '心', '皿'].includes(node[2]) && (parts.length === 2 || parts.length === 3)) {
+      const box = region ?? this.face
+      const rw = box[2] - box[0], rh = box[3] - box[1]
+      if (rw > 0 && rh > 0) {
+        if (parts.length === 3) {
+          const [left, right] = parts
+          const hGap = 0.032 * rw
+          const overlap = (left.target[2] + hGap) - right.target[0]
+          if (overlap > 0) {
+            const minLW = 0.26 * rw, minRW = 0.42 * rw
+            const maxTrimL = Math.max(0, (left.target[2] - left.target[0]) - minLW)
+            const trimL = Math.min(0.7 * overlap, maxTrimL)
+            const maxNudgeR = Math.max(0, (right.target[2] - right.target[0]) - minRW)
+            const nudgeR = Math.min(overlap - trimL, maxNudgeR)
+            const extraL = Math.min(overlap - trimL - nudgeR, Math.max(0, maxTrimL - trimL))
+            if (trimL + extraL > 0) {
+              parts[0] = { ...left, target: [left.target[0], left.target[1], left.target[2] - trimL - extraL, left.target[3]] }
+            }
+            if (nudgeR > 0) {
+              parts[1] = { ...right, target: [right.target[0] + nudgeR, right.target[1], right.target[2], right.target[3]] }
+            }
+          }
+        }
+        const topParts = parts.slice(0, -1), bot = parts[parts.length - 1]
+        const topY0 = Math.min(...topParts.map(p => p.target[1]))
+        const topY1 = Math.max(...topParts.map(p => p.target[3]))
+        const vGap = 0.035 * rh
+        const need = vGap - (topY0 - bot.target[3])
+        if (need > 0 && topY1 > topY0 && bot.target[3] > bot.target[1]) {
+          const lift = Math.min(0.65 * need, (topY1 - topY0) * 0.22)
+          const drop = Math.min(need - lift, (bot.target[3] - bot.target[1]) * 0.22)
+          const newTopY0 = topY0 + lift
+          const scaleY = (topY1 - newTopY0) / (topY1 - topY0)
+          for (let i = 0; i < topParts.length; i++) {
+            const p = topParts[i]
+            parts[i] = { ...p, target: [p.target[0], newTopY0 + (p.target[1] - topY0) * scaleY, p.target[2], newTopY0 + (p.target[3] - topY0) * scaleY] }
+          }
+          parts[parts.length - 1] = { ...bot, target: [bot.target[0], bot.target[1], bot.target[2], bot.target[3] - drop] }
+        }
+      }
+    }
     return parts
   }
 

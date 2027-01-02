@@ -6556,6 +6556,43 @@ class Composer:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        # Keep wide-base left bars (二/三/工/土) clear of sweeping right legs (欠/攵), and keep the top
+        # pair's feet clear of a lower base (貝/心/皿) in stacks like ⿱⿰二欠貝.
+        if (type(node) is tuple and node[0] == "⿱"
+                and type(node[1]) is tuple and node[1][0] == "⿰"
+                and node[1][1] in ("二", "三", "工", "土") and node[1][2] in ("欠", "攵")
+                and node[2] in ("貝", "心", "皿") and len(parts) in (2, 3)):
+            rw, rh = region[2] - region[0], region[3] - region[1]
+            if rw > 0 and rh > 0:
+                if len(parts) == 3:
+                    left, right = parts[0], parts[1]
+                    h_gap = 0.032 * rw
+                    overlap = (left.target[2] + h_gap) - right.target[0]
+                    if overlap > 0:
+                        min_lw, min_rw = 0.26 * rw, 0.42 * rw
+                        max_trim_l = max(0.0, (left.target[2] - left.target[0]) - min_lw)
+                        trim_l = min(0.7 * overlap, max_trim_l)
+                        max_nudge_r = max(0.0, (right.target[2] - right.target[0]) - min_rw)
+                        nudge_r = min(overlap - trim_l, max_nudge_r)
+                        extra_l = min(overlap - trim_l - nudge_r, max(0.0, max_trim_l - trim_l))
+                        if trim_l + extra_l > 0:
+                            parts[0] = replace(left, target=(left.target[0], left.target[1], left.target[2] - trim_l - extra_l, left.target[3]))
+                        if nudge_r > 0:
+                            parts[1] = replace(right, target=(right.target[0] + nudge_r, right.target[1], right.target[2], right.target[3]))
+                top_parts, bot = parts[:-1], parts[-1]
+                top_y0 = min(p.target[1] for p in top_parts)
+                top_y1 = max(p.target[3] for p in top_parts)
+                v_gap = 0.035 * rh
+                need = v_gap - (top_y0 - bot.target[3])
+                if need > 0 and top_y1 > top_y0 and bot.target[3] > bot.target[1]:
+                    lift = min(0.65 * need, (top_y1 - top_y0) * 0.22)
+                    drop = min(need - lift, (bot.target[3] - bot.target[1]) * 0.22)
+                    new_top_y0 = top_y0 + lift
+                    scale_y = (top_y1 - new_top_y0) / (top_y1 - top_y0)
+                    for i, p in enumerate(top_parts):
+                        parts[i] = replace(p, target=(p.target[0], new_top_y0 + (p.target[1] - top_y0) * scale_y,
+                                                      p.target[2], new_top_y0 + (p.target[3] - top_y0) * scale_y))
+                    parts[-1] = replace(bot, target=(bot.target[0], bot.target[1], bot.target[2], bot.target[3] - drop))
         if isinstance(node, tuple) and has_ga(node) and len(parts) > 1:
             bare = strip_ga(node)
             bare_encoded = self.by_sequence.get(key(bare)) or self.by_sequence.get(key(self._joined(bare)))
