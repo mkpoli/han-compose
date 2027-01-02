@@ -94,7 +94,7 @@ import { pyramidRows, pyramidOnBase } from './pyramid-rows.js'
 import { hangulClusterAt, jamoClass } from './hangul.js'
 import { hangulLetters } from './hangul-ids.js'
 import { toConjoiningJamo } from './hangul.js'
-import { BIANG_INTERIOR_IDS, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
+import { BIANG_INTERIOR_IDS, bowFrame, jyuCorners, specimenFor, specimenParts, containsSpecimen } from './specimen-parts.js'
 import { referenceLayout, referenceBoxes, referenceSources } from './reference-layout.js'
 import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
@@ -5339,7 +5339,7 @@ export class Composer {
         return
       }
       const repeated = isGroupedForm(keyOf(node), this.fontStyle) ? componentParts(keyOf(node), region, this.fontStyle, atRoot, this.exclude) : null
-      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? specimenParts(editable, node, region, keyOf) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
+      const designed = repeated ?? rccParts(editable, keyOf(node), region) ?? birdOutlineParts(this, keyOf(node), region) ?? shrineJadeParts(this, node, region) ?? this.koreanPair(node, region, atRoot) ?? this.doubleTurnParts(node, region) ?? brushSweepParts(this, node, region, !atRoot) ?? this.thornRowParts(node, region) ?? rouOverlayParts(this, node, region) ?? yiCrossParts(this, node, region) ?? this.qiParts(node, region) ?? ghostParts(this, node, region, atRoot) ?? mianTuParts(this, node, region, atRoot) ?? editable.specimen(node, region) ?? this.auspiciousInscription(node, region) ?? this.sharedMouthInscription(node, region) ?? this.cuanParts(node, region, atRoot) ?? this.referenceParts(node, region) ?? this.muKoParts(node, region) ?? this.wheatFaceParts(node, region)
       if (designed) {
         const boxes = designed[0]?.rccGroup && rccLeafBoxes(designed, leafTexts(node).length)
         if (boxes) {
@@ -6908,6 +6908,15 @@ export class Composer {
     return [frame, { ...placed(syllable, syllable.box, inside, partInk(syllable), native ? 'glyph 도' : 'Gowun Batang 도', weight), fixed: true }]
   }
 
+  specimen(node, region) {
+    const parts = specimenParts(this, node, region, keyOf)
+    // A generic bow overlay can silently substitute a foreign stroke for 𠃊.
+    if (!parts && Array.isArray(node) && node[0] === '⿴' && keyOf(node) === bowFrame) {
+      throw new LookupError(`No primary strokes for ${bowFrame}.`)
+    }
+    return parts
+  }
+
   /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161). */
   cuanParts(node, region, atRoot) {
     if (!isCuanOrHead(node) || !Object.hasOwn(cuanForms, this.fontStyle)) return null
@@ -7147,7 +7156,7 @@ export class Composer {
     if (ghost) return ghost
     const mianTu = mianTuParts(this, node, region, atRoot)
     if (mianTu) return mianTu
-    const specimen = specimenParts(this, node, region, keyOf)
+    const specimen = this.specimen(node, region)
     if (specimen) return specimen
     const reference = this.referenceParts(node, region)
     if (reference) return reference
