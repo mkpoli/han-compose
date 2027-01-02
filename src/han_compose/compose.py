@@ -7685,20 +7685,36 @@ class Composer:
         if way == "bars":
             at, over, under = BARRED_BODIES[name]
             box = (x0, y0 + under * h, x1, y1 - over * h)
-            body = self._node(name, box)
+            body = None
+            # For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
+            # host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
+            if name in ("𫜹", "彐", "⺕") and ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) or not self.font.own(name)):
+                cands = [
+                    c for c in (
+                        self._host("⿱", 1, name, ["雨"], box, placed=False),
+                        self._host("⿱", 0, name, ["兀"], box, placed=False),
+                    )
+                    if c is not None and self._stretch(c[0].pieces[c[1]].box, box) <= STRETCH
+                ]
+                if cands:
+                    best = min(cands, key=lambda c: self._stretch(c[0].pieces[c[1]].box, box))
+                    piece = best[0].pieces[best[1]]
+                    body = [Placed(piece, piece.box, fitted(piece.box, box), native=self.ink(best[0].char), origin=f"learned {best[0].char}")]
+            if body is None:
+                body = self._node(name, box)
             if not body:
                 return None
-            fitted = (
+            body_box = (
                 min(p.target[0] for p in body),
                 min(p.target[1] for p in body),
                 max(p.target[2] for p in body),
                 max(p.target[3] for p in body),
             )
             src_w = body[0].source[2] - body[0].source[0]
-            press = min(1.0, (fitted[2] - fitted[0]) / src_w) if src_w > 0 else 1.0
-            pierced = self._inner_stems(at, fitted, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
+            press = min(1.0, (body_box[2] - body_box[0]) / src_w) if src_w > 0 else 1.0
+            pierced = self._inner_stems(at, body_box, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
             if pierced and not under:
-                _fit_barred_stems(body, fitted, pierced, at, close_top=not over, boxed=name in ("口", "𠮛", "吕"))
+                _fit_barred_stems(body, body_box, pierced, at, close_top=not over, boxed=name in ("口", "𠮛", "吕"))
             return pierced and ([*body, *pierced] if first else [*pierced, *body])
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))

@@ -14242,13 +14242,29 @@ export class Composer {
     }
     if (found.way === 'bars') {
       const { at, over, under } = BARRED_BODIES[found.host]
-      const box = [x0, y0 + under * h, x1, y1 - over * h], body = this.node(found.host, box)
+      const box = [x0, y0 + under * h, x1, y1 - over * h]
+      let body = null
+      // For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
+      // host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
+      if ((found.host === '𫜹' || found.host === '彐' || found.host === '⺕') &&
+          ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) || !this.own(found.host))) {
+        const cands = [
+          this.host('⿱', 1, found.host, ['雨'], box, false),
+          this.host('⿱', 0, found.host, ['兀'], box, false),
+        ].filter(c => c && stretchOf(c.piece.box, box) <= this.C.STRETCH)
+        if (cands.length) {
+          cands.sort((a, b) => stretchOf(a.piece.box, box) - stretchOf(b.piece.box, box))
+          const best = cands[0]
+          body = [placed(best.piece, best.piece.box, fitted(best.piece.box, box), this.ink(best.record.h), `learned ${best.record.h}`)]
+        }
+      }
+      body ??= this.node(found.host, box)
       if (!body.length) return null
-      const fitted = union(body.map(p => p.target))
+      const bodyBox = union(body.map(p => p.target))
       const srcW = body[0].source[2] - body[0].source[0]
-      const press = srcW > 0 ? Math.min(1, (fitted[2] - fitted[0]) / srcW) : 1
-      const stems = this.innerStems(at, fitted, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
-      if (stems && !under) fitBarredStems(body, fitted, stems, at, !over, ['口', '𠮛', '吕'].includes(found.host))
+      const press = srcW > 0 ? Math.min(1, (bodyBox[2] - bodyBox[0]) / srcW) : 1
+      const stems = this.innerStems(at, bodyBox, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
+      if (stems && !under) fitBarredStems(body, bodyBox, stems, at, !over, ['口', '𠮛', '吕'].includes(found.host))
       return stems && laid(body, stems)
     }
     const through = found.way === 'through'
