@@ -678,6 +678,33 @@ CHAIN_CORRECTIONS = {
 
 
 @cache
+def _regular_latin() -> dict[str, tuple[Part, float]]:
+    """Matched OFL Fraunces Latin outlines and optical scale for Regular Kai (`data/sources/regular-latin/outlines.json.gz`)."""
+    import base64
+    import gzip
+    from .decompose_cuts import _decode_ops
+
+    path = ROOT / "data" / "sources" / "regular-latin" / "outlines.json.gz"
+    if not path.exists():
+        return {}
+    payload = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
+    out: dict[str, tuple[Part, float]] = {}
+    for ch, rec in payload.get("records", {}).items():
+        g = rec.get("G")
+        if not g or not g.get("p"):
+            continue
+        w = tuple(float(v) for v in g["w"]) if g.get("w") else None
+        contours = []
+        for ops_s, light_b64, delta_b64 in g["p"]:
+            light = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+            delta = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+            contours.append(Contour(_decode_ops(ops_s), light, light + delta, width=w))
+        if contours:
+            out[ch] = (Part(contours), float(rec.get("os", 1.0)))
+    return out
+
+
+@cache
 def _open_chong(style: str) -> tuple[tuple[str, ...], Part] | None:
     """The open 䖝 cut from each face that lacks 𭕿, shared with the JS composer."""
     from .decompose_cuts import _decode_ops
@@ -6317,6 +6344,8 @@ class Composer:
             return yen
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
+        if self._style_name == "regular" and char not in self.exclude and (latin := _regular_latin().get(char)) is not None:
+            return latin[0]
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
@@ -6623,6 +6652,55 @@ class Composer:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        if (self._style_name == "regular" and type(node) is tuple and node[0] == "⿸"
+                and node[1] in ("厂", "疒", "广") and isinstance(node[2], str) and len(parts) == 2):
+            entry = _regular_latin().get(node[2])
+            if entry is not None and entry[0] is parts[1].part:
+                oy0 = parts[0].target[1]
+                oh = parts[0].target[3] - oy0
+                ix0, iy0, ix1, iy1 = parts[1].target
+                roof = oy0 + (0.80 if node[1] == "厂" else 0.72) * oh
+                new_y0 = max(iy0, oy0 - 8.0)
+                new_y1 = min(roof, max(iy1 + (new_y0 - iy0), iy1))
+                if new_y0 != iy0 or new_y1 != iy1:
+                    parts[1] = replace(parts[1], target=fitted(parts[1].part.box, (ix0, new_y0, ix1, new_y1)))
+        # Keep wide-base left bars (二/三/工/土) clear of sweeping right legs (欠/攵), and keep the top
+        # pair's feet clear of a lower base (貝/心/皿) in stacks like ⿱⿰二欠貝.
+        if (type(node) is tuple and node[0] == "⿱"
+                and type(node[1]) is tuple and node[1][0] == "⿰"
+                and node[1][1] in ("二", "三", "工", "土") and node[1][2] in ("欠", "攵")
+                and node[2] in ("貝", "心", "皿") and len(parts) in (2, 3)):
+            rw, rh = region[2] - region[0], region[3] - region[1]
+            if rw > 0 and rh > 0:
+                if len(parts) == 3:
+                    left, right = parts[0], parts[1]
+                    h_gap = 0.032 * rw
+                    overlap = (left.target[2] + h_gap) - right.target[0]
+                    if overlap > 0:
+                        min_lw, min_rw = 0.26 * rw, 0.42 * rw
+                        max_trim_l = max(0.0, (left.target[2] - left.target[0]) - min_lw)
+                        trim_l = min(0.7 * overlap, max_trim_l)
+                        max_nudge_r = max(0.0, (right.target[2] - right.target[0]) - min_rw)
+                        nudge_r = min(overlap - trim_l, max_nudge_r)
+                        extra_l = min(overlap - trim_l - nudge_r, max(0.0, max_trim_l - trim_l))
+                        if trim_l + extra_l > 0:
+                            parts[0] = replace(left, target=(left.target[0], left.target[1], left.target[2] - trim_l - extra_l, left.target[3]))
+                        if nudge_r > 0:
+                            parts[1] = replace(right, target=(right.target[0] + nudge_r, right.target[1], right.target[2], right.target[3]))
+                top_parts, bot = parts[:-1], parts[-1]
+                top_y0 = min(p.target[1] for p in top_parts)
+                top_y1 = max(p.target[3] for p in top_parts)
+                v_gap = 0.035 * rh
+                need = v_gap - (top_y0 - bot.target[3])
+                if need > 0 and top_y1 > top_y0 and bot.target[3] > bot.target[1]:
+                    lift = min(0.65 * need, (top_y1 - top_y0) * 0.22)
+                    drop = min(need - lift, (bot.target[3] - bot.target[1]) * 0.22)
+                    new_top_y0 = top_y0 + lift
+                    scale_y = (top_y1 - new_top_y0) / (top_y1 - top_y0)
+                    for i, p in enumerate(top_parts):
+                        parts[i] = replace(p, target=(p.target[0], new_top_y0 + (p.target[1] - top_y0) * scale_y,
+                                                      p.target[2], new_top_y0 + (p.target[3] - top_y0) * scale_y))
+                    parts[-1] = replace(bot, target=(bot.target[0], bot.target[1], bot.target[2], bot.target[3] - drop))
         if isinstance(node, tuple) and has_ga(node) and len(parts) > 1:
             bare = strip_ga(node)
             bare_encoded = self.by_sequence.get(key(bare)) or self.by_sequence.get(key(self._joined(bare)))
@@ -10005,7 +10083,14 @@ class Composer:
 
     def _place(self, part: Part, target: Box, native: float, origin: str) -> Placed:
         """A whole glyph drawn into `target`, its proportions changed by at most `STRETCH`."""
-        return Placed(part, part.box, fitted(part.box, target), native=native, origin=origin)
+        box = target
+        if self._style_name == "regular" and origin.startswith("glyph "):
+            entry = _regular_latin().get(origin[6:])
+            if entry is not None and entry[0] is part and 0.0 < entry[1] < 1.0:
+                dx = (target[2] - target[0]) * (1.0 - entry[1]) / 2.0
+                dy = (target[3] - target[1]) * (1.0 - entry[1]) / 2.0
+                box = (target[0] + dx, target[1] + dy, target[2] - dx, target[3] - dy)
+        return Placed(part, part.box, fitted(part.box, box), native=native, origin=origin)
 
     def _row(self, child: Node, box: Box, children: list[Node]) -> list[Placed]:
         """`child` drawn into `box` as one of the aligned operands `children`; in a narrow row

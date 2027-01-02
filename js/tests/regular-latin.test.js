@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { dataUrls } from '../src/index.js'
 import { hasRegularLatin, regularLatinSource } from '../src/regular-latin.js'
-import { sourceFor, traitKey, traitsOf } from '../src/source.js'
+import { sourceFor, styleRenditions, traitKey, traitsOf } from '../src/source.js'
 import { referenceLayout } from '../src/reference-layout.js'
 
-describe('Regular Kai paired Latin (Yuji Syuku)', () => {
+describe('Regular Kai paired Latin (OFL Fraunces)', () => {
   it('matches Basic Latin and Latin-1 Supplement without matching Han or IDS operators', () => {
     expect(hasRegularLatin('⿸疒R')).toBe(true)
     expect(hasRegularLatin('⿸广K')).toBe(true)
@@ -22,16 +22,21 @@ describe('Regular Kai paired Latin (Yuji Syuku)', () => {
     expect(traitsOf('R').regularLatin).toBe(true)
     expect(traitsOf('⿰木&CDP-8958;').regularLatin).toBe(false)
     expect(traitsOf('⿰木#(丿𠃊)').regularLatin).toBe(false)
-    // Non-regular cache keys stay unaffected by regularLatin.
-    expect(traitKey(traitsOf('⿸疒R'), 'sans')).toBe(traitKey(traitsOf('⿸疒木'), 'sans'))
+    // Faces without this overlay (including Fangsong and Pen Writing) share a cache key.
+    for (const face of ['sans', 'serif', 'woodblock', 'fangsong', 'pen-writing']) {
+      expect(traitKey(traitsOf('⿸疒R'), face)).toBe(traitKey(traitsOf('⿸疒木'), face))
+    }
     expect(traitKey(traitsOf('⿸疒R'), 'regular')).not.toBe(traitKey(traitsOf('⿸疒木'), 'regular'))
   })
 
-  it('registers its bundled archive in dataUrls and ships 189 Yuji Syuku outlines', () => {
+  it('registers its bundled archive in dataUrls and ships 189 Fraunces outlines for regular only', () => {
     expect(dataUrls['sources/regular-latin/outlines.json.gz']).toContain('sources/regular-latin/outlines.json.gz')
     const bundle = JSON.parse(gunzipSync(readFileSync(new URL('../data/sources/regular-latin/outlines.json.gz', import.meta.url))))
-    expect(bundle.sources[0].font).toBe('YujiSyuku-Regular.ttf')
+    expect(bundle.sources[0].font).toBe('Fraunces[SOFT,WONK,opsz,wght].ttf')
     expect(bundle.sources[0].license).toBe('SIL OFL 1.1')
+    expect(bundle.sources[0].axes).toEqual({ opsz: 24, SOFT: 100, wght: 215 })
+    expect(bundle.sources[0].optical_scale).toBe(0.94)
+    expect(bundle.sources[0].faces).toEqual(['regular'])
     for (const ch of ['A', 'K', 'R', 'Z', 'a', 'g', 'k', 'r', '0', '9', 'É']) {
       const rec = bundle.records[ch]
       expect(rec).toBeDefined()
@@ -43,10 +48,10 @@ describe('Regular Kai paired Latin (Yuji Syuku)', () => {
     expect(Object.keys(bundle.records)).toHaveLength(189)
   })
 
-  it('replaces TW-Kai Latin only in regular style and degrades gracefully when the bundle fails over an export', async () => {
+  it('pairs Fraunces only with Regular Kai and leaves Fangsong, Pen Writing, and others native', async () => {
     const fallbackRec = { G: { v: 1, tag: 'export' } }
-    const yujiRec = { G: { v: 1, tag: 'yuji' } }
-    const files = { 'sources/regular-latin/outlines.json.gz': { records: { R: yujiRec, K: yujiRec } } }
+    const frauncesRec = { G: { v: 1, tag: 'fraunces' } }
+    const files = { 'sources/regular-latin/outlines.json.gz': { records: { R: frauncesRec, K: frauncesRec } } }
     const asked = []
     const read = async path => { asked.push(path); return files[path] ?? {} }
     const exported = {
@@ -67,20 +72,26 @@ describe('Regular Kai paired Latin (Yuji Syuku)', () => {
       }),
     }
 
-    const regular = sourceFor('⿸疒R', { fontStyle: 'regular', exported, read })
-    await regular.ready()
-    expect(regular.store().rec('R')).toBe(yujiRec)
-    expect(regular.store().rec('疒')).toBe(fallbackRec)
-    expect(regular.filesOf(['疒', 'R'])).toEqual(new Set(['疒']))
-    expect(asked).toContain('sources/regular-latin/outlines.json.gz')
+    expect(styleRenditions('⿰龺K', 'regular')).toEqual(['matched', 'native'])
+    const matched = sourceFor('⿰龺K', { fontStyle: 'regular', exported, read })
+    await matched.ready()
+    expect(matched.store().rec('K')).toBe(frauncesRec)
+    expect(matched.store().rec('龺')).toBe(fallbackRec)
+    expect(matched.filesOf(['龺', 'K'])).toEqual(new Set(['龺']))
+    asked.length = 0
+    const native = sourceFor('⿰龺K', { fontStyle: 'regular', exported, read, rendition: 'native' })
+    await native.ready()
+    expect(native.store().rec('K')).toBe(fallbackRec)
+    expect(asked).toEqual([])
 
     // Missing bundle falls back to the export rather than failing ready().
     const broken = regularLatinSource({ load: async () => { throw new Error('404') }, fallback: exported })
     await broken.ready()
     expect(broken.store().rec('R')).toBe(fallbackRec)
 
-    for (const fontStyle of ['sans', 'serif', 'fangsong', 'pen-writing', 'woodblock']) {
+    for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'pen-writing']) {
       asked.length = 0
+      expect(styleRenditions('⿰龺K', fontStyle)).toEqual([])
       const other = sourceFor('⿸疒R', { fontStyle, exported, read })
       await other.ready()
       expect(other.store().rec('R')).toBe(fallbackRec)
@@ -88,15 +99,15 @@ describe('Regular Kai paired Latin (Yuji Syuku)', () => {
     }
   })
 
-  it('overlays Yuji Syuku in bundled-only regular mode', async () => {
-    const yujiRec = { G: { v: 1, tag: 'yuji' } }
+  it('overlays Fraunces in bundled-only regular mode', async () => {
+    const frauncesRec = { G: { v: 1, tag: 'fraunces' } }
     const source = sourceFor('R', {
       bundled: true,
       fontStyle: 'regular',
-      read: async path => path === 'sources/regular-latin/outlines.json.gz' ? { records: { R: yujiRec } } : {},
+      read: async path => path === 'sources/regular-latin/outlines.json.gz' ? { records: { R: frauncesRec } } : {},
     })
     await source.ready()
-    expect(source.store().rec('R')).toBe(yujiRec)
+    expect(source.store().rec('R')).toBe(frauncesRec)
   })
 
   it('provides shelter clearances for ⿸疒R and ⿸广K across all five faces', () => {
