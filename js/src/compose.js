@@ -2973,6 +2973,7 @@ export class Composer {
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
     const nativeOnly = mapped === '卽\u{E0102}' || mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
+      || (mapped === '啇\u{E0102}' && Object.hasOwn(diVariant, this.fontStyle))
     const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (nativeOnly ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
@@ -3065,9 +3066,14 @@ export class Composer {
     }
     let own = this.data.rec(key, true)
     // 啇 U+E0102 has two bars above the dots: body from 啇 (摘 in Zhuque), top bar from 示.
-    if (key === '啇\u{E0102}' && (!own?.G || own.G.bundled) && Object.hasOwn(diVariant, this.fontStyle) &&
-        !this.excluded('示') && !this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇'))
-      own = { G: diVariant[this.fontStyle] }
+    if (key === '啇\u{E0102}') {
+      if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
+        if (!Object.hasOwn(diVariant, this.fontStyle)
+            || this.excluded('示')
+            || this.excluded(this.fontStyle === 'fangsong' ? '摘' : '啇')) return null
+        own = { G: diVariant[this.fontStyle] }
+      }
+    }
     const hooked = key === '負\u{E0102}'
     if (key === '卽\u{E0102}') {
       if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {

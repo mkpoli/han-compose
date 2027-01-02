@@ -30,17 +30,19 @@ def drawing(face, style):
         lower = fit([host[i] for i in (0, 2, 3)], (167, -109, 833, 697))
     else:
         lower = read("啇")
-        # Bridge the stem/dot along the top edge of the long bar.
-        ends = {"woodblock": (469, 744, 524, 744), "regular": (440, 707, 571, 720),
-                "pen-writing": (468, 691, 523, 694)}
-        x0, y0, x1, y1 = ends[style]
+        # Bridge the stem/dot along the top edge of the long bar without horizontal
+        # wings that would notch into the rising bar edge or leave dot-root hooks.
+        seams = {
+            "woodblock":   [(469.0, 744.0), (524.0, 744.0)],
+            "regular":     [(440.4, 707.1), (525.4, 712.8), (575.0, 720.6)],
+            "pen-writing": [(468.0, 691.0), (522.0, 694.0), (535.0, 695.5)],
+        }
+        pts = seams[style]
         cut = pathops.Path()
-        cut.moveTo(x0 - 60, 950)
-        cut.lineTo(x0 - 20, y0)
-        cut.lineTo(x0, y0)
-        cut.lineTo(x1, y1)
-        cut.lineTo(x1 + 20, y1)
-        cut.lineTo(x1 + 60, 950)
+        cut.moveTo(pts[0][0] - 60, 950)
+        for x, y in pts:
+            cut.lineTo(x, y)
+        cut.lineTo(pts[-1][0] + 60, 950)
         cut.close()
         body = pathops.op(outline(lower), cut, pathops.PathOp.DIFFERENCE)
         body_pen = RecordingPen()

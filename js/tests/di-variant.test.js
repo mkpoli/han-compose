@@ -36,10 +36,42 @@ test('other selectors and supplied outlines retain their original sources', () =
   for (const face of ['sans', 'serif']) expect(make(face).glyph(di)).toBeFalsy()
 })
 
-test('the face cut supersedes the bundled Mincho outline but keeps its own metrics', () => {
-  const fallback = { G: { ...stem.G, v: 0, bundled: true } }
-  const record = make('regular', [], fallback).rec(di)
+test('the face cut supersedes bundled and foreign fallbacks, keeps its own metrics, and honors donor exclusions', () => {
+  const bundled = { G: { ...stem.G, v: 0, bundled: true } }
+  const record = make('regular', [], bundled).rec(di)
   expect(record.G).toBe(make('regular').glyphRecord(di))
   expect(record.o).toBe(record.G.p.length)
-  expect(make('serif', [], fallback).glyphRecord(di)).toBe(fallback.G)
+  expect(make('serif', [], bundled).glyphRecord(di)).toBe(bundled.G)
+
+  const foreign = { G: { ...stem.G, v: 0, f: 1 } }
+  const replaced = make('regular', [], foreign).rec(di)
+  expect(replaced.G).toBe(make('regular').glyphRecord(di))
+  expect(Number.isFinite(replaced.ink)).toBe(true)
+
+  // Excluding a donor must not retain a bundled or foreign fallback.
+  expect(make('regular', ['示'], bundled).glyphRecord(di)).toBeFalsy()
+  expect(make('regular', ['啇'], foreign).glyphRecord(di)).toBeFalsy()
+})
+
+test('regular and pen-writing cut seams have smooth heavy-master offsets without hooks or notches', () => {
+  for (const [face, xMin, xMax, yMin, yMax] of [
+    ['regular', 450, 580, 700, 730],
+    ['pen-writing', 460, 540, 685, 705],
+  ]) {
+    const glyph = make(face).glyph(di)
+    const seamDeltas = []
+    for (const c of glyph.contours) {
+      for (let i = 0; i < c.light.length; i += 2) {
+        const lx = c.light[i], ly = c.light[i + 1]
+        if (lx >= xMin && lx <= xMax && ly >= yMin && ly <= yMax) {
+          seamDeltas.push([c.heavy[i] - lx, c.heavy[i + 1] - ly])
+        }
+      }
+    }
+    expect(seamDeltas.length).toBeGreaterThan(0)
+    for (const [dx, dy] of seamDeltas) {
+      expect(Math.abs(dx)).toBeLessThan(5)
+      expect(dy).toBeGreaterThan(9)
+    }
+  }
 })
