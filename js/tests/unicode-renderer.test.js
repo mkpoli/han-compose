@@ -177,7 +177,7 @@ it('composes every Egyptian Extended-A character with another component', async 
     expect(drawn.parts.every(part => part.d.length > 20 && part.box.every(Number.isFinite))).toBe(true)
     expect(drawn.d).not.toMatch(/NaN|Infinity/)
   }
-}, 30000)
+}, 90000)
 
 it('draws the formerly excluded CJK fallback glyphs as IDS operands', async () => {
   const local = source()

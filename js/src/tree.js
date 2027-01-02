@@ -28,7 +28,7 @@ const MODIFIER = /^[0-9:,._xabcdlr|-]+$/u
  *  V1.0.2, 2024-07-02, slides 2 to 5; V1.0.1 writes `[45d]` where V1.0.2 has `[±45]`. */
 const ANGLE = /^[-±]?(?:360|3[0-5][0-9]|[12]?[0-9]{1,2})d?$/u
 /** Whether `text` may stand in brackets after `op`. @param {string} op @param {string} text */
-const isModifier = (op, text) => (op === '⿿' ? ANGLE : MODIFIER).test(text)
+const isModifier = (op, text) => (op === '㇯' && (text === '首' || text === '末')) || (op === '⿿' ? ANGLE : MODIFIER).test(text)
 /** How far ⿿ with the modifier `note` turns its part, in degrees clockwise from 0 to 359: the slides draw
  *  `[90]` clockwise and `[-90]` the other way. Without a modifier, and with `[±180]`, it is a half turn;
  *  `±` leaves the way open, and is read clockwise. @param {string | undefined} note */

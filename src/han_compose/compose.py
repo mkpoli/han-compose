@@ -36,6 +36,7 @@ A side-by-side pair over a part with one middle stem is seated either side of it
 from __future__ import annotations
 
 import hashlib
+import base64
 import json
 import math
 import os
@@ -94,6 +95,8 @@ from .yen_forms import (
 )
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
+_JI_VARIANT_KEY = "卽\U000E0102"
+_JI_VARIANT = json.loads(Path(__file__).with_name("ji-variant.json").read_text(encoding="utf-8"))
 
 # Generated from the pinned BabelStone IDS catalog; see docs/pyramid-glyphs.md.
 _PYRAMID_GLYPHS = {
@@ -583,6 +586,13 @@ def _selector(char: str) -> bool:
     return 0xFE00 <= point <= 0xFE0F or 0xE0100 <= point <= 0xE01EF
 
 
+def _variant_base(key: object) -> str | None:
+    """The base character of a variation sequence (`屮󠄀` -> `屮`), or None."""
+    if isinstance(key, str) and len(key) == 2 and _selector(key[1]):
+        return key[0]
+    return None
+
+
 @cache
 def _compatibility_by_base() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
@@ -700,6 +710,56 @@ def recorded_chain_char(text: str) -> str | None:
 #: from Noto (`js/`'s `notoFallbackFrames`). Yi Bai, ids_lv2.txt at 2597437b: 馬 is ⿹⿷#(-一丨b𠃌)𰀁灬
 #: and 島 is ⿱丿⿹⿷⿴#(一-𠃍丨b𠃌)一一山. https://github.com/yi-bai/ids/blob/2597437b/ids_lv2.txt
 NOTO_FALLBACK_FRAMES = frozenset({"#(-一丨b𠃌)", "#(一-𠃍丨b𠃌)"})
+
+
+@cache
+def _jian_variants_data() -> dict[str, list[dict]]:
+    """Native swept-foot 幵 E0102/E0103 outlines built per face from each face's own 开/幵."""
+    path = ROOT / "js" / "src" / "jian-variants.json"
+    if not path.is_file():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+_PACKED_OPS_RE = re.compile(r"M|L|Q(\d+)(\*?)")
+
+
+def _decode_packed_part(record: dict) -> Part:
+    """Decode a quadratic `web_export.part_record` as a native part."""
+    import base64
+
+    width = tuple(float(v) for v in record["w"]) if "w" in record else None
+    contours: list[Contour] = []
+    for ops_str, light_b64, delta_b64 in record["p"]:
+        ops: list[tuple[str, int, bool]] = []
+        for match in _PACKED_OPS_RE.finditer(ops_str):
+            tok = match.group(0)
+            if tok == "M":
+                ops.append(("moveTo", 1, False))
+            elif tok == "L":
+                ops.append(("lineTo", 1, False))
+            else:
+                ops.append(("qCurveTo", int(match.group(1)), bool(match.group(2))))
+        light = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+        delta = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
+        contours.append(Contour(ops, light, light + delta, width, kindred=False, foreign=False))
+    return Part(contours)
+
+
+def _jian_variant_part(style: str, char: str) -> Part | None:
+    """Native 幵 E0102 (rising) or E0103 (level) outline for `style`, never falling back to another font."""
+    if char not in ("幵\U000e0102", "幵\U000e0103"):
+        return None
+    pair = _jian_variants_data().get(style)
+    if not pair or len(pair) < 2:
+        return None
+    return _decode_packed_part(pair[0 if char == "幵\U000e0102" else 1])
+
+
+@cache
+def _pig_branches() -> dict:
+    """Middle and lower branches of each face's native 豕, in writing order."""
+    return json.loads((ROOT / "js" / "src" / "pig-branches.json").read_text(encoding="utf-8"))
 
 
 @cache
@@ -872,6 +932,8 @@ def _modifier(chars: list[str], at: int) -> str:
     except ValueError:
         return ""
     text = "".join(chars[at + 1:close])
+    if chars[at - 1] == SUBTRACT and text in ("首", "末"):
+        return text
     return text if (ANGLE if chars[at - 1] == "⿿" else MODIFIER).fullmatch(text) else ""
 
 
@@ -1421,12 +1483,65 @@ class Fallback:
         return (self.font if os.getpid() == self.opener else TTFont(self.path)).getGlyphSet()
 
 
+_MAO_VARIANTS: dict | None = None
+_OPS_TOKEN = re.compile(r"M|L|Q(\d+)(\*?)")
+
+
+def _mao_variants() -> dict:
+    global _MAO_VARIANTS
+    if _MAO_VARIANTS is None:
+        packaged = Path(__file__).with_name("mao-variants.json")
+        path = packaged if packaged.exists() else ROOT / "js/src/mao-variants.json"
+        _MAO_VARIANTS = json.loads(path.read_text()) if path.exists() else {}
+    return _MAO_VARIANTS
+
+
+def _decode_part_record(record: dict) -> Part:
+    contours = []
+    width = tuple(record["w"]) if "w" in record else None
+    for ops_str, light_b64, delta_b64 in record["p"]:
+        ops: list[tuple[str, int, bool]] = []
+        for m in _OPS_TOKEN.finditer(ops_str):
+            tok = m.group(0)
+            if tok == "M":
+                ops.append(("moveTo", 1, False))
+            elif tok == "L":
+                ops.append(("lineTo", 1, False))
+            else:
+                ops.append(("qCurveTo", int(m.group(1)), bool(m.group(2))))
+        lo = np.frombuffer(base64.b64decode(light_b64), dtype="<i2").astype(float).reshape(-1, 2)
+        d = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2)
+        contours.append(Contour(ops, lo / 4.0, (lo + d) / 4.0, width=width))
+    return Part(contours)
+
+
+_EXTENSIONS = frozenset("𪜀𱺵𢀛𤍾𡥦𠮚𭰏")
+
+
+@cache
+def _extension_forms() -> dict:
+    data = json.loads(Path(__file__).with_name("extension-forms.json").read_text(encoding="utf-8"))
+    # The browser already keeps the four editable cuts of 爨 in reading order.
+    path = ROOT / "js" / "src" / "cuan-forms.json"
+    cuan = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    for style in ("regular", "pen-writing"):
+        face = data[style]
+        layers = []
+        if style in cuan:
+            for ch, group in zip("𦥑同冖𤍾", cuan[style]["groups"], strict=True):
+                face["forms"]["爨" + ch] = {**group, "donors": "爨"}
+                layers.append([ch, "爨" + ch])
+        face["layouts"]["⿱⿱⿴𦥑同冖𤍾"] = layers or [["爨", "爨"]]
+    return data
+
+
 class Font:
     """A style's variable font with a `wght` axis, read at weight 400 and at the style's `heavy`, and
     static fonts that draw what it lacks: a glyph from one of those has one set of points, and its
     heavy outline is grown from it synthetically."""
 
     def __init__(self, path: Path, fallbacks: list[Path] = (), style: str = DEFAULT_STYLE):
+        self.style_name = style
         self.style = STYLES[style]
         self.path = path
         self.font = TTFont(path)
@@ -1539,13 +1654,37 @@ class Font:
         return [char + chr(selector) for (point, selector), name in sorted(self.variants.items())
                 if point == ord(char) and name is not None and name != base]
 
+    def _has_ji_variant(self, char: str) -> bool:
+        return (char == _JI_VARIANT_KEY and self.style_name in _JI_VARIANT
+                and self.sha256 == self.style.font.sha256)
+
+    def _mao_variant(self, char: str) -> dict | None:
+        if char not in ("冒\U000E0101", "冒\U000E0103"):
+            return None
+        pair = _mao_variants().get(self.style.name)
+        return pair[0 if char == "冒\U000E0101" else 1] if pair else None
+
+    @cached_property
+    def extension_forms(self) -> dict:
+        face = _extension_forms().get(self.style_name)
+        return face if face and face["sha256"] == self.sha256 else {}
+
+    def extension(self, char: str) -> dict | None:
+        if char in _EXTENSIONS and self._name(char) is None:
+            return self.extension_forms.get("forms", {}).get(char)
+        return None
+
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
-        return self._name(char) is not None
+        return (self._name(char) is not None
+                or self._has_ji_variant(char)
+                or self._mao_variant(char) is not None
+                or _jian_variant_part(self.style_name, char) is not None
+                or self.extension(char) is not None)
 
     def kindred(self, char: str) -> bool:
         """Whether the main font or a kindred fallback draws `char`."""
-        if self._name(char) is not None:
+        if self.own(char):
             return True
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1555,7 +1694,7 @@ class Font:
 
     def has(self, char: str) -> bool:
         char = full_form(char) or char
-        return self._name(char) is not None or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
+        return self.own(char) or (len(char) == 1 and any(ord(char) in f.cmap for f in self.fallbacks))
 
     @cached_property
     def sha256(self) -> str:
@@ -1566,7 +1705,7 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None:
+        if self._name(char) is not None or self._has_ji_variant(char) or self.extension(char) is not None:
             return self.sha256
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1583,7 +1722,16 @@ class Font:
             return self.glyph(whole)
         part = None
         name = self._name(char)
-        if name is None and len(char) == 1:
+        if name is None and self._has_ji_variant(char):
+            part = _decode_part_record(_JI_VARIANT[self.style_name])
+        elif name is None and (variant := self._mao_variant(char)) is not None:
+            part = _decode_part_record(variant)
+        elif name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
+            self._parts[char] = native_jian
+            return native_jian
+        elif name is None and (extension := self.extension(char)) is not None:
+            part = _decode_packed_part(extension)
+        elif name is None and len(char) == 1:
             for fallback in self.fallbacks:
                 if ord(char) in fallback.cmap:
                     scale = fallback.scale
@@ -1942,6 +2090,19 @@ FALLING_STROKES = frozenset("丿㇒㇓")
 def _is_stroke(node: Node) -> bool:
     """Whether an operand is a single stroke."""
     return isinstance(node, str) and (0x31C0 <= ord(node[0]) <= 0x31EF or node in STROKE_IDEOGRAPHS)
+
+
+def _selected_strokes(count: int, order: tuple[int | None, ...]) -> list[int]:
+    """Original positions of successive one-based cuts. None means the last
+    remaining match. A missing position invalidates the combined cut."""
+    available = list(range(count))
+    selected = []
+    for number in order:
+        number = len(available) if number is None else number
+        if not 1 <= number <= len(available):
+            return []
+        selected.append(available.pop(number - 1))
+    return selected
 
 
 def _unwrap_variant(node: Node) -> Node:
@@ -3055,7 +3216,7 @@ class Composer:
             if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
-        if node not in self.exclude:
+        if node not in self.exclude and not self._variant_donor_excluded(node):
             # A stroke the face draws from a donor holds the donor's ink. Which donor serves depends
             # on what is excluded, so that ink is not kept.
             if len(node) == 1 and (drawn := self._leaf_glyph(node)) is not None and drawn is not self.font.glyph(node):
@@ -3092,7 +3253,7 @@ class Composer:
             split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
             along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
             return sum(counts) if along else max(counts)
-        if node not in self.exclude:
+        if node not in self.exclude and not self._variant_donor_excluded(node):
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
                 if glyph is not None:
@@ -3131,7 +3292,7 @@ class Composer:
         if (rate := self._rate_metric(node)) is not None:
             return max(rate.box[2] - rate.box[0], 1) / max(rate.box[3] - rate.box[1], 1)
         if isinstance(node, str):
-            glyph = self.font.glyph(node) if node not in self.exclude else None
+            glyph = self.font.glyph(node) if node not in self.exclude and not self._variant_donor_excluded(node) else None
             if glyph is not None:
                 return max(glyph.box[2] - glyph.box[0], 1) / max(glyph.box[3] - glyph.box[1], 1)
             if node in self.sequences and node not in seen:
@@ -3207,7 +3368,7 @@ class Composer:
         encoded = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
         if isinstance(node, tuple) and (encoded is None or encoded in self.exclude):
             return self._sketch(node)
-        return None if encoded in self.exclude else self.font.glyph(encoded)
+        return None if encoded in self.exclude or self._variant_donor_excluded(encoded) else self.font.glyph(encoded)
 
     def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
         """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
@@ -5260,6 +5421,33 @@ class Composer:
                max(p.target[2] for p in rest), max(p.target[3] for p in rest))
         return [*kept, Placed(body, body.box, box, native=0.0, origin=f"construct {spec['host']} {spec['keep']}")]
 
+    def _extension_layout(self, sequence: str) -> list[Placed] | None:
+        """Use the same crown and cuts as the browser, retaining editable operands."""
+        if _EXTENSIONS.isdisjoint(sequence) or not isinstance(self.font, Font):
+            return None
+        data = self.font.extension_forms
+        layout = data.get("layouts", {}).get(sequence)
+        if len(sequence) == 1 and self.font.extension(sequence):
+            layout = [[sequence, sequence]]
+        if not layout:
+            return None
+        if sequence in self.exclude or not self.exclude.isdisjoint(sequence):
+            raise LookupError(f"Excluded operand of {sequence}")
+        result = []
+        for name, source, *fit in layout:
+            rec = data["forms"].get(source)
+            if name in self.exclude or (rec and not self.exclude.isdisjoint(rec["donors"])):
+                raise LookupError(f"Excluded component of {sequence}")
+            part = (_decode_packed_part(rec) if rec and len(source) > 1
+                    else self._raw_own_glyph(source))
+            if part is None:
+                raise LookupError(f"No primary outline for {source}")
+            target = tuple(fit[0]) if fit else part.box
+            weight = tuple(fit[1]) if self.weighted and len(fit) > 1 else (0, 0)
+            result.append(Placed(part, part.box, target, weight=weight, native=self.ink("", part),
+                                 origin=f"glyph {name}", fixed=True))
+        return result
+
     def compose(self, sequence: str) -> list[Placed]:
         """The parts that draw `sequence`, with the loose marks written after it (⿰木口́): a mark
         beside the drawing takes a margin the character shrinks out of, and none takes part in its
@@ -5273,6 +5461,8 @@ class Composer:
         if marks:
             from .marks import marked
             return marked(self, key(tree), marks)
+        if (extension := self._extension_layout(sequence)) is not None:
+            return extension
         if contains_rate_form(sequence):
             tree = self._rate_leaves(tree)
         tree = self._standalone_expanded_overlay(self._standalone_pyramid(
@@ -5428,6 +5618,21 @@ class Composer:
             out.append((gain, drawing, features))
         return out
 
+    _COMPAT_L = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
+    _COMPAT_V = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"
+    _COMPAT_T = "ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+
+    @classmethod
+    def _jamo_compat_char(cls, ch: str) -> str | None:
+        cp = ord(ch)
+        if 0x1100 <= cp <= 0x1112:
+            return cls._COMPAT_L[cp - 0x1100]
+        if 0x1161 <= cp <= 0x1175:
+            return cls._COMPAT_V[cp - 0x1161]
+        if 0x11A8 <= cp <= 0x11C2:
+            return cls._COMPAT_T[cp - 0x11A8]
+        return None
+
     def _jamo_syllable(self, run: str, region: Box) -> list[Placed]:
         """A run of conjoining jamo no glyph spells, its letters stood where a syllable sets them:
         the initial above a medial written under it or left of one written beside it, the finals
@@ -5437,11 +5642,23 @@ class Composer:
         w, h = x1 - x0, y1 - y0
         letters = {name: [c for c in run if jamo_class(c) == name] for name in "LVT"}
         below, last = letters["V"][0] in BELOW_VOWELS | DOT_VOWELS, bool(letters["T"])
+        font = getattr(self, "font", None)
+        exclude = getattr(self, "exclude", ())
+
+        def _jamo_letter(ch: str) -> str:
+            if font is not None and not font.own(ch):
+                compat = self._jamo_compat_char(ch)
+                if compat is not None and compat not in exclude and font.own(compat):
+                    return compat
+            return ch
+
+        span_w = min(w, h * 1.40) if not below and not last else w
+        sx0 = x0 + (w - span_w) / 2.0
         places = {
-            "L": ((0.14, 0.54, 0.86, 0.98) if last else (0.14, 0.26, 0.86, 0.98)) if below
+            "L": ((0.14, 0.54, 0.86, 0.98) if last else (0.14, 0.28, 0.86, 0.98)) if below
                  else ((0.02, 0.24, 0.50, 0.90) if last else (0.01, 0.12, 0.52, 0.88)),
             "V": ((0.10, 0.34, 0.90, 0.56) if last else (0.10, 0.14, 0.90, 0.42)) if below
-                 else ((0.50, 0.34, 0.98, 0.98) if last else (0.50, 0.06, 0.98, 0.96)),
+                 else ((0.50, 0.34, 0.98, 0.98) if last else (0.56, 0.06, 0.98, 0.96)),
             "T": (0.18, 0.02, 0.82, 0.32),
         }
         out: list[Placed] = []
@@ -5456,9 +5673,24 @@ class Composer:
                     part.fixed = True
                 out.extend(dot)
                 continue
+            bx0, bw = (sx0, span_w) if name in ("L", "V") and not below and not last else (x0, w)
+            box = (bx0 + a * bw, y0 + b * h, bx0 + c * bw, y0 + d * h)
+            if name == "L" and below and len(letters["L"]) == 1 and w > h * 1.15:
+                ih, iw = box[3] - box[1], box[2] - box[0]
+                capped_w = min(iw, ih * 1.18)
+                cx = (box[0] + box[2]) / 2.0
+                box = (cx - capped_w / 2.0, box[1], cx + capped_w / 2.0, box[3])
             for k, letter in enumerate(letters[name]):
-                left, right = (a + (c - a) * at / len(letters[name]) for at in (k, k + 1))
-                out.extend(self._node(letter, (x0 + left * w, y0 + b * h, x0 + right * w, y0 + d * h)))
+                left = box[0] + (box[2] - box[0]) * k / len(letters[name])
+                right = box[0] + (box[2] - box[0]) * (k + 1) / len(letters[name])
+                drawn = self._node(_jamo_letter(letter), (left, box[1], right, box[3]))
+                if name == "V" and not below and len(letters["V"]) == 1 and len(drawn) == 1:
+                    vp = drawn[0]
+                    sx0v, sy0v, sx1v, sy1v = vp.source
+                    nat_w = (sx1v - sx0v) / max(sy1v - sy0v, 1.0) * (box[3] - box[1])
+                    if 0 < nat_w < right - left:
+                        vp.target = (left, box[1], left + nat_w, box[3])
+                out.extend(drawn)
         return out
 
     def _balance(self, placed: list[Placed]) -> None:
@@ -5759,10 +5991,33 @@ class Composer:
         own = self._yen_glyph()
         return own is not None and self._stretch(own.box, box) <= YEN_STRETCH
 
+    def _variant_donor_excluded(self, char: str) -> bool:
+        if char == _JI_VARIANT_KEY and self.font._name(char) is None:
+            record = _JI_VARIANT.get(self.font.style_name)
+            return char in self.exclude or record is None or any(donor in self.exclude for donor in record["donors"])
+        if char not in ("冒\U000E0101", "冒\U000E0103"):
+            return False
+        if self.font._name(char) is not None:
+            return False
+        return (char in self.exclude or "冒" in self.exclude
+                or (self._style_name == "pen-writing" and "二" in self.exclude))
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
+        if self._variant_donor_excluded(char):
+            return None
+        if char in _EXTENSIONS and isinstance(self.font, Font) and (record := self.font.extension(char)):
+            if self._excludes_leaf(char) or any(self._excludes_leaf(ch) for ch in record["donors"]):
+                return None
+        if char in ("幵\U000e0102", "幵\U000e0103") and self.font._name(char) is None:
+            rising = char == "幵\U000e0102"
+            takes_foot = self._style_name != "woodblock" or not rising
+            if (self._excludes_leaf(char)
+                    or (self._style_name != "fangsong" and self._excludes_leaf("幵"))
+                    or (takes_foot and self._excludes_leaf("开"))):
+                return None
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
         if char == "円" and (yen := self._yen_glyph()) is not None:
@@ -5978,6 +6233,10 @@ class Composer:
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
+        if self.hosted and (node == "𧰧" or type(node) is tuple and node == ("㇯", "𧰧", "㇒")):
+            lower = isinstance(node, tuple)
+            if drawn := self._pig_branch(region, lower):
+                return [drawn]
         if type(node) is tuple and node == ("⿱", "丆", "皿") and not self._shared_off:
             joined = self._barred_blood(region)
             if joined is not None:
@@ -6293,24 +6552,7 @@ class Composer:
             self._spaced = turned_spacing(self._spaced, out, 0 if op == "⿾" else 180)
             return out
         if op == SUBTRACT:
-            first = children[0]
-            name = first if isinstance(first, str) else None if key(first) in self.spelled else self.by_sequence.get(key(first))
-            # A sketch is a character's own glyphs squeezed into place: only a hosted drawing cuts.
-            index = int(node.note) if isinstance(node, Noted) and node.note.isdecimal() else None
-            kept = self._without(name, children[1], index) if name is not None and self.hosted else None
-            if kept is not None:
-                # Preserve the host glyph's own box as the source frame so surviving strokes stay at
-                # their original positions inside the character (e.g. ㇯土丨 keeps 土's bar positions
-                # instead of stretching vertically into a full-height 二).
-                glyph = self.font.glyph(name)
-                source = glyph.box if glyph is not None else kept.box
-                return [Placed(kept, source, fitted(source, region), native=self.ink(name), origin=f"glyph {name}")]
-            out = self._node(children[0], region, at_root)
-            taken = self._node(children[1], region)
-            for item in taken:
-                item.cut = True
-            # A fitted root enclosure stays one with its cut beside it.
-            return type(out)([*out, *taken])
+            return self._subtracted(node, region, at_root)
         if op not in AXIS and op not in ENCLOSE and op != OVERLAY:
             raise LookupError(f"{op} is not laid out.")
         if op == OVERLAY:
@@ -7316,9 +7558,15 @@ class Composer:
         if self.hosted:
             # A teacher sharing one operand speaks for the other only when that is about as large
             # (求 overlays 一 on 氺; 様 overlays 兰, five times its ink).
-            teachers = [t for t in self._overlays(0, keys[0]) + self._overlays(1, keys[1])
-                        if all(w == k or 1 / OVERLAY_INK <= self.ink(k) / max(self.ink(w), 1) <= OVERLAY_INK
-                               for k, w in zip(keys, t[2]))]
+            seen_hosts: set[str] = set()
+            teachers = []
+            for t in self._overlays(0, keys[0]) + self._overlays(1, keys[1]):
+                if t[0] in seen_hosts:
+                    continue
+                if all(w == k or w == _variant_base(k) or 1 / OVERLAY_INK <= self.ink(k) / max(self.ink(w), 1) <= OVERLAY_INK
+                       for k, w in zip(keys, t[2])):
+                    seen_hosts.add(t[0])
+                    teachers.append(t)
             if not teachers and len(children) == 2:
                 # No overlay to follow. A first operand whose glyph is open above or below holds
                 # the other in that opening (山 around 𢆶 in 幽, as ⿶); otherwise they are stacked,
@@ -8202,20 +8450,28 @@ class Composer:
             keys = [k for k in hosts if k[0] == slot(OVERLAY, 0)]
             found = self._memo(self._any_overlays, None, lambda: [r for k in keys for r in self._overlays(0, k[1])][:OVERLAY_ANY])
             return [r for r in found if r[0] not in self.exclude]
-        found = []
-        for char, tree, path, i in hosts.get((slot(OVERLAY, index), operand), [])[:OVERLAY_HOSTS]:
-            if char in self.exclude:
-                continue
-            node = tree
-            for step in path:
-                node = node[1 + step]
-            if not isinstance(node, tuple) or node[0] != OVERLAY or len(node) != 3:
-                continue
-            host = self._host_node(char, tree, path)
-            if host is not None:
-                found.append((char, host, [key(n) for n in node[1:]]))
-            if len(found) >= OVERLAY_HOSTS:
-                break
+        def collect(entries: list) -> list[tuple[str, Host, list[str]]]:
+            out = []
+            for char, tree, path, i in entries[:OVERLAY_HOSTS]:
+                if char in self.exclude:
+                    continue
+                node = tree
+                for step in path:
+                    node = node[1 + step]
+                if not isinstance(node, tuple) or node[0] != OVERLAY or len(node) != 3:
+                    continue
+                host = self._host_node(char, tree, path)
+                if host is not None:
+                    out.append((char, host, [key(n) for n in node[1:]]))
+                if len(out) >= OVERLAY_HOSTS:
+                    break
+            return out
+
+        found = collect(hosts.get((slot(OVERLAY, index), operand), []))
+        if not found and isinstance(operand, str):
+            base = _variant_base(operand)
+            if base is not None:
+                found = collect(hosts.get((slot(OVERLAY, index), base), []))
         return found
 
     _SIBLING_GROUPS = (
@@ -9106,6 +9362,134 @@ class Composer:
         sy = (target[3] - target[1]) / max(source[3] - source[1], 1)
         return max(sx / sy, sy / sx)
 
+    def _subtracted(self, node: tuple, region: Box, at_root: bool) -> list[Placed]:
+        """Select a stroke before choosing how to cut it. Each successive ㇯
+        counts the occurrences that remain after the preceding cut."""
+        _, first, taken = node
+        stroke = _is_stroke(taken) or taken == "乀"
+        base, indices = node, []
+        while isinstance(base, tuple) and base[0] == SUBTRACT and base[2] == taken:
+            note = base.note if isinstance(base, Noted) else ""
+            if note and not note.isdecimal() and note not in ("首", "末"):
+                return self._node(first, region, at_root)
+            # IDS indices start at zero, KanjiVG cut numbers at one.
+            indices.append(int(note) + 1 if note.isdecimal() else 1 if note == "首" else None)
+            base = base[1]
+            if not stroke:
+                break
+        index = indices[0]
+        name = base if isinstance(base, str) else None if key(base) in self.spelled else self.by_sequence.get(key(base))
+        if name and self.hosted:
+            order = tuple(reversed(indices))
+            if len(indices) > 1:
+                kept = None
+                if self.kvg and not self.wrong_cut(name) and name not in self.exclude:
+                    if self.font.own(name):
+                        kept = self.kvg.less(name, taken, order)
+                    if kept is None:
+                        kept = self.kvg.less_overlap(name, taken, order)
+            else:
+                kept = self._without(name, taken, index)
+            if kept is not None:
+                # Surviving strokes keep their place in the original glyph's frame.
+                source = self.font.glyph(name).box
+                return [Placed(kept, source, fitted(source, region), native=self.ink(name), origin=f"glyph {name}")]
+            if stroke:
+                matches = self.kvg.occurrences(name, taken, indexed=True) if self.kvg else []
+                if len(matches) > 1:
+                    return self._node(first, region, at_root)
+                if not matches:
+                    opened = self._omit_strokes(name, taken, order, region, at_root)
+                    if opened:
+                        return opened
+        out = self._node(first, region, at_root)
+        # A centred mask cannot identify a numbered occurrence.
+        if index is not None:
+            return out
+        mask = self._node(taken, region)
+        for item in mask:
+            item.cut = True
+        return type(out)([*out, *mask])
+
+    def _omit_strokes(self, name: str, taken: str, order: tuple[int | None, ...],
+                      region: Box, at_root: bool) -> list[Placed] | None:
+        """An aligned IDS can name a stroke even in a fused glyph outside
+        KanjiVG. Leave its slot empty, as for the final 丨 of 𣶒."""
+        tree = _parsed(self.sequences.get(name, ""))
+        if type(tree) is not tuple or tree[0] not in AXIS or name in self.exclude:
+            return None
+        axis = AXIS[tree[0]]
+
+        def _flat(node: Node) -> list[Node]:
+            if type(node) is tuple and node[0] in AXIS and AXIS[node[0]] == axis:
+                return [leaf for child in node[1:] for leaf in _flat(child)]
+            return [node]
+
+        children = _flat(tree)
+        matches = [i for i, part in enumerate(children) if part == taken]
+        omit = frozenset(matches[k] for k in _selected_strokes(len(matches), order))
+        if not omit or len(omit) >= len(children):
+            return None
+        op = ("⿲" if axis == 0 else "⿳") if len(children) == 3 else tree[0]
+        try:
+            return self._shares(op, children, region, at_root, omit=omit)
+        except LookupError:
+            return None
+
+    def _pig_branch(self, region: Box, lower: bool) -> Placed | None:
+        """Use native 豕 for both 𧰧 and the cut, even when a fallback has 𧰧."""
+        from .web_export import outline_digest, part_record
+
+        if {"𧰧", "豕", "㇒"} & self.exclude or self.font.own("𧰧"):
+            return None
+        if self.sequences.get("𧰧") not in (None, "㇯豕㇒", "⿸丆⿲丿㇁⿺乀丿"):
+            return None
+        spec = _pig_branches().get(self._style_name)
+        glyph = self._own_glyph("豕")
+        if not spec or not glyph or outline_digest(part_record(glyph)["p"]) != spec["digest"]:
+            return None
+        if "contours" in spec:
+            # The branches overlap the stem. Removing just their contours keeps it intact.
+            gone = spec["contours"][:2 if lower else 1]
+            body = Part([c for i, c in enumerate(glyph.contours) if i not in gone])
+        else:
+            contour = self._pig_stem(glyph.contours[0], spec["ranges"])
+            for first, last in sorted(spec["ranges"][:2 if lower else 1], reverse=True):
+                contour = self._close_branch(contour, first, last)
+            body = Part([contour, *glyph.contours[1:]])
+        return Placed(body, glyph.box, fitted(glyph.box, region), native=self.ink("豕"), origin="glyph 豕 minus ㇒")
+
+    @staticmethod
+    def _pig_stem(contour: Contour, ranges: list[list[int]]) -> Contour:
+        """Keep the stem moving forward at concave joints in synthetic heavy masters."""
+        light, heavy = contour.light, contour.heavy.copy()
+        ends = np.cumsum([n for _, n, _ in contour.ops]) - 1
+        for first, last in ranges:
+            for i, step in ((ends[first - 1], -1), (ends[last], 1)):
+                j = i + step
+                if (light[i] - light[j]) @ (heavy[i] - heavy[j]) < 0:
+                    for k in (i, i - step):
+                        heavy[k] = light[k] + heavy[j] - light[j]
+        return replace(contour, heavy=heavy)
+
+    @staticmethod
+    def _close_branch(contour: Contour, first: int, last: int) -> Contour:
+        """Bridge the two joints along the tangents of the surviving stem."""
+        a = sum(n for _, n, _ in contour.ops[:first]) - 1
+        b = a + sum(n for _, n, _ in contour.ops[first:last + 1])
+
+        def bridge(points):
+            radius = np.linalg.norm(points[b] - points[a]) / 3
+
+            def handle(i, j):
+                delta = points[i] - points[j]
+                return points[i] + delta * (radius / (np.linalg.norm(delta) or 1))
+
+            return np.vstack((points[:a + 1], handle(a, a - 1), handle(b, b + 1), points[b:]))
+
+        ops = [*contour.ops[:first], ("curveTo", 3, False), *contour.ops[last + 1:]]
+        return replace(contour, ops=ops, light=bridge(contour.light), heavy=bridge(contour.heavy))
+
     def _without(self, char: str, taken: Node, index: int | None = None) -> Part | None:
         """`char`'s glyph less the component `taken`: where the character's sequence names it, as
         written or with its compound components written out, the glyph is cut level by level down
@@ -9117,16 +9501,19 @@ class Composer:
         if glyph is None or char in self.exclude or self.wrong_cut(char):
             return None
         # A sequence can name only one of several typed strokes (日 is ⿴囗一).
-        # Resolve explicit stroke indices against the complete writing order.
+        # Use the complete writing order for a bare stroke too.
         if index is not None and index < 1:
             return None
-        if (index is not None and self.kvg is not None and isinstance(taken, str)
-                and self.kvg.occurrences(char, taken, indexed=True)):
+        stroke = _is_stroke(taken) or taken == "乀"
+        if ((stroke or index is not None) and self.kvg is not None and isinstance(taken, str)
+                and self.kvg.occurrences(char, taken, indexed=index is not None)):
             named = []
         else:
             named = self._named(char, key(taken))
             if index is not None:
                 named = named[index - 1:index]
+            elif stroke:
+                named = named[-1:]
         best = None
         for tree, path in named:
             host = self._host_node(char, tree, path[:-1]) or self._host_node(char, tree, path[:-1], strict=False)
@@ -9143,8 +9530,6 @@ class Composer:
             return best[1]
         if self.kvg is None or not isinstance(taken, str):
             return None
-        if index is None and taken in ("丨", "㇑"):
-            index = self.kvg.inner_vertical_index(char)
         if self.font.own(char):
             clean = self.kvg.less(char, taken, index)
             if clean is not None:
@@ -9509,7 +9894,7 @@ class Composer:
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False,
-                contact: ContactSpec | None = None) -> list[Placed]:
+                contact: ContactSpec | None = None, *, omit: frozenset[int] = frozenset()) -> list[Placed]:
         """With no drawn character to follow, operands share the region along an aligned operator:
         `SHARES` for nested unreadable linear operands, `SHARES_OLD` for references and other cases (an
         ink-only split fitted on drawn characters, the top of a drawing included), each part still
@@ -9791,7 +10176,7 @@ class Composer:
         self._under_cover(op, children, groups)
         if contact is not None:
             self._apply_contact(op, groups, region, contact)
-        return [p for group in groups for p in group]
+        return [p for i, group in enumerate(groups) if i not in omit for p in group]
 
     def _apply_contact(self, op: str, groups: list[list[Placed]], frame_of: Box, contact: ContactSpec) -> None:
         """Apply GA-IDS [@…] contact geometry to placed operand groups (`[outer, inner]` or `[a, b]`)."""
