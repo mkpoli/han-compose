@@ -4964,10 +4964,13 @@ export class Composer {
           for (const p of out) p.target = mapped(p.target, ink, reference)
         }
       }
-      if (!this.measuringBends && !this.partial && !marks && out.some(p => p.origin?.endsWith(', pen'))) {
-        this.keepBentExtent(sequence, out, tree)
+      if (!this.partial) {
+        const pen = !this.measuringBends && out.some(p => p.origin?.endsWith(', pen'))
+        if (pen && !marks) this.keepBentExtent(sequence, out, tree)
+        const wave = pen && leafTexts(tree).some(text => lyingWave(bentStroke(text)))
+        const edge = mapped(union([EM_BOX, frame]), frame, face)
+        keepInside(out.filter(part => !beside.includes(part)), edge, wave)
       }
-      if (!this.partial) keepInside(out.filter(part => !beside.includes(part)), mapped(union([EM_BOX, frame]), frame, face))
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -17888,13 +17891,18 @@ const EDGE_CLEAR = 4
 /** Bring a drawing whose strokes grew over the edge of the picture back inside it, as one. A single glyph keeps the
  *  place its font gives it, and a mark beside the drawing, which is not among `parts`, the one it has there.
  *  @param {any[]} parts @param {number[]} edge the room of the drawing in the picture */
-function keepInside(parts, edge) {
+function keepInside(parts, edge, wave = false) {
   const inked = parts.filter(part => !part.operandOnly && !part.cut && part.part?.contours.length)
-  if (inked.length < 2) return
+  if (!inked.length || (inked.length === 1 && !wave)) return
   const box = union(inked.flatMap(part => drawnContours(part).map(pointsBox))), room = box.slice()
-  for (const axis of [0, 1]) if (box[axis] < edge[axis] || box[axis + 2] > edge[axis + 2]) {
-    room[axis] = Math.max(box[axis], edge[axis] + EDGE_CLEAR)
-    room[axis + 2] = Math.min(box[axis + 2], edge[axis + 2] - EDGE_CLEAR)
+  for (const axis of [0, 1]) {
+    // A wave's face can extend past the SVG. Include its controls and allow for rounding to tenths.
+    const low = wave ? Math.max(edge[axis], EM_BOX[axis]) : edge[axis]
+    const high = wave ? Math.min(edge[axis + 2], EM_BOX[axis + 2]) : edge[axis + 2]
+    if (wave ? box[axis] > low + 0.05 && box[axis + 2] < high - 0.05
+      : box[axis] >= low && box[axis + 2] <= high) continue
+    room[axis] = Math.max(box[axis], low + EDGE_CLEAR)
+    room[axis + 2] = Math.min(box[axis + 2], high - EDGE_CLEAR)
     if (room[axis] >= room[axis + 2]) return
   }
   if (room.every((edge, at) => edge === box[at])) return

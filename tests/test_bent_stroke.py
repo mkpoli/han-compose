@@ -1,6 +1,7 @@
 """The pen for one stroke with several bends, against the outlines `js/src/bent-stroke.js` draws."""
 
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -154,3 +155,16 @@ def test_vertical_cuts_through_four_bends_have_no_holes_at_either_weight(style):
         mask = C.fill(C._rings(contours, [getattr(c, master) for c in contours]), 512, frame)
         runs = (np.diff(mask.astype(int), axis=0) > 0).sum(axis=0)
         assert runs.max() == 1
+
+
+@pytest.mark.parametrize("style", C.STYLES)
+def test_lying_wave_svg_stays_in_the_em(style):
+    composer = C.Composer(C.Font.of(style), C.drawn_sequences(style))
+    foot = "#(-◟-◞◜◝-◟-◞)"
+    wave = "#(-◟-◞◜◝-◟-◞◜◝)"
+    for sequence in (f"⿱⿰力乚{foot}", f"⿱{wave}平", f"⿱平{wave}", "⿱#(◜◝-◟-◞◜◝)福", foot):
+        parts = composer.compose(sequence)
+        assert any(p.origin.endswith(", pen") for p in parts), sequence
+        # Include the Bézier controls, which can extend beyond the visible curve.
+        coords = [float(n) for n in re.findall(r"-?[\d.]+", C.svg_path(parts))]
+        assert 0 < min(coords) <= max(coords) < C.EM, (sequence, min(coords), max(coords))

@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { THREE, bentPart, bentSeat, bentStroke, bentStrokeParts, bentThreeParts } from '../src/bent-stroke.js'
-import { drawnBox, fill, rings } from '../src/geometry.js'
+import { drawnBox, fill, rings, svgPath } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 import fixture from './fixtures/bent-strokes.json' with { type: 'json' }
+import { character } from './fixtures/small-export.js'
 
 const WAVE = '#(-◟-◞◜◝-◟-◞◜◝)'
 const composer = { C: constants, stem0: constants.stem, fontStyle: 'sans', excluded: () => false }
@@ -171,6 +172,21 @@ test('a vertical cut through the four bends has no holes at either weight', () =
       const runs = new Uint8Array(size)
       for (let i = size; i < mask.length; i++) if (mask[i] && !mask[i - size]) runs[i % size]++
       expect(Math.max(...runs)).toBe(1)
+    }
+  }
+})
+
+test('keeps every wave inside the SVG even when the face extends past the em', () => {
+  const glyphs = Object.fromEntries([...'力乚平福'].map(k => [k, character(k, [[100, 0, 900, 800]])]))
+  for (const [fontStyle, stem] of Object.entries(fixture.waveStems)) {
+    const data = { manifest: { constants: { ...constants, stem } }, places: () => [], hosts: () => [], rec: k => glyphs[k] }
+    const face = new Composer(data, { fontStyle, face: [-3, -125, 1006, 883] })
+    for (const sequence of [`⿱⿰力乚${FOOT}`, `⿱${WAVE}平`, `⿱平${WAVE}`, '⿱#(◜◝-◟-◞◜◝)福', FOOT]) {
+      const parts = face.compose(sequence)
+      expect(parts.some(p => p.origin.endsWith(', pen'))).toBe(true)
+      const coords = svgPath(parts).match(/-?[\d.]+/g).map(Number)
+      expect(Math.min(...coords)).toBeGreaterThan(0)
+      expect(Math.max(...coords)).toBeLessThan(1000)
     }
   }
 })

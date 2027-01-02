@@ -5572,12 +5572,15 @@ class Composer:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
-        if not marks and any(p.origin.endswith(", pen") for p in placed):
+        pen = not self._measuring_bends and any(p.origin.endswith(", pen") for p in placed)
+        if pen:
             self._keep_bent_extent(sequence, placed, tree)
         if dot_pairs and len(placed) == len(_leaves(tree)):
             from .dot_pairs import fit_dot_pair
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
+        if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
+            _keep_wave_inside(placed)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed], tree: Node) -> None:
@@ -11239,6 +11242,24 @@ def _ink_box(group: list[Placed]) -> Box:
              for placed in group for c in placed.contours()]
     return (min(b[0] for b in boxes), min(b[1] for b in boxes),
             max(b[2] for b in boxes), max(b[3] for b in boxes))
+
+
+def _keep_wave_inside(placed: list[Placed]) -> None:
+    """Fit the final weighted drawing as one, including the wave's Bézier controls."""
+    inked = [p for p in placed if not p.cut and p.part.contours]
+    if not inked:
+        return
+    box = _ink_box(inked)
+    room = list(box)
+    # Match keepInside in JS. Leave four units on an axis that would clip after SVG rounding.
+    for axis, low in enumerate((0, ASCENT - EM)):
+        high = low + EM
+        if box[axis] <= low + 0.05 or box[axis + 2] >= high - 0.05:
+            room[axis] = max(box[axis], low + 4)
+            room[axis + 2] = min(box[axis + 2], high - 4)
+    if tuple(room) != box:
+        for p in placed:
+            p.target = mapped(p.target, box, tuple(room))
 
 
 def _masters(part: Part) -> tuple:
