@@ -171,3 +171,30 @@ it('skips missing host shards to try the next L-host', async () => {
   // 職 shard is absent so 聯 is chosen; foreign ㇀ (v: 0) is rejected so native 一 stays.
   expect(drawn.origins).toEqual(['host 聯', 'glyph 一'])
 })
+
+it('takes the lift from all three counters without thinning the four strokes', () => {
+  for (const floor of [POCKET_FLOOR, POCKET_FLOOR_FLAT]) {
+    const pocket = earPocket(syntheticEar(24), floor)
+    const y = v => v + pocket.move(500, v)[1]
+    const bars = [[24, 99], [270, 340], [490, 560], [705, 780]]
+    for (const [lo, hi] of bars) expect(y(hi) - y(lo)).toBeCloseTo(hi - lo, 5)
+    for (const [i, [lo]] of bars.slice(1).entries()) expect(y(lo)).toBeGreaterThan(y(bars[i][1]))
+  }
+})
+
+it('spreads wide radicals between the uprights, anchoring their outside ends', () => {
+  const pocket = earPocket(syntheticEar(24), POCKET_FLOOR, 2)
+  const x = v => v + pocket.move(v, 430)[0]
+  expect(x(50)).toBeCloseTo(50)
+  expect(x(950)).toBeCloseTo(950)
+  expect(x(700) - x(300)).toBeGreaterThan(400)
+  expect(x(780) - x(700)).toBeCloseTo(x(300) - x(220))
+  expect(pocket.room[2]).toBeLessThan(x(700))
+})
+
+it('declines a lift if the three counters cannot be measured or are too tight', () => {
+  const missing = syntheticEar(24)
+  missing.splice(1, 1)
+  expect(earPocket(missing)).toBeNull()
+  expect(earPocket(syntheticEar(24), 0.65)).toBeNull()
+})

@@ -7619,6 +7619,9 @@ export class Composer {
     const yuMismatch = Array.isArray(node) && yuGlyphDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)
     if (yuMismatch) encoded = null
     if (Array.isArray(node) && encoded && !this.doorAgrees(key, encoded)) encoded = null
+    // A related font's whole glyph (e.g. 𨞟) can mask the primary ear cut.
+    if (encoded && Array.isArray(node) && key.includes('⿹耳') && !this.partial && !hasGA(node) &&
+        !this.excluded('耳') && !this.forced('耳') && !this.own(encoded) && this.ruleOn('ear-frame')) encoded = null
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -7868,7 +7871,7 @@ export class Composer {
       const filled = this.filledFrame(children, region)
       if (filled) return filled
     }
-    if (op === '⿹' && !node.note && !node.ga) {
+    if (op === '⿹' && children[0] === '耳' && !node.note && !node.ga && this.ruleOn('ear-frame')) {
       const ear = this.earFrame(children, region)
       if (ear) return ear
     }
@@ -12102,7 +12105,7 @@ export class Composer {
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy') || shared.has('canopy-head') || shared.has('bare-hook-row')
+    const extent = group => hooked.length || shared.has('ear-frame') || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy') || shared.has('canopy-head') || shared.has('bare-hook-row')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -12197,24 +12200,29 @@ export class Composer {
     return [...outer, ...inner]
   }
 
-  /** Native left-radical 耳 cut (from 職/聯/聰/恥/取/耶/…) whose bottom stroke is a rising 提. */
-  earHost(region) {
-    if (!this.hosted) return null
-    const entries = this.hostsOf('耳', 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
-    if (!entries.length) return null
-    const preferred = ['職', '耶', '恥', '取', '耽', '聯', '聰', '聆', '聘', '聊', '耴']
+  /** The same face's rising left-hand forms in 職, 理 and 功. */
+  earHost(ch, region) {
+    if (!this.hosted || this.excluded(ch) || this.forced(ch)) return null
+    const preferred = ch === '耳'
+      ? ['職', '耶', '恥', '取', '耽', '聯', '聰', '聆', '聘', '聊', '耴']
+      : ch === '王'
+        ? ['理', '珍', '現', '球', '珠', '玩', '環', '玳', '玭', '瑞']
+        : ['功', '巧', '攻', '項', '紅', '江', '扛']
+    const entries = this.hostsOf(ch, 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
     const byChar = new Map()
     for (const h of entries) if (!byChar.has(h.h)) byChar.set(h.h, h)
     const order = [...preferred.filter(ch => byChar.has(ch)), ...[...byChar.keys()].filter(ch => !preferred.includes(ch))]
-    for (const ch of order.slice(0, 16)) {
-      const h = byChar.get(ch)
+    for (const host of order.slice(0, 16)) {
+      const h = byChar.get(host)
       if (!this.cutOf(h)) continue
       const piece = this.pieceOf(h)
       if (!piece?.contours?.length) {
-        if (this.data.pending?.(ch)) return null
+        if (this.data.pending?.(host)) return null
         continue
       }
-      const p = this.place(piece, region, this.ink('耳'), `host ${ch}`)
+      if (piece.contours.some(c => c.foreign || c.kindred)) continue
+      const p = this.place(piece, region, this.ink(ch), `host ${host}`)
+      if (ch !== '耳') return p
       const rw = region[2] - region[0], rh = region[3] - region[1]
       if (rw / Math.max(rh, 1) > 0.75) {
         const minW = 0.84 * rw, curW = p.target[2] - p.target[0]
@@ -12225,32 +12233,9 @@ export class Composer {
       }
       return p
     }
-    return null
-  }
-
-  /** Native left-radical cut for 王 or 工 inside ⿹耳X whose bottom bar is a rising 提 (matching native 聽). */
-  earInnerHost(ch, room) {
-    if (!this.hosted || (ch !== '王' && ch !== '工') || this.excluded(ch)) return null
-    const entries = this.hostsOf(ch, 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
-    const preferred = ch === '王'
-      ? ['理', '珍', '現', '球', '珠', '玩', '環', '玳', '玭', '瑞']
-      : ['功', '巧', '攻', '項', '紅', '江', '扛']
-    const byChar = new Map()
-    for (const h of entries) if (!byChar.has(h.h)) byChar.set(h.h, h)
-    const order = [...preferred.filter(h => byChar.has(h)), ...[...byChar.keys()].filter(h => !preferred.includes(h))]
-    for (const host of order.slice(0, 16)) {
-      const h = byChar.get(host)
-      if (!this.cutOf(h)) continue
-      const piece = this.pieceOf(h)
-      if (!piece?.contours?.length) {
-        if (this.data.pending?.(host)) return null
-        continue
-      }
-      return this.place(piece, room, this.ink(ch), `host ${host}`)
-    }
     if (ch === '王' && !this.excluded('𤣩') && this.own('𤣩')) {
       const g = this.glyph('𤣩')
-      if (g?.contours?.length) return this.place(g, room, this.ink('王'), 'glyph 𤣩')
+      if (g?.contours?.length && !g.contours.some(c => c.foreign || c.kindred)) return this.place(g, region, this.ink('王'), 'glyph 𤣩')
     }
     return null
   }
@@ -12259,18 +12244,23 @@ export class Composer {
    *  耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too low, seat
    *  王/工 from native rising-提 L-hosts, and give 一 a subtle rising tilt under 耳's 提. */
   earFrame(children, region) {
-    if (typeof children[0] !== 'string' || children[0] !== '耳' || this.excluded('耳') || this.partial) return null
-    const hostEar = this.earHost(region)
+    if (this.excluded('耳') || this.partial || this.forced('耳')) return null
+    const hostEar = this.earHost('耳', region)
     let outer = hostEar ? [hostEar] : this.node(children[0], region)
-    const innerNode = children[1]
-    const probe = this.node(innerNode, region)
+    // Fonts without the separate radical use the same left-hand 王 cut.
+    const innerNode = children[1] === '𤣩' && !this.excluded('𤣩') && !this.excluded('王') && !this.own('𤣩')
+      ? '王' : children[1]
+    const radical = innerNode === '王' || innerNode === '工'
     const flatBar = innerNode === '一' || innerNode === '㇐'
+    const probe = radical || flatBar ? [] : this.node(innerNode, region)
     const flat = flatBar || (probe.length === 1 && (
       Math.max(probe[0].source[2] - probe[0].source[0], 1)
       / Math.max(probe[0].source[3] - probe[0].source[1], 1) >= 1.5
     ))
     const floor = flat ? POCKET_FLOOR_FLAT : POCKET_FLOOR
-    let pocket = earPocket(groupRings(outer), floor)
+    const stretch = hostEar && region[2] - region[0] > 0.75 * (region[3] - region[1])
+      ? (hostEar.target[2] - hostEar.target[0]) / Math.max(hostEar.source[2] - hostEar.source[0], 1) : 1
+    let pocket = earPocket(groupRings(outer), floor, stretch)
     if (!pocket && hostEar) {
       outer = this.node(children[0], region)
       pocket = earPocket(groupRings(outer), floor)
@@ -12292,7 +12282,7 @@ export class Composer {
       }
     }
     const room = pocket.room
-    const hostInner = typeof innerNode === 'string' ? this.earInnerHost(innerNode, room) : null
+    const hostInner = radical ? this.earHost(innerNode, room) : null
     const inner = hostInner ? [hostInner] : this.node(innerNode, room)
     if (!inner.length) return outer
     if (flat && inner.length === 1) {
@@ -12308,7 +12298,9 @@ export class Composer {
       if (flatBar) {
         // Gentle rising tilt (~5°) on native 一 so it echoes 耳's 提 without over-steepening or losing native stroke weight.
         const sx = (p.target[2] - p.target[0]) / sw, sy = (p.target[3] - p.target[1]) / sh
-        const midX = (p.source[0] + p.source[2]) / 2, slope = 0.09
+        const midX = (p.source[0] + p.source[2]) / 2
+        const rise = Math.min(topY - wantH - outer[0].target[1], pocket.riseTop - topY)
+        const slope = Math.min(0.09, 2 * Math.max(0, rise) / Math.max(rw, 1))
         const contours = p.part.contours.map(contour => {
           const light = contour.light.slice(), heavy = contour.heavy.slice()
           for (let i = 0; i < light.length; i += 2) {
@@ -12321,6 +12313,7 @@ export class Composer {
         p.part = derived(p.part, contours, p.part.box)
       }
     }
+    outer[0].sharedFrame = 'ear-frame'
     return [...outer, ...inner]
   }
 

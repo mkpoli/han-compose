@@ -74,3 +74,51 @@ def test_non_ear_geometry_returns_none() -> None:
     assert ear_pocket([]) is None
     # Two full-height legs (not a single descending right stem) leave no ear pocket.
     assert ear_pocket([box(50, 0, 130, 800), box(870, 0, 950, 800), box(50, 720, 950, 800)]) is None
+
+
+def test_lift_spends_the_gaps_and_preserves_bar_thickness() -> None:
+    bars = [(24, 99), (270, 340), (490, 560), (705, 780)]
+    for floor in (POCKET_FLOOR, POCKET_FLOOR_FLAT):
+        pocket = ear_pocket(synthetic_ear(24), floor)
+        assert pocket
+
+        def y(v: float) -> float:
+            return v + pocket.move(500, v)[1]
+
+        for lo, hi in bars:
+            assert abs(y(hi) - y(lo) - (hi - lo)) < 1e-5
+        for prev, curr in zip(bars, bars[1:]):
+            assert y(curr[0]) > y(prev[1])
+
+
+def test_wide_ear_spreads_the_counters_between_the_uprights() -> None:
+    pocket = ear_pocket(synthetic_ear(24), stretch=2)
+    assert pocket
+
+    def x(v: float) -> float:
+        return v + pocket.move(v, 430)[0]
+
+    assert (x(50), x(950)) == (50, 950)
+    assert x(700) - x(300) > 400
+    assert abs((x(780) - x(700)) - (x(300) - x(220))) < 1e-5
+    assert pocket.room[2] < x(700)
+
+
+def test_ear_uses_primary_strokes_for_the_held_radicals() -> None:
+    from han_compose import compose as C
+
+    c = C.Composer(C.Font.of("sans"), C.drawn_sequences("sans"))
+    for seq in ("⿹耳一", "⿹耳王", "⿹耳工", "⿲⿹耳工爻阝", "⿰⿹耳王惠"):
+        parts = c.compose(seq)
+        assert parts[0].origin.startswith("host "), seq
+        assert all(not q.foreign and not q.kindred for p in parts for q in p.part.contours), seq
+        ear, held = parts[:2]
+        assert held.target[2] < ear.target[2]
+        assert held.target[3] < (ear.target[3] + ear.target[1]) / 2
+
+
+def test_incomplete_or_tight_counters_decline_the_lift() -> None:
+    missing = synthetic_ear(24)
+    del missing[1]
+    assert ear_pocket(missing) is None
+    assert ear_pocket(synthetic_ear(24), floor=0.65) is None

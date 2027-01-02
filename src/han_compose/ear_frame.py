@@ -30,7 +30,7 @@ BOTTOM_INSET = 0.04
 class EarPocket:
     """How 耳 is lifted (if needed) and the lower-left pocket left for the held part."""
 
-    #: Vertical displacement (0, dy) for a point (x, y) of 耳's drawn outline.
+    #: Displacement (dx, dy) for a point (x, y) of 耳's drawn outline.
     move: Callable[[float, float], tuple[float, float]]
     #: Whether 耳's contours actually need to be lifted.
     lifted: bool
@@ -40,7 +40,7 @@ class EarPocket:
     rise_top: float
 
 
-def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocket | None:
+def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR, stretch: float = 1.0) -> EarPocket | None:
     """Measure 耳's descending right stem and the underside of its rising ㇀ bar from its flattened
     ink (`rings`, y up), returning the piecewise-linear lift (when ㇀ sits too low) and the pocket
     room for the enclosed part. None if the ink does not show 耳's descending right stem and bar."""
@@ -93,18 +93,38 @@ def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocke
     target_floor = y0 + floor * h
     lifted = ti_min < target_floor
     if lifted:
-        upper_scale = (y1 - target_floor) / (y1 - ti_min)
-        lower_scale = (target_floor - y0) / (ti_min - y0)
+        # Move the four bars together with their terminals. Spend the lift in the
+        # three counters, reserving a quarter of each gap for the final weight pass.
+        lift = target_floor - ti_min
+        columns = (_runs(rings, 1, x0 + w * f) for f in (0.50, 0.45, 0.55, 0.40, 0.60))
+        bars = next((col for col in columns if len(col) == 4), [])
+        gaps = [(a[1], b[0]) for a, b in zip(bars, bars[1:])]
+        space = sum(b - a for a, b in gaps)
+        if not gaps or gaps[0][0] < ti_min or lift > 0.75 * space:
+            return None
 
-        def move(_x: float, y: float) -> tuple[float, float]:
-            if y >= ti_min:
-                ny = target_floor + (y - ti_min) * upper_scale
-            else:
-                ny = y0 + (y - y0) * lower_scale
-            return 0.0, ny - y
+        # In a widened left radical, put the extra width mainly between the walls.
+        walls = _runs(rings, 0, sum(gaps[1]) / 2) if gaps and stretch > 1 else []
+
+        def dx(x: float) -> float:
+            if len(walls) != 2 or walls[1][0] <= walls[0][1]:
+                return 0.0
+            a, b = walls[0][1], walls[1][0]
+            b = min(b, max(foot, (a + b) / 2))
+            return 0.30 * (1 - 1 / stretch) * (x0 + w * max(0.0, min(1.0, (x - a) / (b - a))) - x)
+
+        foot = stem_l
+        stem_l += dx(stem_l)
+
+        def move(x: float, y: float) -> tuple[float, float]:
+            # Keep the foot close to its original length as the shaft grows.
+            if y < ti_min:
+                return dx(x), lift * max(0.0, (y - y0) / (ti_min - y0)) ** 3
+            above = sum(max(0.0, b - max(a, y)) for a, b in gaps)
+            return dx(x), lift * above / space
 
         pocket_top = target_floor
-        pocket_right_top = target_floor + (ti_right - ti_min) * upper_scale
+        pocket_right_top = ti_right + move(0, ti_right)[1]
     else:
         def move(_x: float, _y: float) -> tuple[float, float]:
             return 0.0, 0.0

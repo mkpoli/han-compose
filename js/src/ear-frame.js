@@ -46,9 +46,10 @@ function runs(rings, axis, at) {
  * for the enclosed part. Null if the ink does not show 耳's descending right stem and bar.
  * @param {ArrayLike<number>[]} rings
  * @param {number} [floor]
+ * @param {number} [stretch] Width of a widened left radical relative to its natural span.
  * @returns {{ move: (x: number, y: number) => [number, number], lifted: boolean, room: [number, number, number, number], riseTop: number } | null}
  */
-export function earPocket(rings, floor = POCKET_FLOOR) {
+export function earPocket(rings, floor = POCKET_FLOOR, stretch = 1) {
   if (!rings.length) return null
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
   for (const ring of rings) for (let i = 0; i < ring.length; i += 2) {
@@ -96,16 +97,32 @@ export function earPocket(rings, floor = POCKET_FLOOR) {
   let pocketTop
   let pocketRightTop
   if (lifted) {
-    const upperScale = (y1 - targetFloor) / (y1 - tiMin)
-    const lowerScale = (targetFloor - y0) / (tiMin - y0)
-    move = (_x, y) => {
-      const ny = y >= tiMin
-        ? targetFloor + (y - tiMin) * upperScale
-        : y0 + (y - y0) * lowerScale
-      return [0, ny - y]
+    // Move the four bars together with their terminals. Spend the lift in the
+    // three counters, reserving a quarter of each gap for the final weight pass.
+    const lift = targetFloor - tiMin
+    const bars = [0.50, 0.45, 0.55, 0.40, 0.60]
+      .map(f => runs(rings, 1, x0 + w * f)).find(col => col.length === 4)
+    const gaps = bars ? bars.slice(1).map(([lo], i) => [bars[i][1], lo]) : []
+    const space = gaps.reduce((sum, [a, b]) => sum + b - a, 0)
+    if (!gaps.length || gaps[0][0] < tiMin || lift > 0.75 * space) return null
+    const up = (/** @type {number} */ y) => {
+      // Keep the foot close to its original length as the shaft grows.
+      if (y < tiMin) return lift * Math.max(0, (y - y0) / (tiMin - y0)) ** 3
+      const above = gaps.reduce((sum, [a, b]) => sum + Math.max(0, b - Math.max(a, y)), 0)
+      return lift * above / space
     }
+    // Widen a standalone radical mainly through its counters. Use the middle
+    // opening to find the walls, keeping both outer edges in place.
+    const walls = stretch > 1 ? runs(rings, 0, (gaps[1][0] + gaps[1][1]) / 2) : []
+    if (walls.length === 2 && walls[1][0] > walls[0][1]) {
+      const a = walls[0][1], b = Math.min(walls[1][0], Math.max(stemL, (a + walls[1][0]) / 2))
+      const take = 0.30 * (1 - 1 / stretch)
+      const dx = (/** @type {number} */ x) => take * (x0 + w * Math.max(0, Math.min(1, (x - a) / (b - a))) - x)
+      stemL += dx(stemL)
+      move = (x, y) => [dx(x), up(y)]
+    } else move = (_x, y) => [0, up(y)]
     pocketTop = targetFloor
-    pocketRightTop = targetFloor + (tiRight - tiMin) * upperScale
+    pocketRightTop = tiRight + up(tiRight)
   } else {
     move = () => [0, 0]
     pocketTop = tiMin
