@@ -22,7 +22,9 @@ def test_reads_a_chain_as_js_does(text):
 
 @pytest.mark.parametrize("outline", FIXTURE["outlines"], ids=lambda o: f"{o['chain']} {o['style']}")
 def test_draws_the_outline_js_draws(outline):
-    contours = bent_part(bent_stroke(outline["chain"]), outline["style"], FIXTURE["box"], FIXTURE["width"], outline["fall"]).contours
+    bent = bent_stroke(outline["chain"])
+    stem, bar = FIXTURE["waveStems"][outline["style"]] if bent.lying_wave else (None, FIXTURE["width"])
+    contours = bent_part(bent, outline["style"], FIXTURE["box"], bar, outline["fall"], stem).contours
     assert "".join(OPS[op] for c in contours for op, _, _ in c.ops) == outline["ops"]
     np.testing.assert_allclose(np.concatenate([c.light.ravel() for c in contours]), outline["light"], atol=0.02)
     np.testing.assert_allclose(np.concatenate([c.heavy.ravel() for c in contours]), outline["heavy"], atol=0.02)
@@ -83,8 +85,10 @@ def test_short_left_bar_keeps_bends_behind_landing():
     assert part.box[2] < 510
 
 
-@pytest.mark.parametrize("text", ["#(-◟-◞◜◝-◟-◞)", "#(-◟-◞◜◝-◟-◞◜◝)", "#(◜◝-◟-◞)"])
-def test_wave_foot_uses_horizontal_pen_and_leaves_height_above(text):
+@pytest.mark.parametrize("text, depth", [
+    ("#(-◟-◞◜◝-◟-◞)", 1 / 6), ("#(-◟-◞◜◝-◟-◞◜◝)", 0.26), ("#(◜◝-◟-◞)", 0.31), ("#(◜◝-◟-◞◜◝)", 0.24),
+])
+def test_wave_foot_reserves_the_depth_of_its_own_turns(text, depth):
     stem = ((86, 130), (32, 52))
     composer = SimpleNamespace(font=SimpleNamespace(stem=stem, style=SimpleNamespace(name="sans")),
                                _measuring_bends=False)
@@ -95,12 +99,12 @@ def test_wave_foot_uses_horizontal_pen_and_leaves_height_above(text):
     groups = [[upper], [wave]]
     C.Composer._under_cover(composer, "⿱", [("⿰", "力", "乚"), text], groups, (50, 0, 950, 900))
     x0, y0, x1, y1 = C._ink_box(groups[1])
-    assert (y1 - y0) / (x1 - x0) == pytest.approx(1 / 6, abs=0.02)
+    assert (y1 - y0) / (x1 - x0) == pytest.approx(depth, abs=0.02)
     top = C._ink_box(groups[0])
-    assert top[1] > y1 and top[3] - top[1] > 0.75 * 900
-    expected = bent_part(bent_stroke(text), "sans", (81.5, 0, 918.5, 139.5), stem[1])
-    np.testing.assert_allclose(groups[1][0].part.contours[0].light, expected.contours[0].light)
-    np.testing.assert_allclose(groups[1][0].part.contours[0].heavy, expected.contours[0].heavy)
+    assert top[1] > y1 and top[3] - top[1] > (0.75 if depth == 1 / 6 else 0.64) * 900
+    expected = bent_part(bent_stroke(text), "sans", (81.5, 0, 918.5, 837 * depth), stem[1])
+    np.testing.assert_allclose(groups[1][0].part.contours[0].light, expected.contours[0].light, atol=1e-8)
+    np.testing.assert_allclose(groups[1][0].part.contours[0].heavy, expected.contours[0].heavy, atol=1e-8)
 
 
 def test_sharp_zigzag_keeps_its_swing():
@@ -108,7 +112,7 @@ def test_sharp_zigzag_keeps_its_swing():
     assert room == pytest.approx((0, 299.25, 900, 600.75))
 
 
-def test_two_waves_stay_low_after_ordinary_chain_measurement():
+def test_two_waves_keep_independent_depths_after_ordinary_chain_measurement():
     stem = ((86, 130), (32, 52))
     composer = SimpleNamespace(font=SimpleNamespace(stem=stem, style=SimpleNamespace(name="sans")),
                                _measuring_bends=False)
@@ -121,6 +125,32 @@ def test_two_waves_stay_low_after_ordinary_chain_measurement():
     parts = [g[0] for g in groups]
     C.Composer._keep_bent_extent(composer, "⿱" + "".join(children), parts, ("⿱", *children))
     top, bottom = (C._ink_box([p]) for p in parts)
-    for x, y, right, high in (top, bottom):
-        assert (high - y) / (right - x) == pytest.approx(1 / 6, abs=0.02)
+    assert (top[3] - top[1]) / (top[2] - top[0]) == pytest.approx(0.26, abs=0.02)
+    assert (bottom[3] - bottom[1]) / (bottom[2] - bottom[0]) == pytest.approx(1 / 6, abs=0.02)
     assert 0 < top[1] - bottom[3] < 100
+
+
+@pytest.mark.parametrize("style", ["serif", "woodblock"])
+def test_wave_presses_on_descent_and_lifts_to_a_bar_on_the_rise(style):
+    stem, bar = (62, 102), (24, 64)
+    c, = bent_part(bent_stroke("#(-◟-◞◜◝-◟-◞◜◝)"), style, FIXTURE["box"], bar, upright=stem).contours
+    for i, points in enumerate((c.light, c.heavy)):
+        # Eight cubic segments per leg, six per cap. Pair the edges at each leg's midpoint.
+        def width(leg):
+            a = (leg * 8 + 4) * 3
+            return np.linalg.norm(points[a] - points[-1 - 6 * 3 - a])
+
+        assert width(2) == pytest.approx(stem[i], rel=0.03)
+        assert width(1) == pytest.approx(bar[i], rel=0.1)
+
+
+@pytest.mark.parametrize("style", FIXTURE["waveStems"])
+def test_vertical_cuts_through_four_bends_have_no_holes_at_either_weight(style):
+    frame = (0, 0, 800, 900)
+    bent = bent_stroke("#(-◟-◞◜◝-◟-◞◜◝)")
+    stem, bar = FIXTURE["waveStems"][style]
+    contours = bent_part(bent, style, bent_room(bent, frame), bar, upright=stem).contours
+    for master in ("light", "heavy"):
+        mask = C.fill(C._rings(contours, [getattr(c, master) for c in contours]), 512, frame)
+        runs = (np.diff(mask.astype(int), axis=0) > 0).sum(axis=0)
+        assert runs.max() == 1

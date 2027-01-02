@@ -17010,18 +17010,20 @@ export class Composer {
     const inset = pair || stroke ? 0 : (right - left) * 0.035
     const room = bentRoom(bent, [left + inset, bottom, right - inset, top])
     const height = Math.min(room[3] - room[1], (top - bottom) * 0.4)
-    const gap = Math.max(0.055 * (top - bottom), WAVE_GAP * stem[0])
+    const gap = Math.min(0.2 * (top - bottom), Math.max(0.055 * (top - bottom), WAVE_GAP * stem[0]))
     const spare = top - bottom - height - gap
     if (spare <= 0) return
-    const pad = pair || stroke ? Math.max(0, (spare - (pair ? height : base[3] - base[1])) / 2) : 0
+    const headRoom = pair ? bentRoom(other, [left, bottom, right, top]) : base
+    const headHeight = pair ? Math.min(headRoom[3] - headRoom[1], (top - bottom) * 0.4) : base[3] - base[1]
+    const pad = pair || stroke ? Math.max(0, (spare - headHeight) / 2) : 0
     const foot = bottom + pad + height + gap
-    const draw = (p, shape, y) => {
-      const part = bentPart(shape, this.fontStyle, [room[0], y, room[2], y + height], stem)
+    const draw = (p, shape, y, size) => {
+      const part = bentPart(shape, this.fontStyle, [room[0], y, room[2], y + size], stem, undefined, this.stem0[0])
       return { ...p, part, source: part.box, target: part.box, native: partInk(part), fixed: true }
     }
-    groups[1][0] = draw(wave, bent, bottom + pad)
+    groups[1][0] = draw(wave, bent, bottom + pad, height)
     if (pair) {
-      upper[0] = draw(upper[0], other, top - pad - height)
+      upper[0] = draw(upper[0], other, top - pad - headHeight, headHeight)
       return
     }
     // Keep a single dot or bar at its own size.
@@ -17083,7 +17085,7 @@ export class Composer {
     const box = [start, foot, start + wide, foot + high]
     // The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
     const lands = lyingWave(bent) ? landing : endsLow(bent) && bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
-    const part = bentPart(bent, this.fontStyle, box, stem, lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * stem[0]] : undefined)
+    const part = bentPart(bent, this.fontStyle, box, stem, lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * stem[0]] : undefined, this.stem0[0])
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
     if (lyingWave(bent)) groups[0][0].fixed = true
     // The two are written touching, so `clear` keeps no gap between them.

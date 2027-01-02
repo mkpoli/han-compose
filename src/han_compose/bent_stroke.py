@@ -97,7 +97,7 @@ def _stations(bent: Bent, lands: bool = False) -> list[Point]:
         for i in range(legs + 1):
             side, along = (i + bent.first) % 2, i / legs
             # Open ends lie half a turn from the first and last extrema.
-            if bent.lying_wave and bent.bends > 1:
+            if bent.lying_wave and bent.bends == 3:
                 out.append((along, 0.5) if i in (0, legs) else ((i - 0.5) / (bent.bends + (0.5 if lands else 0)), side))
                 continue
             out.append((1 - side, along) if bent.kind == "up" else (along, side))
@@ -237,13 +237,28 @@ def _closed(runs: list[tuple[str, list[Point]]]) -> tuple[list[tuple[str, int, b
     return ops, points
 
 
-def _round(line: list[Point], widths: list[float], cap: float):
+def _round(line: list[Point], widths: list[float], cap: float, horizontal=False):
     """The outline of a round stroke along `line`, `widths` across at each point."""
     last = len(line) - 1
     at = [(p, _towards(line[max(i - 1, 0)], line[min(i + 1, last)]), widths[i]) for i, p in enumerate(line)]
     kept = [a for i, a in enumerate(at) if i % 3 == 0 or i == last]
-    left = [_beside(p, v, own / 2) for p, v, own in kept]
-    right = [_beside(p, v, -own / 2) for p, v, own in kept]
+
+    def edge(j, p, v, own, sign):
+        # Keep the inner edge on its side of the turn when the pen is wider than the bend.
+        r = sign * own / 2
+        dx = -v[1] * r
+        if horizontal and dx and 0 < j < len(kept) - 1:
+            turn = (math.ceil if dx > 0 else math.floor)(j * 3 / STEPS) * STEPS
+            if 0 < turn < last:
+                gap = line[turn][0] - p[0]
+                # Ease the offset from 40% to at most 70% of the gap, preserving the pen radius.
+                if dx * gap >= 0 and abs(dx) > 0.4 * abs(gap):
+                    reach = gap * (0.7 - 0.3 * math.exp((0.4 - dx / gap) / 0.3)) if gap else 0
+                    return p[0] + reach, p[1] + sign * math.sqrt(r * r - reach * reach)
+        return _beside(p, v, r)
+
+    left = [edge(j, *a, 1) for j, a in enumerate(kept)]
+    right = [edge(j, *a, -1) for j, a in enumerate(kept)]
     (p, v, own), (q, w, end) = at[0], at[last]
     return _closed([("C", left), ("T", [left[-1], *_tip(q, w, end, cap), right[-1]]),
                     ("C", right[::-1]), ("T", [right[0], *_tip(p, (-v[0], -v[1]), own, cap), left[0]])])
@@ -282,7 +297,7 @@ def _along(line: list[Point]) -> list[float]:
     return [v / far[-1] for v in far]
 
 
-def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = None):
+def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = None, upright=None):
     """A bent stroke filling `box` (y up), `width` a stem at the light and at the heavy weight. `fall`
     draws the last leg out to a point under the box."""
     from .compose import Contour, Part
@@ -290,6 +305,9 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
     pen = _pens().get(style) or _pens()["sans"]
     cap = pen["cap"]
     flat = bent.lying_wave
+    if upright is None:
+        upright = width
+    contrast = flat and style in ("serif", "woodblock")
     edge = min(width[0] * (1 if flat else max(pen["N"][1], 1)) / 2, (box[2] - box[0]) / 4,
                (box[3] - box[1]) * (0.35 if flat else 0.25))
 
@@ -315,17 +333,42 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
             ends = [(first + (x - first) * scale, y) for x, y in ends]
         ends[-1] = (fall[0], -fall[1])
 
-    def row(w: float) -> list:
-        # A low wave carries the horizontal pen through the turns, with a little brush pressure.
-        legs = [[(1 + 0.25 * (v - 1) if flat else v) * w for v in leg] for leg in _pressed(ends, pen)]
+    limit = min(0.7 * (box[3] - box[1]), (box[2] - box[0] - 2 * edge) / (bent.bends + 1))
+
+    def row(w: float, stem: float) -> list:
+        # Interpolate the face's pressure profile between 一 and 丨 at each master.
+        def weight(v):
+            if not flat:
+                return v * w
+            if not contrast:
+                return (1 + 0.25 * (v - 1)) * w
+            pressure = min(1, max(0, (v - pen["H"]) / (1 - pen["H"])))
+            return min(w + pressure * (stem - w), limit)
+
+        legs = [[weight(v) for v in leg] for leg in _pressed(ends, pen)]
+        # The short open legs have only half a turn to change pressure.
+        if contrast and bent.bends == 3:
+            legs[0][0] = legs[-1][2] = w
+            legs[0][1] = (w + legs[0][2]) / 2
+            legs[-1][1] = (w + legs[-1][0]) / 2
         if not bent.wave:
             return [_sharp(ends, legs, cap)]
-        line = _wave_line(ends, bent.kind == "lie")
+        # Give each master room for its own turns. A landing may reach below the band.
+        centers = list(ends)
+        if flat:
+            for i, (x, y) in enumerate(ends):
+                if fall is not None and i == len(legs):
+                    continue
+                radius = (legs[i][0] if i < len(legs) else legs[-1][2]) / 2
+                centers[i] = (x, max(radius - box[3], min(-box[1] - radius, y)))
+        line = _wave_line(centers, bent.kind == "lie")
         last = len(line) - 1
         return [_round(line, [_profile((0, 0.55, 1), legs[min(i // STEPS, len(legs) - 1)],
-                                       1 if i == last else i % STEPS / STEPS) for i in range(last + 1)], cap)]
+                                       1 if i == last else i % STEPS / STEPS) for i in range(last + 1)], cap, flat)]
 
-    light, heavy = ((three if bent.kind == "three" else row)(min(w, 0.7 * (box[3] - box[1])) if flat else w * pen["weight"]) for w in width)
+    light, heavy = (three(w * pen["weight"]) if bent.kind == "three" else
+                    row(min(w, limit) if flat else w * pen["weight"], stem)
+                    for w, stem in zip(width, upright))
     flip = np.array([1.0, -1.0])
     return Part([Contour(ops, np.array(a) * flip, np.array(b) * flip) for (ops, a), (_, b) in zip(light, heavy)])
 
@@ -334,7 +377,12 @@ def bent_room(bent: Bent, region) -> tuple[float, float, float, float]:
     """The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than
     a written one does."""
     w, h = region[2] - region[0], region[3] - region[1]
-    swing = 1 / 6 if bent.lying_wave else 0.45 if bent.bends == 1 else min(0.4, 0.26 + 0.025 * bent.bends)
+    swing = 0.45 if bent.bends == 1 else min(0.4, 0.26 + 0.025 * bent.bends)
+    # R+1E38 starts falling. The opposite three bends form two crests, and 平 has four bends.
+    if bent.lying_wave and bent.bends == 3:
+        swing = 0.24 if bent.first else 1 / 6
+    if bent.lying_wave and bent.bends == 4 and not bent.first:
+        swing = 0.26
     wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.7) if bent.kind == "three" else w
     high = min(h, w * swing) if bent.kind == "lie" else h
     cx, cy = (region[0] + region[2]) / 2, (region[1] + region[3]) / 2

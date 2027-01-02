@@ -6274,7 +6274,7 @@ class Composer:
         # In a stack the 3 stands clear of the bar over or under it.
         x0, y0, x1, y1 = region
         clear = min(0.45 * self.font.stem[0][0], 0.12 * (y1 - y0)) if bent.kind == "three" and y1 - y0 < 0.85 * (x1 - x0) else 0
-        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[1 if bent.lying_wave else 0])
+        part = bent_part(bent, style, bent_room(bent, (x0, y0 + clear, x1, y1 - clear)), self.font.stem[1 if bent.lying_wave else 0], upright=self.font.stem[0])
         placed = Placed(part, part.box, part.box, origin=f"chain {node}, pen")
         placed.native = self.ink(node, part)
         return [placed]
@@ -6327,21 +6327,23 @@ class Composer:
         inset = 0 if pair or stroke else (right - left) * 0.035
         room = bent_room(bent, (left + inset, bottom, right - inset, top))
         height = min(room[3] - room[1], (top - bottom) * 0.4)
-        gap = max(0.055 * (top - bottom), WAVE_GAP * stem[0])
+        gap = min(0.2 * (top - bottom), max(0.055 * (top - bottom), WAVE_GAP * stem[0]))
         spare = top - bottom - height - gap
         if spare <= 0:
             return
-        pad = max(0, (spare - (height if pair else base[3] - base[1])) / 2) if pair or stroke else 0
+        head_room = bent_room(other, (left, bottom, right, top)) if pair else base
+        head_height = min(head_room[3] - head_room[1], (top - bottom) * 0.4) if pair else base[3] - base[1]
+        pad = max(0, (spare - head_height) / 2) if pair or stroke else 0
         foot = bottom + pad + height + gap
 
-        def draw(p: Placed, shape: Bent, y: float) -> Placed:
-            part = bent_part(shape, self.font.style.name, (room[0], y, room[2], y + height), stem)
+        def draw(p: Placed, shape: Bent, y: float, size: float) -> Placed:
+            part = bent_part(shape, self.font.style.name, (room[0], y, room[2], y + size), stem, upright=self.font.stem[0])
             return replace(p, part=part, source=part.box, target=part.box, fixed=True,
                            native=sum(c.length for c in part.contours))
 
-        groups[1][0] = draw(wave, bent, bottom + pad)
+        groups[1][0] = draw(wave, bent, bottom + pad, height)
         if pair:
-            upper[0] = draw(upper[0], other, top - pad - height)
+            upper[0] = draw(upper[0], other, top - pad - head_height, head_height)
             return
         # Keep a single dot or bar at its own size.
         growth = 1 if stroke else WAVE_GROWTH
@@ -6401,7 +6403,7 @@ class Composer:
         lands = landing if bent.lying_wave else bent.ends_low and len(bar) > 4 and bar[5] < WAVE_LEVEL * self.font.stem[1][0]
         style = getattr(getattr(self.font, "style", None), "name", None)
         part = bent_part(bent, style, (left, foot, left + wide, foot + high), stem,
-                         (bar[2] - 0.65 * self.font.stem[0][0], bar[4] - WAVE_REACH * stem[0]) if lands else None)
+                         (bar[2] - 0.65 * self.font.stem[0][0], bar[4] - WAVE_REACH * stem[0]) if lands else None, self.font.stem[0])
         groups[0][0] = replace(groups[0][0], part=part, source=part.box, target=part.box, fixed=bent.lying_wave,
                                native=sum(c.length for c in part.contours))
         if lands:

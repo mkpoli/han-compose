@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
 import { THREE, bentPart, bentSeat, bentStroke, bentStrokeParts, bentThreeParts } from '../src/bent-stroke.js'
-import { drawnBox } from '../src/geometry.js'
+import { drawnBox, fill, rings } from '../src/geometry.js'
 import constants from '../src/constants.json' with { type: 'json' }
 import fixture from './fixtures/bent-strokes.json' with { type: 'json' }
 
@@ -14,7 +14,8 @@ test('reads the family by its bends and leaves every other chain alone', () => {
 
 test('draws the outlines Python draws', () => {
   for (const { chain, style, fall, ops, light, heavy } of fixture.outlines) {
-    const { contours } = bentPart(bentStroke(chain), style, fixture.box, fixture.width, fall ?? undefined)
+    const [stem, bar] = chain === WAVE ? fixture.waveStems[style] : [undefined, fixture.width]
+    const { contours } = bentPart(bentStroke(chain), style, fixture.box, bar, fall ?? undefined, stem)
     expect(contours.flatMap(c => c.ops.map(op => op[0])).join('')).toBe(ops)
     contours.flatMap(c => [...c.light]).forEach((v, i) => expect(v).toBeCloseTo(light[i], 1))
     contours.flatMap(c => [...c.heavy]).forEach((v, i) => expect(v).toBeCloseTo(heavy[i], 1))
@@ -102,22 +103,25 @@ test('the bends stay behind the landing on a short left bar', () => {
 
 const FOOT = '#(-◟-◞◜◝-◟-◞)'
 
-test('round lying waves use the width of 一 and leave three quarters of a stack above them', () => {
+test('a wave below a component reserves the depth of its own turns', () => {
   const region = [50, 0, 950, 900], face = { ...composer, stem0: [[86, 130], [32, 52]] }
   const box = [50, 390, 950, 900], points = Float64Array.of(50, 390, 950, 390, 950, 900, 50, 900)
   const part = { box, contours: [{ ops: [['M', 1, false], ...Array(3).fill(['L', 1, false])], light: points, heavy: points }] }
   const upper = { part, source: box, target: box, weight: [0, 0], origin: 'glyph 劜' }
-  for (const text of [FOOT, WAVE, '#(◜◝-◟-◞)']) {
+  for (const [text, depth] of [[FOOT, 1 / 6], [WAVE, 0.26], ['#(◜◝-◟-◞)', 0.31], ['#(◜◝-◟-◞◜◝)', 0.24]]) {
     const groups = [[{ ...upper }], bentStrokeParts(face, text, [50, 0, 950, 390])]
     Composer.prototype.fitUnderCover.call({ ...face, fitAboveWave: Composer.prototype.fitAboveWave },
       '⿱', [['⿰', '力', '乚'], text], groups, region)
     const [x0, y0, x1, y1] = drawnBox(groups[1][0])
-    expect(Math.abs((y1 - y0) / (x1 - x0) - 1 / 6)).toBeLessThan(0.02)
+    expect(Math.abs((y1 - y0) / (x1 - x0) - depth)).toBeLessThan(0.02)
     const top = drawnBox(groups[0][0])
     expect(top[1]).toBeGreaterThan(y1)
-    expect(top[3] - top[1]).toBeGreaterThan(0.75 * 900)
-    const own = bentPart(bentStroke(text), 'sans', [81.5, 0, 918.5, 139.5], face.stem0[1])
-    expect(groups[1][0].part.contours).toEqual(own.contours)
+    expect(top[3] - top[1]).toBeGreaterThan((text === FOOT ? 0.75 : 0.64) * 900)
+    const own = bentPart(bentStroke(text), 'sans', [81.5, 0, 918.5, 837 * depth], face.stem0[1])
+    for (const master of ['light', 'heavy']) {
+      const actual = groups[1][0].part.contours[0][master]
+      expect(actual.every((v, i) => Math.abs(v - own.contours[0][master][i]) < 1e-8)).toBe(true)
+    }
   }
 })
 
@@ -128,7 +132,7 @@ test('a sharp zigzag keeps its swing and the upright pen', () => {
   expect(zig.part.contours).toEqual(expected.contours)
 })
 
-test('two waves stay low after the ordinary chain measurement', () => {
+test('two waves keep independent depths after ordinary chain measurement', () => {
   const mock = { ...composer, fitAboveWave: Composer.prototype.fitAboveWave }
   const region = [50, 0, 950, 900]
   const groups = [bentStrokeParts(mock, WAVE, [50, 450, 950, 900]), bentStrokeParts(mock, FOOT, [50, 0, 950, 450])]
@@ -136,7 +140,37 @@ test('two waves stay low after the ordinary chain measurement', () => {
   const parts = groups.flat()
   Composer.prototype.keepBentExtent.call(mock, '⿱' + WAVE + FOOT, parts, ['⿱', WAVE, FOOT])
   const [top, bottom] = parts.map(p => drawnBox(p))
-  for (const [x, y, right, high] of [top, bottom]) expect((high - y) / (right - x)).toBeCloseTo(1 / 6, 1)
+  expect((top[3] - top[1]) / (top[2] - top[0])).toBeCloseTo(0.26, 1)
+  expect((bottom[3] - bottom[1]) / (bottom[2] - bottom[0])).toBeCloseTo(1 / 6, 1)
   expect(top[1]).toBeGreaterThan(bottom[3])
   expect(top[1] - bottom[3]).toBeLessThan(100)
+})
+
+test('Serif and Woodblock press on the descent and lift to 一 on the rise', () => {
+  const stem = [62, 102], bar = [24, 64]
+  for (const style of ['serif', 'woodblock']) {
+    const [c] = bentPart(bentStroke(WAVE), style, fixture.box, bar, undefined, stem).contours
+    for (const [i, points] of [c.light, c.heavy].entries()) {
+      // Eight cubic segments per leg, six per cap. Pair the edges at each leg's midpoint.
+      const width = leg => {
+        const a = (leg + 0.5) * 8 * 6, b = points.length - 2 - 6 * 6 - a
+        return Math.hypot(points[a] - points[b], points[a + 1] - points[b + 1])
+      }
+      expect(Math.abs(width(2) / stem[i] - 1)).toBeLessThan(0.03)
+      expect(Math.abs(width(1) / bar[i] - 1)).toBeLessThan(0.1)
+    }
+  }
+})
+
+test('a vertical cut through the four bends has no holes at either weight', () => {
+  const frame = [0, 0, 800, 900], size = 512
+  for (const [style, stem0] of Object.entries(fixture.waveStems)) {
+    const [{ part }] = bentStrokeParts({ ...composer, fontStyle: style, stem0 }, WAVE, frame)
+    for (const master of ['light', 'heavy']) {
+      const mask = fill(rings(part.contours, part.contours.map(c => c[master])), size, frame)
+      const runs = new Uint8Array(size)
+      for (let i = size; i < mask.length; i++) if (mask[i] && !mask[i - size]) runs[i % size]++
+      expect(Math.max(...runs)).toBe(1)
+    }
+  }
 })
