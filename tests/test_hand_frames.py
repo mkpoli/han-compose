@@ -31,7 +31,7 @@ def ink(parts, bounds):
 
 
 def assert_bar_clearance(frame, held):
-    for x in range(100, 140):
+    for x in range(100, 180):
         top = np.flatnonzero(held[:, x])
         bar = np.flatnonzero(frame[:, x])
         if len(top) and len(bar):
@@ -72,7 +72,7 @@ def test_join_left_sweep_only(composer, hand, child):
     assert len(x) > 8
     assert np.all(x < 96)
     # Woodblock 日 and 田 share the projecting corner of native 看.
-    if child == "且":
+    if child in "且巾𠘨":
         assert np.all(held[y].argmax(axis=1) >= frame[y].argmax(axis=1))
     assert_bar_clearance(frame, held)
 

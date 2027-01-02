@@ -11,7 +11,7 @@ const draw = glyph => placed(glyph, glyph.box, glyph.box, 0, 'glyph')
 const hosts = [['月', '有'], ['冂', '冇'], ['巾', '布'], ['工', '左'], ['口', '右'], [['⿰', '丨', '子'], '存']]
 
 function expectBarClearance(frame, held) {
-  for (let x = 100; x < 140; x++) {
+  for (let x = 100; x < 180; x++) {
     const col = Array.from({ length: 192 }, (_, y) => y * 192 + x)
     const roof = col.findIndex(i => held[i])
     if (roof >= 0) expect(roof - col.findLastIndex(i => frame[i])).toBeGreaterThan(3)
@@ -58,7 +58,7 @@ for (const [style, records] of Object.entries(faces)) {
       expect(joint.length).toBeGreaterThan(8)
       expect(joint.every(i => i % 192 < 96)).toBe(true)
       // Woodblock 日 and 田 share the projecting corner of native 看.
-      if (inner === '且') {
+      if ('且巾𠘨'.includes(inner)) {
         for (const row of new Set(joint.map(i => i - i % 192))) {
           const firstInk = layer => layer.subarray(row, row + 192).findIndex(Boolean)
           expect(firstInk(held)).toBeGreaterThanOrEqual(firstInk(frame))
