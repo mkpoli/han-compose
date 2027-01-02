@@ -11,7 +11,7 @@ const outerOf = (/** @type {string} */ char) => [{
   source: box, target: box, weight: [0, 0], origin: `glyph ${char}`,
 }]
 /** Outline lengths. @type {Record<string, number>} */
-const INK = { 両: 8000, 林: 9000, 火: 4937, 卜: 2687, 𠃍: 5200 }
+const INK = { 両: 8000, 林: 9000, 火: 4937, 卜: 2687, 丶: 858, 𠃍: 5200 }
 const leavesNoRoom = (/** @type {string[]} */ children, /** @type {number[] | null} */ room) =>
   Composer.prototype.leavesNoRoom.call(/** @type {any} */ ({
     ink: (/** @type {string} */ ch) => INK[ch], room: () => room, tailForm: () => null, C: { FACING: [72, 53], SWEEP_REACH: [0.15, 0.25], SWEEP_PRESSED: 0.4, SWEEP_END: 0.12, SWEEP_RISE: 0.3, SWEEP_FOOT: 0.3 },
@@ -21,13 +21,14 @@ describe('a lower-left surround drawn from a glyph with no foot', () => {
   it('sets a component beside the glyph where its opening is too small', () => {
     expect(leavesNoRoom(['両', '林'], [600, 100, 800, 300])).toBe(true)
     expect(leavesNoRoom(['両', '火'], [600, 100, 800, 300])).toBe(true)
+    expect(leavesNoRoom(['両', '卜'], [600, 100, 800, 300])).toBe(true)
   })
   it('keeps the part inside an opening that holds it', () => {
     expect(leavesNoRoom(['両', '林'], [300, 300, 900, 900])).toBe(false)
     expect(leavesNoRoom(['両', '林'], null)).toBe(false)
   })
-  it('leaves a small mark and a single-stroke frame where the layout seats them', () => {
-    expect(leavesNoRoom(['両', '卜'], [600, 100, 800, 300])).toBe(false)
+  it('leaves a single-stroke mark and a single-stroke frame where the layout seats them', () => {
+    expect(leavesNoRoom(['両', '丶'], [600, 100, 800, 300])).toBe(false)
     expect(leavesNoRoom(['𠃍', '林'], [600, 100, 800, 300])).toBe(false)
   })
 })

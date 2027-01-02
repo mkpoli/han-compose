@@ -379,9 +379,9 @@ const CELL_STRETCH = 4
 /** Leaves from which a column is dense; how much narrower than usual a single part stands beside one;
  *  and the most of the width such parts take together. */
 const CELL_DENSE = 5, CELL_BESIDE = 0.85, CELL_SIDES = 0.5
-/** The least outline length of a component, above that of 卜 and 艹; and the share of the cell below
- *  which an opening holds none. */
-const COMPONENT_INK = 4000, FOOT_ROOM = 0.1
+/** The least outline length of a component, above single-stroke marks and below 2-stroke components
+ *  such as 卜; and the share of the cell below which an opening holds none. */
+const COMPONENT_INK = 2000, FOOT_ROOM = 0.1
 /** The descriptions the font draws only as a variation sequence (`IVD_FORMS`): no host draws them. */
 const IVD_KEYS = Object.keys(IVD_FORMS)
 /** How far, as a share of the region's width, a stem's room may stop short of the stem and of the
@@ -11179,7 +11179,7 @@ export class Composer {
   }
 
   /** Whether the outer glyph of a lower-left surround, drawn whole, has neither a foot to draw out
-   *  under the other part nor an opening for it (林 beside 両). A stroke or a small mark such as 卜
+   *  under the other part nor an opening for it (林 or 卜 beside 両). A single stroke or tiny mark
    *  stays where the layout seats it.
    *  @param {string[]} children @param {any[]} outer @param {number[]} box @param {number[]} region */
   leavesNoRoom(children, outer, box, region) {

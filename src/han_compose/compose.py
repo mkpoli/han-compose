@@ -2203,8 +2203,8 @@ COMPOUND_HALVES = {"⿻丷夫": "龹", "⿻火二": "龹"}
 SWEEP_CLEAR, SETTLE_SIZE = 0.032, 96
 #: Share of an enclosed part's ink over the enclosing part's above which it is fitted clear of it.
 COLLIDE = 0.03
-#: Minimum ink length of a full component and minimum useful area share in a footless ⿺.
-COMPONENT_INK, FOOT_ROOM = 4000, 0.1
+#: Minimum ink length of a full component (above single-stroke marks, below 2-stroke 卜) and minimum useful area share in a footless ⿺.
+COMPONENT_INK, FOOT_ROOM = 2000, 0.1
 #: How much of a part's ink may lie on the ⿸ frame round it before it is fitted into the opening.
 OPEN_SEAT_TOUCH = 0.005
 #: A stroke of a part drawn round the lower left of another sweeps under it when it reaches this

@@ -29,3 +29,7 @@ def test_balances_the_outer_glyph_and_opens_the_seam():
     left.target = (50, 200, 500, 620)
     C.Composer._footless_row(c, ["両", "林"], (0, 0, 1000, 800))
     assert left.target == (50, 200, 500, 620)
+
+
+def test_component_ink_includes_two_stroke_bu_and_excludes_single_dot():
+    assert 2553 >= C.COMPONENT_INK > 1995
