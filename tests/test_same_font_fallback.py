@@ -24,7 +24,7 @@ def test_foreign_is_a_character_only_a_fallback_of_another_design_draws(kindred:
 @pytest.fixture(scope="module")
 def fangsong() -> compose.Composer:
     style = compose.STYLES["fangsong"]
-    if not all((cache_root() / "fonts" / source.file).exists() for source in (style.font, *style.fallbacks)):
+    if not (cache_root() / "fonts" / style.font.file).exists():
         pytest.skip("The Fangsong fonts are not cached.")
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
     import compose_ids
