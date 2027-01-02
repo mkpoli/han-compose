@@ -45,6 +45,16 @@ export declare function kuEnclosureParts(composer: any, key: any, region: any): 
     origin: any;
     fixed: boolean;
 }[] | null;
+export declare function cartSources(text: any, style: any): any[];
+export declare function cartParts(composer: any, text: any, region: any, atRoot: any, donors: any): {
+    part: any;
+    source: any;
+    target: any;
+    weight: number[];
+    native: any;
+    origin: any;
+    fixed: boolean;
+}[] | null;
 export declare function woodblockGeSources(key: any, style: any): any[];
 /** Native Woodblock strokes, fitted together before enclosure layout or weight balancing. */
 export declare function woodblockGeParts(composer: any, key: any, region: any): {

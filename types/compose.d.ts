@@ -5,6 +5,9 @@ export declare function hasKanaStack(node: any): boolean;
 export declare class LookupError extends Error {
     name: string;
 }
+/** The character a variation sequence varies, or null for any other key. Asked of every key the
+ *  composer looks up, so a key of any other length is told at once. */
+export declare const variantBase: (key: any) => string | null;
 /** Share of a donor's overlap a nested stack closes by: at the root the seam closes fully, inside
  *  another node that same overlap crowds what it sits under (⿱一𧘇 under 罒 in ⿱宀⿳罒一𧘇). */
 export declare const CLOSED_NESTED = 0.45;
@@ -492,6 +495,10 @@ export declare class Composer {
     /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
      *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
      *  (`pieceOf`) keeps the font's own contours. */
+    /** Native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) synthesized from the face's own 辶/⻌
+     *  (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched non-Kai
+     *  codepoint (Regular), or draws ⻎ as a single-bend ⻌ clone (Pen Writing). @param {string} ch */
+    chuoVariantGlyph(ch: string): any;
     drawnGlyph(ch: any, contain?: boolean): any;
     /** The outline a hook is taken from, unless the character is excluded. @param {string} key */
     hookDonor(key: string): any;
@@ -705,6 +712,18 @@ export declare class Composer {
         record: any;
         readonly piece: any;
     };
+    /** `parts` with two dots on their walk, where they are a character's own glyph that joins the walk to what it holds
+     *  (近 in Fangsong): the character is drawn from its parts instead. */
+    walkApart(node: any, parts: any, region: any, atRoot: any, sideBySide: any): any;
+    woodblockCart(node: any, region: any, atRoot: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+        fixed: boolean;
+    }[] | null;
     /** The parts drawing `node` in `region`, with the correction its description carries, where the
      *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
     node(node: any, region: any, atRoot?: boolean, sideBySide?: boolean): any;
@@ -1056,6 +1075,7 @@ export declare class Composer {
         origin: any;
         fixed: boolean;
     }[] | null;
+    specimen(node: any, region: any): any;
     /** Keep the face's own form of 同 in the crown (IRG N2978, UCV 321, p. 161). */
     cuanParts(node: any, region: any, atRoot: any): any;
     dragonCuts(): any;
@@ -1316,6 +1336,8 @@ export declare class Composer {
     normalizeFormRuns(node: any): any;
     /** Normalize the rendering tree only; the source tree still owns editable leaf indices. */
     normalizeRequestedEnclosures(node: any): any;
+    /** Base-normalized surround `[op, outerBase, inner]` when an IVS or compatibility outer is split. */
+    baseSurround(node: any): any[] | null;
     /** Layout and first inner leaf for two-part descriptions with a disconnected outer part. */
     splitEnclosure(node: any): {
         tree: any[];
@@ -1674,6 +1696,8 @@ export declare class Composer {
     /** A whole glyph a stack's middle band cannot compress: bars and covers (一, 冖, 丷) lie flat
      *  enough to be one, a full character such as 六 or 水 does not. */
     middleWhole(child: any): boolean;
+    /** @param {string} op @param {any} outer */
+    enclosedRoomShare(op: string, outer: any): any;
     /** `box` brought inside the room the characters written `op` round `outer` give what they enclose,
      *  under an enclosing part cut from a host (`_enclosed_room`); null where the export gives that
      *  part no room or the part is drawn another way. */
