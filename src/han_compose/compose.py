@@ -95,6 +95,8 @@ from .yen_forms import (
 )
 
 _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").read_text(encoding="utf-8"))
+_JI_VARIANT_KEY = "卽\U000E0102"
+_JI_VARIANT = json.loads(Path(__file__).with_name("ji-variant.json").read_text(encoding="utf-8"))
 
 # Generated from the pinned BabelStone IDS catalog; see docs/pyramid-glyphs.md.
 _PYRAMID_GLYPHS = {
@@ -1492,7 +1494,7 @@ def _mao_variants() -> dict:
     return _MAO_VARIANTS
 
 
-def _decode_mao_variant(record: dict) -> Part:
+def _decode_part_record(record: dict) -> Part:
     contours = []
     width = tuple(record["w"]) if "w" in record else None
     for ops_str, light_b64, delta_b64 in record["p"]:
@@ -1650,6 +1652,10 @@ class Font:
         return [char + chr(selector) for (point, selector), name in sorted(self.variants.items())
                 if point == ord(char) and name is not None and name != base]
 
+    def _has_ji_variant(self, char: str) -> bool:
+        return (char == _JI_VARIANT_KEY and self.style_name in _JI_VARIANT
+                and self.sha256 == self.style.font.sha256)
+
     def _mao_variant(self, char: str) -> dict | None:
         if char not in ("冒\U000E0101", "冒\U000E0103"):
             return None
@@ -1669,6 +1675,7 @@ class Font:
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
         return (self._name(char) is not None
+                or self._has_ji_variant(char)
                 or self._mao_variant(char) is not None
                 or _jian_variant_part(self.style_name, char) is not None
                 or self.extension(char) is not None)
@@ -1696,7 +1703,7 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None or self.extension(char) is not None:
+        if self._name(char) is not None or self._has_ji_variant(char) or self.extension(char) is not None:
             return self.sha256
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1713,8 +1720,10 @@ class Font:
             return self.glyph(whole)
         part = None
         name = self._name(char)
-        if name is None and (variant := self._mao_variant(char)) is not None:
-            part = _decode_mao_variant(variant)
+        if name is None and self._has_ji_variant(char):
+            part = _decode_part_record(_JI_VARIANT[self.style_name])
+        elif name is None and (variant := self._mao_variant(char)) is not None:
+            part = _decode_part_record(variant)
         elif name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
             self._parts[char] = native_jian
             return native_jian
@@ -3192,7 +3201,7 @@ class Composer:
             if name is not None and name not in seen and name not in self.exclude and self.font.glyph(name) is not None:
                 return self.ink(name, seen=seen)
             return sum(self.ink(n, seen=seen) for n in node[1:])
-        if node not in self.exclude:
+        if node not in self.exclude and not self._variant_donor_excluded(node):
             # A stroke the face draws from a donor holds the donor's ink. Which donor serves depends
             # on what is excluded, so that ink is not kept.
             if len(node) == 1 and (drawn := self._leaf_glyph(node)) is not None and drawn is not self.font.glyph(node):
@@ -3229,7 +3238,7 @@ class Composer:
             split_horizontal = node[0] == "⿴" and isinstance(node[1], str) and node[1] in SPLIT_FRAMES
             along = axis == 0 if split_horizontal else AXIS.get(node[0], axis) == axis
             return sum(counts) if along else max(counts)
-        if node not in self.exclude:
+        if node not in self.exclude and not self._variant_donor_excluded(node):
             if (node, axis) not in self._crossed:
                 glyph = self.font.glyph(node)
                 if glyph is not None:
@@ -3268,7 +3277,7 @@ class Composer:
         if (rate := self._rate_metric(node)) is not None:
             return max(rate.box[2] - rate.box[0], 1) / max(rate.box[3] - rate.box[1], 1)
         if isinstance(node, str):
-            glyph = self.font.glyph(node) if node not in self.exclude else None
+            glyph = self.font.glyph(node) if node not in self.exclude and not self._variant_donor_excluded(node) else None
             if glyph is not None:
                 return max(glyph.box[2] - glyph.box[0], 1) / max(glyph.box[3] - glyph.box[1], 1)
             if node in self.sequences and node not in seen:
@@ -3344,7 +3353,7 @@ class Composer:
         encoded = self.by_sequence.get(key(node)) if isinstance(node, tuple) else node
         if isinstance(node, tuple) and (encoded is None or encoded in self.exclude):
             return self._sketch(node)
-        return None if encoded in self.exclude or self._mao_donor_excluded(encoded) else self.font.glyph(encoded)
+        return None if encoded in self.exclude or self._variant_donor_excluded(encoded) else self.font.glyph(encoded)
 
     def _shape_likeness(self, part: Part, own: Part, axis: int | None = None, squashed_to: float = ASPECT_STACKED) -> float:
         """Overlap with a reference, guarded by aspect and outline-density differences. A piece cut
@@ -5967,7 +5976,10 @@ class Composer:
         own = self._yen_glyph()
         return own is not None and self._stretch(own.box, box) <= YEN_STRETCH
 
-    def _mao_donor_excluded(self, char: str) -> bool:
+    def _variant_donor_excluded(self, char: str) -> bool:
+        if char == _JI_VARIANT_KEY and self.font._name(char) is None:
+            record = _JI_VARIANT.get(self.font.style_name)
+            return char in self.exclude or record is None or any(donor in self.exclude for donor in record["donors"])
         if char not in ("冒\U000E0101", "冒\U000E0103"):
             return False
         if self.font._name(char) is not None:
@@ -5979,7 +5991,7 @@ class Composer:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
         stroke, char = char, self._face_stroke(char)
-        if self._mao_donor_excluded(char):
+        if self._variant_donor_excluded(char):
             return None
         if char in _EXTENSIONS and isinstance(self.font, Font) and (record := self.font.extension(char)):
             if self._excludes_leaf(char) or any(self._excludes_leaf(ch) for ch in record["donors"]):
