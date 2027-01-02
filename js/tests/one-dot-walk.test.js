@@ -121,3 +121,21 @@ test.if(existsSync(join(woodblock, 'manifest.json')))('woodblock draws plain 辶
     expect(dotsOf(pTwo)).not.toBeNull()
   }
 })
+
+const pen = resolve(process.env.HOME ?? '', 'projects/Philology/exports/f7/pen-writing-bb67056')
+test.if(existsSync(join(pen, 'manifest.json')))('pen-writing draws standalone 辶 and ⿺辶⿳日儿夊 with one dot while ⻍ keeps two', async () => {
+  const source = createSource(async file => {
+    if (!existsSync(join(pen, file))) return null
+    const bytes = readFileSync(join(pen, file))
+    return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+  })
+  await source.ready()
+  for (const seq of ['辶', '⿺辶⿳日儿夊']) {
+    await compose(source, seq, { fontStyle: 'pen-writing' })
+    const parts = new Composer(source.store(), { fontStyle: 'pen-writing' }).compose(seq)
+    expect(walkDots(parts[0].part.contours.map(ct => pointsBox(ct.light)))).toBeNull()
+  }
+  await compose(source, '⿺⻍⿳日儿夊', { fontStyle: 'pen-writing' })
+  const two = new Composer(source.store(), { fontStyle: 'pen-writing' }).compose('⿺⻍⿳日儿夊')
+  expect(walkDots(two[0].part.contours.map(ct => pointsBox(ct.light)))).not.toBeNull()
+})

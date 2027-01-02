@@ -118,3 +118,15 @@ def test_woodblock_plain_walk_uses_one_dot_while_2ecd_keeps_two():
         assert walk_dots([c.box for c in p_plain[0].part.contours]) is None
         assert walk_dots([c.box for c in p_one[0].part.contours]) is None
         assert walk_dots([c.box for c in p_two[0].part.contours]) is not None
+    assert walk_dots([c.box for c in composer.compose("辶")[0].part.contours]) is None
+
+
+def test_all_faces_standalone_and_composed_8fb6_have_one_dot():
+    for style in ("sans", "pen-writing"):
+        try:
+            composer = compose_ids._composer(style)
+        except (FileNotFoundError, OSError) as missing:
+            pytest.skip(str(missing))
+        for seq in ("辶", "⿺辶⿳日儿夊"):
+            parts = composer.compose(seq)
+            assert walk_dots([c.box for c in parts[0].part.contours]) is None, (style, seq)

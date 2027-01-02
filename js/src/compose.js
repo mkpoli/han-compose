@@ -5181,8 +5181,8 @@ export class Composer {
     if (this.fontStyle === 'pen-writing' && isGrassTang(keyOf(node))) return markGrassTang(parts, keyOf(node))
     if (checkedHook(node)) markHook(this, node, parts)
     fitBareHookRow(this, node, parts)
-    if ((Array.isArray(node) && node[0] === '⿺' && (node[1] === ONE_DOT_WALK || (this.fontStyle === 'woodblock' && node[1] === '辶')))
-        || (atRoot && this.fontStyle === 'woodblock' && node === '辶')) {
+    if ((Array.isArray(node) && node[0] === '⿺' && (node[1] === ONE_DOT_WALK || node[1] === '辶'))
+        || (atRoot && node === '辶')) {
       seatOneDot(parts)
     }
     if (counted && !seatTwoDots(parts)) parts = this.walkApart(walk, parts, region, atRoot, sideBySide)
