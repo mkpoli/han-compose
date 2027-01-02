@@ -13,6 +13,7 @@ import { resolveGaoForm } from './gao-forms.js'
 import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
 import extensionForms from '../data/extension-forms.json' with { type: 'json' }
+import jiVariant from './ji-variant.json' with { type: 'json' }
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -2968,8 +2969,8 @@ export class Composer {
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
-    const isMaoIvs = mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
-    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (isMaoIvs ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
+    const nativeOnly = mapped === '卽\u{E0102}' || mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
+    const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (nativeOnly ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
     // reframed into 彐's em-box so overlay (⿻{43}亅) and stack placement match standalone ⺕.
@@ -3061,6 +3062,15 @@ export class Composer {
     }
     let own = this.data.rec(key, true)
     const hooked = key === '負\u{E0102}'
+    if (key === '卽\u{E0102}') {
+      if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
+        if (!Object.hasOwn(jiVariant, this.fontStyle)) return null
+        own = { G: jiVariant[this.fontStyle] }
+      }
+      if (own.G.donors && [...own.G.donors].some(this.excluded)) return null
+      // Zhuque has no base 卽 record. Measure the variant itself for layout and weight.
+      if (own.ink == null) own = { ...own, ink: partInk(partOf(own.G)) }
+    }
     if (!own?.G && (hooked || key === '負\u{E0101}')) {
       this.fuGlyphs ??= {}
       const G = this.fuGlyphs[key] ??= fuVariant(this, hooked)
@@ -5543,7 +5553,7 @@ export class Composer {
       // cut names contours of the font's.
       let glyph = this.glyph(h.h)
       if (!glyph) {
-        const own = this.data.rec(h.h)?.G
+        const own = h.h === '卽\u{E0102}' ? null : this.data.rec(h.h)?.G
         if (own) glyph = partOf(own)
       }
       if (!glyph) return makePart([], h.b.slice())
