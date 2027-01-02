@@ -5518,7 +5518,7 @@ class Composer:
 
     def _di_layout(self, sequence: str) -> list[Placed] | None:
         """Use the native side and placement of 啇 when the base compound is available."""
-        if _DI_VARIANT_KEY not in sequence or not isinstance(self.font, Font):
+        if not isinstance(self.font, Font):
             return None
         record = self.font._native_variant(_DI_VARIANT_KEY)
         layout = record and record.get("layouts", {}).get(sequence)
@@ -5575,7 +5575,7 @@ class Composer:
         if marks:
             from .marks import marked
             return marked(self, key(tree), marks)
-        if (compound := self._di_layout(sequence)) is not None:
+        if _DI_VARIANT_KEY in sequence and (compound := self._di_layout(sequence)) is not None:
             return compound
         if (extension := self._extension_layout(sequence)) is not None:
             return extension
