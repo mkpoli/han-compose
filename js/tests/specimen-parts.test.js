@@ -214,6 +214,17 @@ for (const [fontStyle, face] of Object.entries(frames)) {
     expect(connected(mask([bow]), 512)).toBe(true)
     expect(connected(frame, 512)).toBe(true)
     expect(connected(crossing, 512)).toBe(true)
+    if (fontStyle === 'sans') {
+      // The inner box closes flush and all four gaps around it and the turns stay open.
+      const rows = Array.from({ length: 512 }, (_, y) => inner.slice(512 * y, 512 * (y + 1))).filter(row => row.some(Boolean))
+      expect(rows[0]).toEqual(rows.at(-1))
+      expect(rows[0].filter(Boolean)).toHaveLength(rows[0].lastIndexOf(1) - rows[0].indexOf(1) + 1)
+      const center = Array.from({ length: 512 }, (_, y) => frame[y * 512 + 256] || inner[y * 512 + 256])
+      const edges = center.flatMap((v, i) => i && v !== center[i - 1] ? [i] : [])
+      expect(edges).toHaveLength(12)
+      const gaps = [1, 3, 5, 9].map(i => edges[i + 1] - edges[i])
+      expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThanOrEqual(3)
+    }
     const [first, second, dot] = strokes.map(p => mask([p]))
     expect(first.some((v, i) => v && second[i])).toBe(false)
     for (const fall of [first, second]) expect(fall.some((v, i) => v && dot[i])).toBe(true)

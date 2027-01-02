@@ -17,7 +17,7 @@ from han_compose.web_export import part_record
 ROOT = Path(__file__).resolve().parents[1]
 # Ink bounds in the em, contour of the left fall in 父, widening of the fall and dot.
 FACES = {
-    "sans": ((38, 40, 959, 957), None, 10, 0),
+    "sans": ((38, 40, 959, 957), None, 7, 0),
     "serif": ((38, 43, 956, 954), 1, 7, 3),
     "woodblock": ((49, 2, 941, 995), 0, 4, 0),
     "fangsong": ((53, 80, 942, 986), 1, 5, 0),
@@ -111,10 +111,10 @@ def sans_frame(font, frame):
     # Noto Sans closes the small counter in 回 flush on both sides. Its 弓
     # also has a flush upper turn. Keep equal gaps between the three bars.
     rails = [(0, 0), (99, 82), (897, 916), (1000, 1000)]
-    edge = stretch(frame, rails, [(0, 0), (87, 60), (848, 882), (935, 946), (991, 1000)])
+    edge = stretch(frame, rails, [(0, 0), (87, 60), (848, 886), (935, 946), (991, 1000)])
     foot = join(clip(edge, -1, -1, 200, 1001), clip(edge, -1, 850, 950, 1001))
     upper = stretch(frame, rails, [(0, 0), (87, 60), (848, 136), (935, 196), (1000, 245)])
-    lower = stretch(frame, rails, [(0, 272), (87, 332), (848, 882), (935, 946), (991, 1000)])
+    lower = stretch(frame, rails, [(0, 272), (87, 332), (848, 886), (935, 946), (991, 1000)])
     upright = fit(clip(frame, -1, 200, 120, 800), 326, 136, 406, 332)
     bow = join(
         clip(upper, 150, -1, 1001, 100),
@@ -127,7 +127,7 @@ def sans_frame(font, frame):
     inner = stretch(
         small,
         [(264, 162), (349, 232), (640, 764), (729, 836)],
-        [(264, 408), (341, 465), (602, 753), (678, 810)],
+        [(264, 408), (341, 461), (602, 757), (678, 810)],
     )
     return bow, foot, inner
 
@@ -153,9 +153,13 @@ def brush_frame(style, font, frame):
         # The native foot turns in. Let the short upright carry the outer shoulder.
         top = stretch(
             frame,
-            ys=[(0, 0), (145, 110), (740, 151), (820, 152), (930, 209), (1000, 221)],
+            ys=[(0, 0), (145, 110), (740, 151), (820, 152), (930, 209), (1000, 225)],
             shoulder=True,
         )
+    # Balance the opening above and below the middle bar. Move the lower
+    # edge of the short turn while retaining its projecting tip.
+    middle = {"serif": 14, "woodblock": 20, "fangsong": 27, "regular": 12, "pen-writing": 13}[style]
+    top = stretch(top, ys=[(0, 0), (110, 110), (130, 130 + middle), (195, 195 + middle), (240, 245)])
     upper = join(clip(top, 145, -1, 1001, 114), clip(top, 366, 96, 1001, 300))
     lower = stretch(frame, ys=[(0, 274 - side), (170, 406 - side), *baseline])
     corner = join(
@@ -179,8 +183,8 @@ def brush_frame(style, font, frame):
             elbow = fit(elbow, 271, 240, 434, 376)
         knee = join(clip(knee, 300, 0, 440, 334), elbow)
     bow = join(upper, corner, knee)
-    left = 175 if style == "fangsong" else 155
-    right = {"regular": 812, "fangsong": 811}.get(style, 830)
+    left = {"fangsong": 175, "regular": 168}.get(style, 155)
+    right = {"regular": 820, "fangsong": 811}.get(style, 830)
     inner = stretch(
         frame,
         [(0, left), (170, left + 122), (830, right - 118), (1000, right)],
@@ -221,9 +225,10 @@ def layers(font):
         "regular": (484, 730, 12),
         "pen-writing": (477, 736, 5),
     }[style]
-    start = 302 if style == "fangsong" else 277
+    start = {"sans": 301, "fangsong": 302}.get(style, 277)
+    end = {"serif": 677, "woodblock": 678}.get(style, 692)
     first = pressure(fit(fall, start, high, 556, low - 66), fall_weight)
-    second = pressure(fit(fall, 334, high + 57, 692, low), fall_weight)
+    second = pressure(fit(fall, 334, high + 57, end, low), fall_weight)
     sweep = pressure(fit(dot, max(start, 293), 511 + offset, 655, low), dot_weight)
     l, t, r, b = bounds
     return [
