@@ -18,6 +18,10 @@ export declare function parseTree(sequence: any, arity: any, render?: boolean): 
 export declare function leafTexts(node: any): string[];
 /** A node written out again as a sequence, including crossing constraints. */
 export declare const keyOf: (node: any) => string;
+/** Whether `node` or any descendant carries a GA-IDS `[@…]` modifier. @param {any} node @returns {boolean} */
+export declare const hasGA: (node: any) => boolean;
+/** Copy `node` with all GA-IDS `[@…]` modifiers removed, preserving `.note` and crown metadata. @param {any} node @returns {any} */
+export declare const stripGA: (node: any) => any;
 /** Rebuild operands without losing their operator's crossing constraint, GA modifier, or cover crown. */
 export declare const mapOperands: (node: any, visit: any) => any[] & {
     note?: any;
@@ -1672,6 +1676,23 @@ export declare class Composer {
     /** Operands sharing the region along an aligned operator by `SHARES`; an enclosed one in the room its
      *  enclosing part leaves. */
     shares(op: any, children: any, region: any, atRoot?: boolean, crown?: undefined, contact?: null): any;
+    /** Collect GA-annotated subnodes and their approximate regions inside a native glyph box. */
+    collectGANodes(node: any, box: any, out?: any[]): any[];
+    /** Whether a native glyph already satisfies all GA-IDS enclosure contact constraints in `node`. */
+    nativeSatisfiesGA(glyph: any, node: any): boolean;
+    detachSansGu(inner: any, drop: any): boolean;
+    /** Adjust only the separable inner contours of a native glyph to satisfy GA-IDS enclosure contact
+     *  constraints, keeping the outer frame and surrounding components (e.g. 亠 + 丷 + 冂 of 啇)
+     *  bit-for-bit identical to the bare glyph. A single narrow stem may share the ceiling outline. */
+    adjustNativeGA(glyph: any, node: any): {
+        contours: any[];
+        box: number[];
+    } | null;
+    barGaps(c: any, stem: any): Generator<number[], void, unknown>;
+    contourArc(c: any, start: any, end: any): any;
+    stemBody(c: any, stem: any): any;
+    strokeEntry(shu: any, body: any, top: any, aspect: any): any[] | null;
+    replaceStemTop(contours: any, indices: any, top: any, stem: any, attach: any, aspect?: number): boolean;
     /** Apply GA-IDS [@…] contact geometry to placed operand groups (`groups = [outer, inner]` or `[a, b]`). */
     applyContact(op: any, groups: any, frameOf: any, contact: any): void;
     /** `child` drawn into `box` as one of the aligned operands of a row; in a narrow row

@@ -43,6 +43,18 @@ export declare function hostContextParts(composer: import('./compose.js').Compos
     native: any;
     origin: any;
 }[] | null;
+/** Share the size change between the registered spans on each axis. A hook
+ * attached to a widening bar moves horizontally with its anchor. The range
+ * addresses the packed donor's [contour, first point, last point, anchor point].
+ * @param {any} piece @param {number[][][]} spans @param {number[]} box @param {number[]} [hookRun]
+ * @param {{scale: number, rise: number}} [pen] */
+export declare function fitStrokeSpans(piece: any, spans: number[][][], box: number[], hookRun?: number[], pen?: {
+    scale: number;
+    rise: number;
+}): {
+    contours: any[];
+    box: number[];
+};
 /** Apply registered span adjustments once, when the final slot is known and
  * before the composer chooses weights for the resulting proportions.
  * @param {any[]} parts */
