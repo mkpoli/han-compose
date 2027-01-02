@@ -18,13 +18,16 @@ def test_yi_zhi_crossing_in_regular_kai_and_under_lei() -> None:
             from_top = (stop.target[3] - bar_cy) / stop_h
             # 一 crosses ~1/3 of the way down 止's stem.
             assert 0.28 <= from_top <= 0.38, f"{style} {seq}: from_top={from_top:.3f}"
-            # 一 spans wider than 止, and 止's base stays proportional (~88% of bar width).
+            # The standalone crossing and the narrower base in the prints both fit under 一.
             bar_w = bar.target[2] - bar.target[0]
             stop_w = stop.target[2] - stop.target[0]
             assert bar_w >= stop_w * 0.95, f"{style} {seq}: bar_w={bar_w:.1f} < stop_w={stop_w:.1f}"
-            assert stop_w >= bar_w * 0.80, f"{style} {seq}: stop_w={stop_w:.1f} too narrow vs bar_w={bar_w:.1f}"
+            assert stop_w >= bar_w * 0.70, f"{style} {seq}: stop_w={stop_w:.1f} too narrow vs bar_w={bar_w:.1f}"
             if seq == "⿱畾⿱㇒⿻一止":
-                slash = next(p for p in parts if p.origin in ("host 采", "glyph ㇒", "glyph 丿"))
+                fields, slash, bar, stop = parts
+                assert fields.origin == "host 疊" and slash.origin == "host 采"
+                assert all(not c.foreign and not c.kindred for p in parts for c in p.part.contours)
+                assert fields.target[1] > slash.target[3]
                 sw, sh = slash.target[2] - slash.target[0], slash.target[3] - slash.target[1]
                 assert 0.30 * bar_w <= sw <= 0.52 * bar_w, f"{style}: ㇒ width {sw:.1f} not 1/3-1/2 of bar {bar_w:.1f}"
                 assert 1.8 <= sw / max(sh, 1.0) <= 3.8, f"{style}: ㇒ aspect out of range ({sw:.1f}x{sh:.1f})"
@@ -37,10 +40,14 @@ def test_yi_zhi_alias_exclusion_and_degenerate_region() -> None:
     # Stroke alias ⿻㇐止 uses the same crossing layout.
     parts = c.compose("⿻㇐止")
     assert {p.origin for p in parts} == {"glyph ㇐", "glyph 止"}
+    c.exclude = {"木"}
+    c.weighted = False
+    parts = c.compose("⿱畾⿱㇒⿻一止")
+    assert parts[0].origin == "host 疊"
+    assert all(p.weight == (0, 0) for p in parts)
     # Degenerate zero-width / zero-height regions return None safely without division by zero.
     assert c._yi_zhi_crossing("一", (100.0, 100.0, 100.0, 500.0)) is None
     assert c._yi_zhi_crossing("一", (100.0, 100.0, 500.0, 100.0)) is None
     # Excluding the sequence disables the crossing.
     c.exclude = {"⿻㇐止"}
     assert c._yi_zhi_crossing("㇐", (0.0, 0.0, 1000.0, 1000.0)) is None
-

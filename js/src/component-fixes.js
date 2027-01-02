@@ -2515,30 +2515,20 @@ export const COMPONENT_FIXES = {
     glyphs: { '止': ['0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44', '90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b',
       '9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e', '54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2',
       '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4', 'cc19fd50d92b79a72d0e2a51b1e8a9279bb8d4627dea82dd38e16d48618deb9d'] },
-    apply(parts, _composer, region) {
+    apply(parts) {
       const stop = partFrom(parts, 'glyph 止'), bar = parts.find(part => part !== stop)
-      if (!stop || !bar) return parts
-      const wideBand = region && (region[2] - region[0]) > 1.3 * (region[3] - region[1])
-      const left = wideBand ? Math.min(bar.target[0], region[0] + 0.02 * (region[2] - region[0])) : bar.target[0]
-      const right = wideBand ? Math.max(bar.target[2], region[2] - 0.02 * (region[2] - region[0])) : bar.target[2]
-      const barW = right - left
-      if (heightOf(bar.target) > 0.2 * barW) return parts
-      // Keep 止's base proportional to the widened 一 bar (~88% of bar width) when composed in a wide band.
-      const stopL = wideBand ? Math.min(stop.target[0], left + 0.06 * barW) : stop.target[0]
-      const stopR = wideBand ? Math.max(stop.target[2], right - 0.06 * barW) : stop.target[2]
-      const wideStop = stopL !== stop.target[0] || stopR !== stop.target[2]
-        ? { ...stop, target: [stopL, stop.target[1], stopR, stop.target[3]] } : stop
-      const [, y, , top] = boxOf(wideStop), height = top - y, thickness = heightOf(bar.target)
-      const across = (/** @type {number} */ down) => ({ ...bar, target: [left, top - down * height - thickness / 2, right, top - down * height + thickness / 2] })
-      const layout = stopLayout(wideStop)
+      if (!stop || !bar || heightOf(bar.target) > 0.2 * widthOf(bar.target)) return parts
+      const [, y, , top] = boxOf(stop), height = top - y, thickness = heightOf(bar.target)
+      const across = (/** @type {number} */ down) => ({ ...bar, target: [bar.target[0], top - down * height - thickness / 2, bar.target[2], top - down * height + thickness / 2] })
+      const layout = stopLayout(stop)
       if (!layout) return parts
       const { stem, width, baseTop, leftTop } = layout, [low, high] = layout.bar, band = (high - low) / 2
-      const line = across(0.33), [, sy] = scaleOf(wideStop)
-      const under = wideStop.source[1] + (line.target[1] - wideStop.target[1]) / sy, gap = under - baseTop
+      const line = across(0.33), [, sy] = scaleOf(stop)
+      const under = stop.source[1] + (line.target[1] - stop.target[1]) / sy, gap = under - baseTop
       const drop = (low + high) / 2 - (under - 0.46 * gap), rise = under - 0.285 * gap - leftTop
       const neck = leftTop - 0.15 * (leftTop - baseTop), stretch = (neck + rise - baseTop) / (neck - baseTop) - 1
       // A contour of its own moves whole; in a joined outline, the points on the stroke's side do.
-      const body = shifted(wideStop, (x, y, box) => {
+      const body = shifted(stop, (x, y, box) => {
         if (y > low - band && y < high + band && (x > stem || box[1] > low - band && box[3] < high + band)) return -drop
         if (y > baseTop && (x < stem - 0.1 * width || box[2] < stem)) return y >= neck ? rise : (y - baseTop) * stretch
         return 0
@@ -2904,7 +2894,9 @@ function matches(fix, composer) {
 
 /** `parts`, with the correction a description carries applied where the outlines are the ones it
  *  was read against. */
-export function componentFix(sequence, parts, composer, region = composer.face) {
+export function componentFix(sequence, parts, composer, region = composer.face, atRoot = true) {
+  // Preserve the measured opening of a nested crossing before the whole stack is fitted.
+  if (!atRoot && (sequence === '⿻㇐止' || (sequence === '⿻一止' && composer.fontStyle === 'regular'))) return parts
   const fix = COMPONENT_FIXES[sequence === '⿻㇐止' ? '⿻一止' : sequence]
   if (!fix || !matches(fix, composer)) return parts
   if (composer.ruleOn && !composer.ruleOn('component-fixes', `component-fixes:${sequence}`)) return parts

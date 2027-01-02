@@ -53,6 +53,7 @@ import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
+import { LEI_CROSSING, fitLeiCrossing } from './lei-crossing.js'
 import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
 import { DOT_HELD_PARTS, SEAT_GRID, SHAPE_GRID, TIGHT_REACH, TRIES, WIDTHS, dotSeat, holdsDot, narrowed, onSide, seatLegacyLoneDot, seatLoneDot, squeezed, touching, wellSeated } from './lone-dot.js'
 import { ONE_DOT_WALK, TWO_DOT_WALK, seatOneDot, seatTwoDots, wholeGlyph } from './one-dot-walk.js'
@@ -2255,6 +2256,7 @@ function siblingGroupCandidates(node, sites, group) {
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
+  if (LEI_CROSSING.test(keyOf(tree))) for (const ch of '疊采一止') out.add(ch)
   const visit = node => {
     if (typeof node === 'string') {
       for (const ch of yuDonors(node, style)) out.add(ch)
@@ -4994,6 +4996,7 @@ export class Composer {
         const edge = mapped(union([EM_BOX, frame]), frame, face)
         keepInside(out.filter(part => !beside.includes(part)), edge, wave)
       }
+      if (!this.partial && !marks && LEI_CROSSING.test(sequence)) fitLeiCrossing(this, out)
       this.nameUcvOrigins(out)
       return this.separate ? editableRccParts(out) : out
     } finally { this.face = previous }
@@ -6076,7 +6079,7 @@ export class Composer {
     const counted = Array.isArray(node) && node[0] === '⿺' && node[1] === TWO_DOT_WALK
     const walk = counted ? Object.assign([...node], { note: node.note, 1: '辶' }) : node
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
-    let parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(walk, region, atRoot, sideBySide), this, region)
+    let parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(walk, region, atRoot, sideBySide), this, region, atRoot)
     if (Array.isArray(node) && hasGA(node) && !this.separate && parts.length > 1) {
       const bare = stripGA(node)
       const bareEncoded = this.bySequence(keyOf(bare)) ?? this.bySequence(keyOf(this.joined(bare)))
@@ -6216,69 +6219,6 @@ export class Composer {
       if (!seat) continue
       seatLoneDot(dot, own, source, seat, this.ink(char), !brushFace(this.fontStyle))
       return [...outer, dot]
-    }
-    // 《篇海》 row 70 (⿱畾⿱㇒⿻一止): flatten 畾 slightly (~44% height) to open vertical room, then
-    // seat each face's native slanting ㇒ (host 采) at 𡋨-like width (~42% of 一) and angle across 止's stem top.
-    if (Array.isArray(node) && !node.note && !node.ga && node[0] === '⿱' && node[1] === '畾'
-        && Array.isArray(node[2]) && !node[2].note && !node[2].ga && node[2][0] === '⿱'
-        && (node[2][1] === '㇒' || node[2][1] === '丿')
-        && Array.isArray(node[2][2]) && !node[2][2].note && !node[2][2].ga && node[2][2][0] === '⿻'
-        && (node[2][2][1] === '一' || node[2][2][1] === '㇐') && node[2][2][2] === '止'
-        && parts.length >= 4) {
-      const slashIdx = parts.length - 3, bar = parts[parts.length - 2], stop = parts[parts.length - 1]
-      const slash = parts[slashIdx]
-      if (stop.origin === 'glyph 止') {
-        const leiParts = parts.slice(0, slashIdx)
-        const topY1 = Math.max(...leiParts.map(p => p.target[3]))
-        const leiY0 = Math.min(...leiParts.map(p => p.target[1]))
-        const botY0 = stop.target[1], totalH = topY1 - botY0
-        if (totalH > 0 && topY1 > leiY0) {
-          const newLeiY0 = topY1 - 0.46 * totalH
-          if (leiY0 < newLeiY0) {
-            const sy = (topY1 - newLeiY0) / (topY1 - leiY0)
-            for (let i = 0; i < slashIdx; i++) {
-              const p = parts[i]
-              parts[i] = { ...p, target: [p.target[0], newLeiY0 + (p.target[1] - leiY0) * sy, p.target[2], newLeiY0 + (p.target[3] - leiY0) * sy] }
-            }
-          }
-          const leiFloor = Math.max(leiY0, newLeiY0)
-          // Locate 止's true vertical stem X from its top 15% head points (iterating Float64Array contours directly).
-          let stemX = (stop.target[0] + stop.target[2]) / 2
-          const contours = stop.part?.contours ?? []
-          let minY = Infinity, maxY = -Infinity
-          for (const c of contours) {
-            const pts = c.light
-            for (let i = 1; i < pts.length; i += 2) { if (pts[i] < minY) minY = pts[i]; if (pts[i] > maxY) maxY = pts[i] }
-          }
-          if (maxY > minY) {
-            const cutY = minY + 0.85 * (maxY - minY)
-            let sxSum = 0, sCount = 0
-            for (const c of contours) {
-              const pts = c.light
-              for (let i = 0; i < pts.length; i += 2) { if (pts[i + 1] >= cutY) { sxSum += pts[i]; sCount++ } }
-            }
-            const sw0 = stop.source[2] - stop.source[0]
-            if (sCount > 0 && sw0 > 0) stemX = stop.target[0] + ((sxSum / sCount) - stop.source[0]) * ((stop.target[2] - stop.target[0]) / sw0)
-          }
-          const barW = bar.target[2] - bar.target[0]
-          const srcW = slash.source[2] - slash.source[0], srcH = slash.source[3] - slash.source[1]
-          const nativeAspect = srcW / Math.max(srcH, 1)
-          const targetAspect = Math.min(Math.max(nativeAspect, 2.0), 2.7)
-          let newW = 0.39 * barW
-          let newH = newW / targetAspect
-          const maxTop = leiFloor - 0.02 * totalH
-          const maxH = (maxTop - stop.target[3]) / 0.62
-          if (maxH <= 0) {
-            newH = Math.max(0.05 * totalH, maxTop - (stop.target[3] - 0.04 * totalH))
-            newW = Math.min(newW, newH * 3.3)
-          } else if (newH > maxH) {
-            newH = maxH
-            newW = Math.min(newW, newH * 3.3)
-          }
-          const footY = Math.min(stop.target[3] - 0.38 * newH, maxTop - newH)
-          parts[slashIdx] = { ...slash, target: [stemX - 0.42 * newW, footY, stemX + 0.58 * newW, footY + newH] }
-        }
-      }
     }
     return parts
   }
@@ -12745,12 +12685,6 @@ export class Composer {
         : null
       let part = mHost ?? tArch
       if (compactHui && i === 1 && part?.record.v === 0) part = null
-      // In a wide shallow band (e.g. under 畾 in ⿱畾⿱㇒⿻一止), a narrow-slot host cut of ⿱㇒⿻一止
-      // (like 𣚪) stretches its top ㇒ across the whole width; compose it from 采's short ㇒ + ⿻一止 instead.
-      if (part && Array.isArray(child) && !child.note && child[0] === '⿱' && (child[1] === '㇒' || child[1] === '丿')
-          && Array.isArray(child[2]) && !child[2].note && child[2][0] === '⿻'
-          && (child[2][1] === '一' || child[2][1] === '㇐') && child[2][2] === '止'
-          && (target[2] - target[0]) > 1.3 * (target[3] - target[1])) part = null
       // A cut of 丑 carries the font's bar out past its right vertical, as its own glyph does; and a
       // part from a host cut fills its cell as a glyph does in a row of three: a cell is no designed
       // placement, so it may change its proportions up to `CELL_STRETCH` (𠆢's cut from 㓿 is half

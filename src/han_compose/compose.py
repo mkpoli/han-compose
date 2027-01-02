@@ -5576,7 +5576,8 @@ class Composer:
                 and self._style_name in ("sans", "serif")):
             from .dot_pairs import prepare_pairs
             tree, dot_pairs = prepare_pairs(tree, self)
-        placed = self._node(tree, self.face, at_root=True)
+        crossed = self._yi_zhi_crossing(sequence[1], self.face) if sequence in ("⿻一止", "⿻㇐止") else None
+        placed = crossed or self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)
             if options:
@@ -5646,6 +5647,9 @@ class Composer:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
         if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
             _keep_wave_inside(placed)
+        if re.fullmatch("⿱畾⿱[㇒丿]⿻[一㇐]止", sequence):
+            from .lei_crossing import fit_lei_crossing
+            fit_lei_crossing(self, placed)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed], tree: Node) -> None:
@@ -6609,53 +6613,6 @@ class Composer:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
-        # 《篇海》 row 70 (⿱畾⿱㇒⿻一止): flatten 畾 slightly (~44% height) to open vertical room, then
-        # seat each face's native slanting ㇒ (host 采) at 𡋨-like width (~42% of 一) and angle across 止's stem top.
-        if (type(node) is tuple and node[0] == "⿱" and node[1] == "畾"
-                and type(node[2]) is tuple and node[2][0] == "⿱" and node[2][1] in ("㇒", "丿")
-                and type(node[2][2]) is tuple and node[2][2][0] == "⿻" and len(node[2][2]) == 3
-                and node[2][2][1] in ("一", "㇐") and node[2][2][2] == "止" and len(parts) >= 4):
-            slash_idx = len(parts) - 3
-            slash, bar, stop = parts[slash_idx], parts[-2], parts[-1]
-            if stop.origin == "glyph 止" and bar.origin in ("glyph 一", "glyph ㇐"):
-                lei_parts = parts[:slash_idx]
-                top_y1 = max(p.target[3] for p in lei_parts)
-                lei_y0 = min(p.target[1] for p in lei_parts)
-                bot_y0 = stop.target[1]
-                total_h = top_y1 - bot_y0
-                if total_h > 0 and top_y1 > lei_y0:
-                    new_lei_y0 = top_y1 - 0.46 * total_h
-                    if lei_y0 < new_lei_y0:
-                        sy = (top_y1 - new_lei_y0) / (top_y1 - lei_y0)
-                        for i in range(slash_idx):
-                            p = parts[i]
-                            parts[i] = replace(p, target=(p.target[0], new_lei_y0 + (p.target[1] - lei_y0) * sy,
-                                                          p.target[2], new_lei_y0 + (p.target[3] - lei_y0) * sy))
-                    lei_floor = max(lei_y0, new_lei_y0)
-                    stem_x = (stop.target[0] + stop.target[2]) / 2.0
-                    s_pts = np.vstack([c.light for c in stop.part.contours]) if stop.part.contours else np.empty((0, 2))
-                    if len(s_pts) > 0:
-                        min_y, max_y = float(s_pts[:, 1].min()), float(s_pts[:, 1].max())
-                        head = s_pts[s_pts[:, 1] >= min_y + 0.85 * (max_y - min_y)]
-                        sw0 = stop.source[2] - stop.source[0]
-                        if len(head) > 0 and sw0 > 0:
-                            stem_x = stop.target[0] + (float(head[:, 0].mean()) - stop.source[0]) * ((stop.target[2] - stop.target[0]) / sw0)
-                    bar_w = bar.target[2] - bar.target[0]
-                    src_w, src_h = slash.source[2] - slash.source[0], slash.source[3] - slash.source[1]
-                    native_aspect = src_w / max(src_h, 1.0)
-                    target_aspect = min(max(native_aspect, 2.0), 2.7)
-                    new_w = 0.39 * bar_w
-                    new_h = new_w / target_aspect
-                    max_top = lei_floor - 0.02 * total_h
-                    max_h = (max_top - stop.target[3]) / 0.62
-                    if max_h <= 0:
-                        new_h = max(0.05 * total_h, max_top - (stop.target[3] - 0.04 * total_h))
-                        new_w = min(new_w, new_h * 3.3)
-                    elif new_h > max_h:
-                        new_h = max_h
-                        new_w = min(new_w, new_h * 3.3)
-                    foot_y = min(stop.target[3] - 0.38 * new_h, max_top - new_h)
-                    parts[slash_idx] = replace(slash, target=(stem_x - 0.42 * new_w, foot_y, stem_x + 0.58 * new_w, foot_y + new_h))
         if (self._style_name == "regular" and type(node) is tuple and node[0] == "⿸"
                 and node[1] in ("厂", "疒", "广") and isinstance(node[2], str) and len(parts) == 2):
             entry = _regular_latin().get(node[2])
@@ -8099,7 +8056,7 @@ class Composer:
         return sum(counts) if all(counts) else 0
 
     def _yi_zhi_crossing(self, bar_char: str, region: Box) -> list[Placed] | None:
-        """Draw ⿻一止 as 𡋨 / 𢓩 / 《篇海》 row 70 (⿱畾⿱㇒⿻一止) do: 一 spans the region a third of the
+        """Draw the standalone crossing of 𡋨 and 𢓩. 一 spans the region a third of the
         way down 止's stem, with 止's right bar 46% down the gap below 一 and left stroke starting
         28.5% down that gap (matching JS `COMPONENT_FIXES['⿻一止']`)."""
         if self.exclude.intersection((bar_char, "止", f"⿻{bar_char}止")):
@@ -8155,17 +8112,7 @@ class Composer:
         left_top = float(left[:, 1].max())
         band = (high - low) / 2.0
 
-        # Span 一 horizontally across the region (96% width) and keep 止's base proportional (~88% of bar width)
-        # when composed in a wide horizontal band (e.g. under 畾 in ⿱畾⿱㇒⿻一止).
-        wide_band = rw > 1.3 * rh
-        bar_l = rx0 + 0.02 * rw if wide_band else stop.target[0]
-        bar_r = rx1 - 0.02 * rw if wide_band else stop.target[2]
-        bar_w = bar_r - bar_l
-        if wide_band:
-            stop_l = min(stop.target[0], bar_l + 0.06 * bar_w)
-            stop_r = max(stop.target[2], bar_r - 0.06 * bar_w)
-            if stop_l != stop.target[0] or stop_r != stop.target[2]:
-                stop = replace(stop, target=(stop_l, stop.target[1], stop_r, stop.target[3]))
+        bar_l, _, bar_r, _ = stop.target
         # Preserve 一's natural stroke thickness scaled to the crossing height.
         bx0, by0, bx1, by1 = bar_glyph.box
         bar_aspect = (by1 - by0) / max(bx1 - bx0, 1.0)
@@ -8229,10 +8176,6 @@ class Composer:
         seated = self._stem_seated(children, region) if plain else None
         if seated is not None:
             return self._node(seated, region)
-        if plain and len(children) == 2 and children[0] in ("一", "㇐") and children[1] == "止":
-            crossed = self._yi_zhi_crossing(children[0], region)
-            if crossed is not None:
-                return crossed
         keys = [key(c) for c in children]
         teachers = []
         if self.hosted:
