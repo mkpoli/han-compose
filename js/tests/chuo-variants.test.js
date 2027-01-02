@@ -62,6 +62,16 @@ it('chuoVariantGlyph synthesizes native strokes for fangsong and regular and pre
     expect(fake.chuoVariantGlyph('⻎')?.contours.length).toBe(2)
   }
 
+  // Pen Writing keeps its own ⻌/⻍, and synthesizes double-bend ⻎ from ⻌ + 建/廴.
+  const pen = Object.create(Composer.prototype)
+  pen.fontStyle = 'pen-writing'
+  pen.excluded = () => false
+  pen.own = () => true
+  pen.glyph = ch => (ch === '⻌' || ch === '辶') ? gChuo : ch === '建' ? gJian : ch === '廴' ? gYin : null
+  expect(pen.chuoVariantGlyph('⻌')).toBeNull()
+  expect(pen.chuoVariantGlyph('⻍')).toBeNull()
+  expect(pen.chuoVariantGlyph('⻎')?.contours.length).toBe(2)
+
   // Native faces like serif keep their own glyphs instead of synthesizing.
   const serif = Object.create(Composer.prototype)
   serif.fontStyle = 'serif'

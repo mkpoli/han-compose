@@ -5912,16 +5912,19 @@ class Composer:
                 or (self._style_name == "pen-writing" and "二" in self.exclude))
 
     def _chuo_variant_glyph(self, char: str) -> Part | None:
-        """Build native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) from the face's own 辶
-        (and 廴 for ⻎) when the face lacks a native glyph (Fangsong) or carries a mismatched
-        non-Kai codepoint (Regular)."""
+        """Build native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) from the face's own 辶/⻌
+        (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched
+        non-Kai codepoint (Regular), or draws ⻎ as a single-bend ⻌ clone (Pen Writing)."""
         if char not in self._CHUO_VARIANTS or char in self.exclude:
             return None
-        if self._style_name != "regular" and self.font.own(char):
+        override = self._style_name == "regular" or (self._style_name == "pen-writing" and char == "⻎")
+        if not override and self.font.own(char):
             return None
-        if "辶" in self.exclude or not self.font.own("辶"):
+        base_char = "⻌" if (self._style_name == "pen-writing" and char == "⻎"
+                           and "⻌" not in self.exclude and self.font.own("⻌")) else "辶"
+        if base_char in self.exclude or not self.font.own(base_char):
             return None
-        g_chuo = self.font.glyph("辶")
+        g_chuo = self.font.glyph(base_char)
         if g_chuo is None or len(g_chuo.contours) < 2:
             return None
         if char == "⻌":

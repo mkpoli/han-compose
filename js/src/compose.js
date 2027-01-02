@@ -2087,7 +2087,7 @@ export const designedSources = (tree, style = 'sans') => {
           }
         }
       }
-      if (CHUO_VARIANTS.has(node)) { out.add('辶'); out.add('建'); out.add('廴') }
+      if (CHUO_VARIANTS.has(node)) { out.add('辶'); out.add('⻌'); out.add('建'); out.add('廴') }
     }
     for (const ch of yenSources(node)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
@@ -3924,14 +3924,18 @@ export class Composer {
   /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
    *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
    *  (`pieceOf`) keeps the font's own contours. */
-  /** Native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) synthesized from the face's own 辶
-   *  (and 廴 for ⻎) when the face lacks a native glyph (Fangsong) or carries a mismatched non-Kai
-   *  codepoint (Regular). @param {string} ch */
+  /** Native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) synthesized from the face's own 辶/⻌
+   *  (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched non-Kai
+   *  codepoint (Regular), or draws ⻎ as a single-bend ⻌ clone (Pen Writing). @param {string} ch */
   chuoVariantGlyph(ch) {
     if (!CHUO_VARIANTS.has(ch) || this.excluded(ch)) return null
-    if (this.fontStyle !== 'regular' && this.own(ch)) return null
-    if (this.excluded('辶') || !this.own('辶')) return null
-    const gChuo = this.glyph('辶')
+    const override = this.fontStyle === 'regular' || (this.fontStyle === 'pen-writing' && ch === '⻎')
+    if (!override && this.own(ch)) return null
+    const baseChar = this.fontStyle === 'pen-writing' && ch === '⻎' && !this.excluded('⻌') && this.own('⻌')
+      ? '⻌'
+      : '辶'
+    if (this.excluded(baseChar) || !this.own(baseChar)) return null
+    const gChuo = this.glyph(baseChar)
     if (!gChuo || gChuo.contours.length < 2) return null
     if (ch === '⻌') return gChuo
     /** @param {any} c @param {number} dx @param {number} dy @param {number} [sx] @param {number} [sy] @param {number} [ox] @param {number} [oy] */

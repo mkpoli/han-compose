@@ -75,6 +75,16 @@ def test_chuo_variant_glyph_synthesizes_native_strokes_for_fangsong_and_regular(
         p_2ece_fb = fake._chuo_variant_glyph("⻎")
         assert p_2ece_fb is not None and len(p_2ece_fb.contours) == 2
 
+    # Pen Writing keeps its own ⻌/⻍, and synthesizes double-bend ⻎ from ⻌ + 建/廴.
+    pen_fake = compose.Composer.__new__(compose.Composer)
+    pen_fake.exclude = set()
+    pen_fake.font = _FakeFont("pen-writing", True)
+    pen_fake.font.glyph = lambda ch: {"⻌": g_chuo, "辶": g_chuo, "建": g_jian, "廴": g_yin}.get(ch, g_foreign)
+    assert pen_fake._chuo_variant_glyph("⻌") is None
+    assert pen_fake._chuo_variant_glyph("⻍") is None
+    p_pen_2ece = pen_fake._chuo_variant_glyph("⻎")
+    assert p_pen_2ece is not None and len(p_pen_2ece.contours) == 2
+
     # Native faces like Serif keep their own glyphs instead of synthesizing.
     serif_fake = compose.Composer.__new__(compose.Composer)
     serif_fake.exclude = set()
