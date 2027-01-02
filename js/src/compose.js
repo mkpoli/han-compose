@@ -12,6 +12,7 @@ import { shiTopPart } from './shi-part.js'
 import { resolveGaoForm } from './gao-forms.js'
 import { gaoStem } from './gao-part.js'
 import { alignedYaoGroups, collapseYaoHost, containsSilkBottomVariant, containsYaoVariant, matchedYaoForTarget, replaceYaoInPart, splitYaoHostContours } from './yao-surgical.js'
+import extensionForms from '../data/extension-forms.json' with { type: 'json' }
 import cuanForms from './cuan-forms.json' with { type: 'json' }
 import { fangsongDottedHe, fitDottedHe, isDottedHe, markDottedHe } from './dotted-bopomofo.js'
 import { columnClearance, settleColumns } from './column-spacing.js'
@@ -126,6 +127,7 @@ import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedR
 import { fullFormOf } from './full-forms.js'
 import { airedBox, insetBox, HALBERD_FRAMES, holdsInHalberd, isBox, isDense, isFlat, openedAcross, roomFor, GAINED, NARROWER } from './halberd-frame.js'
 import { outlineDigest } from './sha256.js'
+import pigBranches from './pig-branches.json' with { type: 'json' }
 import componentConstants from './constants.json' with { type: 'json' }
 import enclosureSeats from './enclosure-seats.json' with { type: 'json' }
 import POSITIONAL_FORMS from './positional-forms.json' with { type: 'json' }
@@ -2102,6 +2104,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
+    if (node === '𧰧') out.add('豕')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -2724,6 +2727,10 @@ export class Composer {
     this.separate = separate
     this.carSlots = carSlots
     this.fontStyle = fontStyle
+    const extensions = extensionForms[fontStyle]
+    const fonts = data.manifest?.composer?.font_sha256
+    if (extensions && fonts && (!data.manifest.style || data.manifest.style === fontStyle) &&
+        fonts[extensions.font] === extensions.sha256) this.extensions = extensions
     this.keepBars = keepBars
     // `hosted` as han-compose's: with no host list there is nothing to cut, and the learned boxes —
     // where cut parts go — would stretch whole glyphs into component shapes (a squat 木, its bar
@@ -2949,6 +2956,16 @@ export class Composer {
   // Metadata-only lookups and excluded characters never request fallback glyph outlines.
   rec = (key, needGlyph = true) => {
     if (key.includes(EMPTY)) return null
+    if (this.extensions && Object.hasOwn(this.extensions.forms, key) && [...key].length === 1) {
+      const form = this.extensions.forms[key]
+      if (this.excluded(key) || [...form.donors].some(ch => this.excluded(ch))) return null
+      const record = this.data.rec(key, needGlyph)
+      const { G, ...meta } = record ?? {}
+      if (G?.v === 1 && !G.f && !G.k && !G.bundled) return record
+      const metrics = this.extensionMetrics ??= new Map()
+      if (!metrics.has(key)) metrics.set(key, { o: form.p.length, ink: partInk(partOf(form)) })
+      return { ...meta, ...metrics.get(key), ...needGlyph && { G: form } }
+    }
     const nativeCut = this.nativeNumberedRecord(key, needGlyph && !this.excluded(key))
     if (nativeCut) return nativeCut
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
@@ -4404,6 +4421,24 @@ export class Composer {
     this.carried = 1
   }
 
+  /** Ink boxes for a crown, a pair of rows or a narrow neighbour, in the primary face. */
+  extensionLayout(sequence) {
+    if (!this.extensions || this.partial) return null
+    const { layouts, forms } = this.extensions
+    let layout = Object.hasOwn(layouts, sequence) && layouts[sequence]
+    if (Object.hasOwn(forms, sequence) && [...sequence].length === 1) layout = [[sequence, sequence]]
+    if (!layout) return null
+    if (this.excluded(sequence) || [...sequence].some(ch => this.excluded(ch))) throw new LookupError(`Excluded operand of ${sequence}.`)
+    return layout.map(([name, source, target, weight]) => {
+      const form = [...source].length === 1 ? this.glyphRecord(source) : forms[source]
+      if (form?.v !== 1 || form.f || form.k || form.bundled || this.excluded(name) ||
+          [...(form.donors ?? '')].some(ch => this.excluded(ch))) throw new LookupError(`No primary outline for ${name}.`)
+      const part = partOf(form)
+      const box = mapped(target ?? part.box, this.C.face, this.face)
+      return { ...placed(part, part.box, box, partInk(part), `glyph ${name}`, this.weighted ? weight : undefined), fixed: true }
+    })
+  }
+
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
@@ -4425,8 +4460,9 @@ export class Composer {
       // enclosing part as its bare glyph around a small inside (⿺乙母), the sequence is drawn as
       // written, and each such ideograph settles for itself.
       const written = this.writtenOut(rendered)
-      let out = null
-      if (written !== rendered && keyOf(written) !== keyOf(rendered)) {
+      const extension = this.extensionLayout(this.writtenKey)
+      let out = extension
+      if (!out && written !== rendered && keyOf(written) !== keyOf(rendered)) {
         const missing = new Set(this.missingGlyphs)
         try { out = draw(written) } catch (error) { if (!(error instanceof LookupError)) throw error }
         if (out?.some(part => part.origin?.startsWith('enclosing '))) out = null
@@ -4476,6 +4512,10 @@ export class Composer {
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
       if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
+      if (extension) {
+        if (marks) out.push(...markParts(this, marks, frame, face))
+        return out
+      }
       fitNestedHostChains(out)
       if (!this.partial) {
         for (const part of out) {
@@ -4592,6 +4632,7 @@ export class Composer {
     // Cell scaffolds already have a complete layout; searching every repeated subtree adds no evidence.
     if (this.pyramid(tree) || this.pyramidWithBase(tree)) return false
     const key = keyOf(tree)
+    if (this.extensions && Object.hasOwn(this.extensions.layouts, key)) return false
     if (containsSpecimen(key, this.fontStyle)) return false
     for (const interior of BIANG_INTERIOR_IDS) if (key.includes(interior)) return false
     if (key.includes('⿱五⿻足⿰矢隹') || key.includes('⿻足⿰矢隹') || key.includes('⿳五⿲矢口隹龰')) return false
@@ -5546,6 +5587,10 @@ export class Composer {
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
+    if (this.hosted && node === '𧰧') {
+      const source = this.pigStroke(region, 'source')
+      if (source) return source
+    }
     if (Array.isArray(node) && !node.note && node[0] === '⿱' && node[1] === '丆' && node[2] === '皿') {
       const joined = this.barredBlood(region)
       if (joined) return [joined]
@@ -7417,7 +7462,6 @@ export class Composer {
     // ᄃᆞ over 륵 sets ㄷ ᆞ ㄹ ㅡ ㄱ from top to bottom.
     const below = part => DOT_VOWELS.has(jamoVowel(part.run)) || BELOW_VOWELS.has(jamoVowel(part.run))
     const column = parts.every(part => part.run && below(part))
-    // In a column the marks of both syllables stand together at the left of the block.
     // In a column the marks of both syllables stand together at the left of the block, sized as a
     // syllable's mark is rather than as the whole block's.
     const markFrame = [x0, y0 + h * 0.25, x0 + w * 0.5, y0 + h * 0.75]
@@ -7439,13 +7483,29 @@ export class Composer {
       const unit = fh / (consonants + vowels * VOWEL)
       let top = fy1
       drawn = []
+      const dense = letters.length >= 4
+      const columnStrokes = []
       letters.forEach((letter, i) => {
         const tall = kinds[i] === 'V', slot = tall ? unit * VOWEL : unit
-        const height = slot * (1 + OVERLAP), width = fw * (tall ? 0.9 : 0.72)
-        const cx = fx0 + fw / 2
-        drawn.push(...this.runLeaf(letter, [cx - width / 2, top - height + (height - slot) / 2, cx + width / 2, top + (height - slot) / 2]))
+        // A dot needs a square of its own. A single bar ㅡ has its entire glyph height as its
+        // stroke thickness, so size it to match the column's balanced horizontal stroke weight
+        // rather than stretching it to the slot height.
+        const dot = letter === '\u119e', bar = dense && letter === '\u1173'
+        const width = dot ? Math.min(fw * 0.11, slot * 0.56) : fw * (tall ? 0.9 : 0.72)
+        const vBox = tall && !dot && !bar ? this.glyph(letter)?.box : null
+        const natVowelH = vBox && vBox[2] > vBox[0] ? (vBox[3] - vBox[1]) * (width / (vBox[2] - vBox[0])) : 0
+        const height = dot ? width
+          : bar ? slot * 0.55
+          : tall ? (natVowelH > 0 ? Math.min(slot * 0.95, natVowelH * 1.05) : slot * 0.95)
+          : slot * (1 + OVERLAP)
+        const cx = fx0 + fw / 2, cy = top - slot / 2
+        const pieces = this.runLeaf(letter, [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2])
+        if (dot || bar) for (const piece of pieces) piece.fixed = true
+        columnStrokes.push({ letter, kind: kinds[i], dot, bar, slot, cx, cy, pieces })
+        drawn.push(...pieces)
         top -= slot
       })
+      if (dense) this.balanceHangulColumn(columnStrokes, fw)
     } else {
       // Keep the two syllables cleanly separated vertically so an upper araea dot never collides
       // with the lower syllable (e.g. ᄋᆞ over 라).
@@ -7479,6 +7539,155 @@ export class Composer {
     }
     for (const mark of marks) mark.fixed = true
     return [...drawn, ...marks]
+  }
+
+  /** Balance stroke weights of a dense stacked Hangul column (e.g. ᄃᆞ륵) so top, bottom, bar ㅡ,
+   *  and araea dot ᆞ share harmonious vertical/horizontal stroke thickness in every face. */
+  balanceHangulColumn(columnStrokes, fw) {
+    const signedArea = pts => {
+      let a = 0
+      for (let i = 0; i < pts.length; i += 2) {
+        const j = (i + 2) % pts.length
+        a += pts[i] * pts[j + 1] - pts[j] * pts[i + 1]
+      }
+      return 0.5 * a
+    }
+    const growPoints = (pts, byX, byY, inkOnLeft) => {
+      const m = pts.length / 2
+      if (m < 3) return pts.slice()
+      const closing = pts[0] === pts[pts.length - 2] && pts[1] === pts[pts.length - 1]
+      const bodyLen = closing ? m - 1 : m
+      const verts = [], map = new Int32Array(bodyLen)
+      for (let i = 0; i < bodyLen; i++) {
+        const x = pts[2 * i], y = pts[2 * i + 1]
+        if (i === 0 || x !== verts.at(-1)[0] || y !== verts.at(-1)[1]) verts.push([x, y])
+        map[i] = verts.length - 1
+      }
+      const k = verts.length
+      if (k < 3 || Math.abs(signedArea(pts)) < 1e-6) return pts.slice()
+      const sign = inkOnLeft ? -1 : 1
+      const normal = (dx, dy) => {
+        const len = Math.hypot(dx, dy)
+        return len > 1e-9 ? [sign * (-dy) / len, sign * dx / len] : [0, 0]
+      }
+      const shifted = verts.map(([vx, vy], i) => {
+        const [px, py] = verts[(i + k - 1) % k], [nx, ny] = verts[(i + 1) % k]
+        const [ax, ay] = normal(vx - px, vy - py), [bx, by] = normal(nx - vx, ny - vy)
+        const ux = ax + bx, uy = ay + by, ulen = Math.hypot(ux, uy)
+        if (!(ulen > 1e-9)) return [vx, vy]
+        const uxn = ux / ulen, uyn = uy / ulen
+        const cosHalf = Math.max(0.35, Math.min(1, uxn * ax + uyn * ay))
+        return [vx + (uxn / cosHalf) * byX, vy + (uyn / cosHalf) * byY]
+      })
+      const out = new Float64Array(pts.length)
+      for (let i = 0; i < bodyLen; i++) {
+        const [gx, gy] = shifted[map[i]]
+        out[2 * i] = gx; out[2 * i + 1] = gy
+      }
+      if (closing) { out[pts.length - 2] = out[0]; out[pts.length - 1] = out[1] }
+      return out
+    }
+    const measureStrokes = (part, useHeavy) => {
+      const pts = part.contours.map(c => (useHeavy ? c.heavy : c.light))
+      const box = pts.reduce((b, arr) => union([b, pointsBox(arr)]), [Infinity, Infinity, -Infinity, -Infinity])
+      const bw = box[2] - box[0], bh = box[3] - box[1]
+      if (!(bw > 1 && bh > 1)) return [0, 0]
+      const N = 64
+      const mask = fill(rings(part.contours, pts, 4), N, box)
+      const hRuns = [], vRuns = []
+      const maxRunH = Math.floor(N * 0.45)
+      const maxRunV = Math.floor(N * (bh < 0.45 * bw ? 0.78 : 0.45))
+      for (let r = 0; r < N; r++) {
+        let run = 0
+        for (let c = 0; c < N; c++) {
+          if (mask[r * N + c]) run++
+          else if (run > 0) { if (run <= maxRunH) hRuns.push(run); run = 0 }
+        }
+        if (run > 0 && run <= maxRunH) hRuns.push(run)
+      }
+      for (let c = 0; c < N; c++) {
+        let run = 0
+        for (let r = 0; r < N; r++) {
+          if (mask[r * N + c]) run++
+          else if (run > 0) { if (run <= maxRunV) vRuns.push(run); run = 0 }
+        }
+        if (run > 0 && run <= maxRunV) vRuns.push(run)
+      }
+      const med = arr => { if (!arr.length) return 0; arr.sort((a, b) => a - b); return arr[arr.length >> 1] }
+      return [med(hRuns) * bw / N, med(vRuns) * bh / N]
+    }
+    const stem = this.C.stem, goalHs = []
+    const stackHScale = columnStrokes.length >= 5 ? 0.88 : 1.0
+    for (const entry of columnStrokes) {
+      if (entry.dot || entry.bar || entry.letter === '\u119f') continue
+      for (const p of entry.pieces) {
+        let maxD = 0
+        for (const c of p.part.contours) {
+          for (let i = 0; i < c.light.length; i++) maxD = Math.max(maxD, Math.abs(c.heavy[i] - c.light[i]))
+        }
+        const staticFallback = maxD <= 1
+        if (staticFallback) {
+          const areas = p.part.contours.filter(c => c.light.length >= 6).map(c => signedArea(c.light))
+          const inkOnLeft = areas.length > 0 && areas.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0) > 0
+          p.part = derived(p.part, p.part.contours.map(c => ({ ...c, heavy: growPoints(c.light, 24, 24, inkOnLeft) })), p.part.box)
+        }
+        const [srcV, srcH] = measureStrokes(p.part, false)
+        const [heavyV, heavyH] = measureStrokes(p.part, true)
+        const [sx, sy] = scaleOf(p)
+        if (!(srcV > 1 && srcH > 1 && sx > 0.1 && sy > 0.1)) continue
+        let goalV, goalH
+        if (staticFallback && this.fontStyle === 'pen-writing') {
+          goalV = Math.min(srcV * 0.84, stem[0][0] * 1.02)
+          goalH = Math.min(srcH * 0.72, stem[1][0] * 0.86) * stackHScale
+        } else if (staticFallback) {
+          goalV = srcV * 0.88
+          goalH = srcH * 0.76 * stackHScale
+        } else if (this.fontStyle === 'regular') {
+          goalV = Math.max(srcV * 1.12, stem[0][0] * 1.18)
+          goalH = Math.max(srcH * 1.08, stem[1][0] * 0.96) * (columnStrokes.length >= 5 ? 0.94 : 1.0)
+        } else {
+          goalV = srcV * 0.85
+          goalH = srcH * 0.86 * stackHScale
+        }
+        const growV = staticFallback && heavyV - srcV <= 2 ? 48 : heavyV - srcV
+        const growH = staticFallback && heavyH - srcH <= 2 ? 48 : heavyH - srcH
+        if (Math.abs(growV) <= 2 && Math.abs(growH) <= 2) continue
+        const minWx = growV > 2 ? Math.max(-0.65, -0.45 * srcV / growV) : -0.65
+        const minWy = growH > 2 ? Math.max(-0.65, -0.45 * srcH / growH) : -0.65
+        const wx = Math.abs(growV) > 2 ? Math.max(minWx, Math.min(1.6, (goalV / sx - srcV) / growV)) : 0
+        const wy = Math.abs(growH) > 2 ? Math.max(minWy, Math.min(2.2, (goalH / sy - srcH) / growH)) : 0
+        p.weight = [wx, wy]
+        p.fixed = true
+        if (entry.kind !== 'V') goalHs.push(goalH)
+      }
+    }
+    if (!goalHs.length) return
+    goalHs.sort((a, b) => a - b)
+    const columnH = goalHs[goalHs.length >> 1]
+    for (const entry of columnStrokes) {
+      if (entry.bar) {
+        for (const p of entry.pieces) {
+          const box = p.source, bh = box[3] - box[1]
+          const [, barInkH] = measureStrokes(p.part, false)
+          const ratio = bh > 1 && barInkH > 1 ? Math.min(1, Math.max(0.35, barInkH / bh)) : 0.85
+          const targetH = Math.min(entry.slot * 0.65, (columnH * 0.92) / ratio)
+          p.target = [p.target[0], entry.cy - targetH / 2, p.target[2], entry.cy + targetH / 2]
+          p.weight = [0, 0]
+          p.fixed = true
+        }
+      } else if (entry.dot) {
+        for (const p of entry.pieces) {
+          const box = p.source, bw = box[2] - box[0], bh = box[3] - box[1]
+          const [dw, dh] = measureStrokes(p.part, false)
+          const fillRatio = bw > 1 && bh > 1 && dw > 1 && dh > 1 ? Math.min(dw / bw, dh / bh) : 0.8
+          const targetInk = Math.max(columnH * 0.96, fw * 0.075)
+          const side = Math.min(entry.slot * 0.62, fw * 0.135, targetInk / Math.max(fillRatio, 0.45))
+          p.target = [entry.cx - side / 2, entry.cy - side / 2, entry.cx + side / 2, entry.cy + side / 2]
+          p.weight = [0, 0]
+          p.fixed = true
+        }
+      }
+    }
   }
 
   /** A run of conjoining jamo that no glyph spells, stood in its syllable's 配置: the initial
@@ -12635,17 +12844,25 @@ export class Composer {
   overlayTeachers(children) {
     const C = this.C, keys = children.map(keyOf)
     const teachers = []
+    const seen = new Set()
     for (const index of [0, 1]) {
-      for (const h of upTo(this.hostsOf(keys[index], `⿻${index}`), C.OVERLAY_HOSTS)) {
+      const direct = this.hostsOf(keys[index], `⿻${index}`)
+      const base = variantBase(keys[index])
+      const lookupKey = direct.length || !base ? keys[index] : base
+      const list = direct.length ? direct : (base ? this.hostsOf(base, `⿻${index}`) : [])
+      for (const h of upTo(list, C.OVERLAY_HOSTS)) {
         if (this.excluded(h.h) || h.op !== '⿻' || h.ok.length !== 1) continue
+        const dedupeKey = `${h.h}:${h.d}`
+        if (seen.has(dedupeKey)) continue
         const other = this.hostsOf(h.ok[0], `⿻${1 - index}`).find(o => o.h === h.h && o.d === h.d && o.op === '⿻')
         if (!other) continue
-        const written = index === 0 ? [keys[0], h.ok[0]] : [h.ok[0], keys[1]]
+        seen.add(dedupeKey)
+        const written = index === 0 ? [lookupKey, h.ok[0]] : [h.ok[0], lookupKey]
         const pieces = index === 0 ? [h, other] : [other, h]
         teachers.push({ ch: h.h, pieces, written, frame: h.fr })
       }
     }
-    return teachers.filter(t => keys.every((k, j) => t.written[j] === k
+    return teachers.filter(t => keys.every((k, j) => t.written[j] === k || t.written[j] === variantBase(k)
       || (1 / C.OVERLAY_INK <= this.ink(k) / Math.max(this.ink(t.written[j]), 1) && this.ink(k) / Math.max(this.ink(t.written[j]), 1) <= C.OVERLAY_INK)))
   }
 
@@ -14826,32 +15043,83 @@ export class Composer {
     return leafTexts(tree).some(leaf => leaf !== EMPTY && this.mayHoldGrass(leaf, seen))
   }
 
-  /** The middle left-falling stroke of 豕 branches from a single contour. Follow its outline
-   *  from one junction on the curved spine to the other; the closing segment restores the spine. */
-  pigStroke(region) {
-    if (this.excluded('豕') || this.excluded('㇒') || !['fangsong', 'regular', 'pen-writing', 'woodblock'].includes(this.fontStyle)) return null
-    const record = this.glyphRecord('豕')
-    if (!record) return null
-    const range = {
-      '2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908': [17, 23],
-      '8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc': [102, 119],
-      '4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814': [21, 24],
-      'e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b': [18, 20],
-    }[outlineDigest(record.p)]
-    if (!range) return null
-    const glyph = partOf(record), contour = glyph.contours[0]
-    const [first, last] = range, ops = contour.ops
+  /** Older synthetic masters turn back at some concave joints. Carry the stem's
+   *  displacement through those joints before cutting either branch. */
+  pigStem(glyph, ranges) {
+    const [stem, ...rest] = glyph.contours, { light, ops } = stem, heavy = stem.heavy.slice()
+    const end = k => ops.slice(0, k).reduce((n, op) => n + 2 * op[1], -2)
+    for (const [first, last] of ranges) {
+      for (const [i, step] of [[end(first), -2], [end(last + 1), 2]]) {
+        const j = i + step
+        if ((light[i] - light[j]) * (heavy[i] - heavy[j]) + (light[i + 1] - light[j + 1]) * (heavy[i + 1] - heavy[j + 1]) >= 0) continue
+        for (const k of [i, i - step]) {
+          heavy[k] = light[k] + heavy[j] - light[j]
+          heavy[k + 1] = light[k + 1] + heavy[j + 1] - light[j + 1]
+        }
+      }
+    }
+    return derived(glyph, [{ ...stem, heavy }, ...rest])
+  }
+
+  /** Replace the branch by a cubic following the stem's incoming and outgoing tangents.
+   *  The detached stroke closes along exactly the same curve in reverse. */
+  splitPigBranch(glyph, [first, last]) {
+    const [contour, ...rest] = glyph.contours, { ops } = contour
     const length = commands => commands.reduce((n, op) => n + 2 * op[1], 0)
     const start = length(ops.slice(0, first)), end = length(ops.slice(0, last + 1))
-    const kept = points => Float64Array.from([...points.slice(0, start), ...points.slice(end - 2)])
-    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['L', 1], ...ops.slice(last + 1)],
-      light: kept(contour.light), heavy: kept(contour.heavy) }, ...glyph.contours.slice(1)])
+    const split = points => {
+      const a = start - 2, b = end - 2
+      const radius = Math.hypot(points[b] - points[a], points[b + 1] - points[a + 1]) / 3
+      const handle = (i, j) => {
+        const dx = points[i] - points[j], dy = points[i + 1] - points[j + 1]
+        const scale = radius / (Math.hypot(dx, dy) || 1)
+        return [points[i] + dx * scale, points[i + 1] + dy * scale]
+      }
+      const left = handle(a, a - 2), right = handle(b, b + 2)
+      return [Float64Array.from([...points.slice(0, start), ...left, ...right, ...points.slice(b)]),
+        Float64Array.from([...points.slice(a, end), ...right, ...left, points[a], points[a + 1]])]
+    }
+    const [light, tip] = split(contour.light), [heavy, boldTip] = split(contour.heavy)
+    const body = derived(glyph, [{ ...contour, ops: [...ops.slice(0, first), ['C', 3], ...ops.slice(last + 1)], light, heavy }, ...rest])
+    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1), ['C', 3]], light: tip, heavy: boldTip }])
+    return [body, stroke]
+  }
+
+  /** 𧰧 lacks the middle left branch of 豕. Its lower branch is the second cut.
+   *  Use the same native outline for the source and both cuts. */
+  pigStroke(region, mode = 'middle') {
+    if (this.excluded('㇒') || this.excluded('豕')) return null
+    if (mode !== 'middle') {
+      if (this.excluded('𧰧') || this.rec('𧰧')?.G?.v === 1) return null
+      const sequence = this.sequenceOf('𧰧')
+      if (sequence && sequence !== '㇯豕㇒' && sequence !== '⿸丆⿲丿㇁⿺乀丿') return null
+    }
+    const spec = pigBranches[this.fontStyle], record = this.glyphRecord('豕')
+    if (!spec || record?.v !== 1 || outlineDigest(record.p) !== spec.digest) return null
+    const glyph = partOf(record), lower = mode === 'lower'
+    let body = glyph, stroke
+    if (spec.contours) {
+      // Sans and Serif draw each branch as a whole contour overlapping the stem.
+      const [middle, bottom] = spec.contours
+      body = derived(glyph, glyph.contours.filter((_, i) => i !== middle && !(lower && i === bottom)))
+      stroke = derived(glyph, [glyph.contours[lower ? bottom : middle]])
+    } else {
+      body = this.pigStem(glyph, spec.ranges)
+      const [middle, bottom] = spec.ranges
+      // Work backwards so the first splice cannot move the other junctions.
+      for (const range of (lower ? [middle, bottom] : [middle]).sort((a, b) => b[0] - a[0])) {
+        const [kept, removed] = this.splitPigBranch(body, range)
+        body = kept
+        if (range === (lower ? bottom : middle)) stroke = removed
+      }
+    }
     const target = fitted(glyph.box, region, this.C.STRETCH)
     const result = placed(body, glyph.box, target, this.ink('豕'), 'glyph 豕 minus ㇒')
-    if (!this.separate) return [result]
-    const stroke = derived(glyph, [{ ...contour, ops: [['M', 1], ...ops.slice(first, last + 1)],
-      light: contour.light.slice(start - 2, end), heavy: contour.heavy.slice(start - 2, end) }])
-    return [result, { ...placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕'), cut: true }]
+    if (!this.separate || mode === 'source') return [result]
+    // A whole contour still owns the ink it shares with the stem. It can be
+    // selected as an operand, but applying it as an eraser would notch the stem.
+    const cut = placed(stroke, glyph.box, target, this.ink('豕'), 'stroke of 豕')
+    return [result, { ...cut, cut: true, ...(spec.contours ? { operandOnly: true } : {}) }]
   }
 
   /** A series of one or more ㇯ operations on a stroke the export numbers.
@@ -14897,6 +15165,14 @@ export class Composer {
     const children = node.slice(1)
     const [base, taken] = children, index = takenIndex(node)
     const single = singleStroke(taken), explicit = single && !lastStroke(node)
+    if (this.hosted && !node.note && base === '𧰧' && taken === '㇒') {
+      const native = this.pigStroke(region, 'lower')
+      if (native) {
+        this.tookOut(node, 'cut', '㇒')
+        if (native.length === 1) native[0].leafSpan = leafTexts(node).length
+        return native
+      }
+    }
     // The hand-cut branch of 豕 is the second left-falling stroke.
     let left = base === '豕' && taken === '㇒' && index === 1 ? this.pigStroke(region) : null
     if (this.hosted && single) left ??= this.numberedStrokes(node, region)
