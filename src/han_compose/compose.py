@@ -2484,6 +2484,7 @@ INSTANCE_HOSTS = 12
 #: An enclosed part's room stays this many stroke widths clear of the enclosing part's ink: drawn
 #: parts come within half a stroke of it (枼 under the sweep of 尸 in 屟, 合 inside 匸 in 匼).
 ROOM_MARGIN = 0.4
+DOORS = frozenset("戸戶户")
 #: The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕).
 CORNER_FRAMES = frozenset("厂广尸户戶戸疒麻厤厭产歹𠃜屵庚")
 #: Spelled-out halves that have a named cut-bearing component even when not folded via a standalone glyph.
@@ -4567,7 +4568,7 @@ class Composer:
         return self.font.glyph(char)
 
     def _door_form(self, op: str, node: Node) -> Part | None:
-        """戶 or 户 raised over the part it frames, in a face whose cuts draw another door."""
+        """A door raised over the part it frames, in a face whose cuts draw another door."""
         style = getattr(getattr(self.font, "style", None), "name", None) or "sans"
         frame = door_frames.door_frame(style, node) if op == "⿸" else None
         glyph = self._raw_own_glyph(node) if frame is not None else None
@@ -4723,7 +4724,7 @@ class Composer:
         operand or a positional form of it, beside siblings that hold about as much ink, at about
         the size and proportions of `box`. With `placed`, `box` is in the em, and a part a character
         draws at its top level close to that very box is preferred: it needs the least scaling."""
-        # 戶 and 户 frame a part as themselves: a face's cuts of one can draw the other's top.
+        # Doors frame a part as themselves: a face's cuts of one can draw the other's top.
         door = self._door_form(op, node) if self.hosted and index == 0 else None
         if door is not None:
             return Host(node, [door], door.box, 0.0, whole=True, op=op), 0
@@ -5263,6 +5264,10 @@ class Composer:
         """Literal insertion conventions (須, 攸, 𪧇, 朕, 髟) and ⿸耂 -> ⿱耂 equivalence."""
         if isinstance(node, tuple) and len(node) == 3 and not getattr(node, "note", None):
             op, outer, inner = node
+            # Some faces lack a literal ⺮ glyph. Use the positional bamboo cut over a door.
+            if (op == "⿱" and outer == "⺮" and isinstance(inner, tuple)
+                    and inner[0] == "⿸" and inner[1] in DOORS):
+                return renoded(node, ("𥫗", inner))
             if op == "⿹" and key(outer) in ("須", "⿰彡頁"):
                 return ("⿰", ("⿱", "彡", inner), "頁")
             if op == "⿸" and key(outer) in ("攸", "⿲亻丨攵"):
@@ -7133,6 +7138,17 @@ class Composer:
         sibling = None if op == "⿺" else self._form_sibling(op, children, region, at_root)
         if sibling is not None:
             return sibling
+        # The counter of standalone 戸 is deeper than the one in 戻. Fit the frame and
+        # its contents together so the nested part keeps the space it has at full size.
+        if (not at_root and self.hosted and op == "⿸" and children[0] in DOORS
+                and self.layout is not None and op in self.layout.ops):
+            pair = self._learned(op, children, contact=contact)
+            if pair:
+                whole = (min(p.target[0] for p in pair), min(p.target[1] for p in pair),
+                         max(p.target[2] for p in pair), max(p.target[3] for p in pair))
+                for p in pair:
+                    p.target = mapped(p.target, whole, region)
+                return pair
         if self.hosted and self.layout is not None and len(children) == 2 and (
                 op in self.layout.ops if at_root else op in ("⿰", "⿱") and not unknown):
             learned = self._learned(op, children, None if at_root else region, contact=contact)
@@ -7643,6 +7659,12 @@ class Composer:
         if op in AXIS:
             self._space(AXIS[op], groups)
         self._under_cover(op, children, groups, region)
+        # In Sans the six strokes of the bamboo cut crowd the three bars below.
+        if (op == "⿱" and children[0] in ("𥫗", "⺮") and isinstance(children[1], tuple)
+                and children[1][0] == "⿸" and children[1][1] in DOORS
+                and getattr(getattr(self.font, "style", None), "name", None) == "sans"):
+            for p in groups[0]:
+                p.lighter = min(p.lighter, 0.9)
         if op == "⿱" and children[-1] in BARRED_FEET:
             self._clear_of_legs(children[-1], groups)
         if contact is not None:

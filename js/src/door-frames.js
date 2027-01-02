@@ -1,5 +1,5 @@
 // @ts-check
-// 戶 and 户 as the frame of ⿸, where a face's enclosing cuts draw another form of the door or none.
+// 戸, 戶 and 户 as the frame of ⿸, where a face's enclosing cuts draw another form of the door or none.
 // The face's own glyph is raised to the shape a door has over another part: each bar keeps its
 // thickness and moves as a whole, and the leg lengthens. `door-frames.json` holds, per face, where
 // each height of the glyph goes (`leg`: those left of an x), for a separate top stroke how far its far
