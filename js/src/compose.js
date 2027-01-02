@@ -307,7 +307,7 @@ const upTo = (list, n) => list.filter(h => h.r < n)
 const isSelector = ch => ch !== undefined && /^[︀-️\u{E0100}-\u{E01EF}]$/u.test(ch)
 /** The character a variation sequence varies, or null for any other key. Asked of every key the
  *  composer looks up, so a key of any other length is told at once. */
-const variantBase = key => {
+export const variantBase = key => {
   if (key.length < 2 || key.length > 4) return null
   const base = String.fromCodePoint(key.codePointAt(0)), selector = key.slice(base.length)
   return isSelector(selector) ? base : null
@@ -7214,6 +7214,10 @@ export class Composer {
     // A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own sequence is
     // ⿱艹喃) is that character (`_joined`).
     if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) encoded = this.bySequence(keyOf(this.joined(node)))
+    if (!encoded && Array.isArray(node) && !hasRepetition && !this.spelled.has(key)) {
+      const base = this.baseSurround(node)
+      if (base) encoded = this.bySequence(keyOf(base)) ?? this.bySequence(keyOf(this.joined(base)))
+    }
     if (!encoded && atRoot && typeof node !== 'string' && !hasRepetition && !this.spelled.has(key) && this.rootDescription) encoded = this.rootDescription
     if (atRoot && typeof node !== 'string') {
       const redrawn = [...this.exclude].find(ch => this.sequenceOf(ch) === key)
@@ -9254,6 +9258,14 @@ export class Composer {
     return mapOperands(tree, child => this.normalizeRequestedEnclosures(child))
   }
 
+  /** Base-normalized surround `[op, outerBase, inner]` when an IVS or compatibility outer is split. */
+  baseSurround(node) {
+    if (!Array.isArray(node) || node.length !== 3 || node.note || node.ga || typeof node[1] !== 'string') return null
+    const outerBase = (variantBase(node[1]) ?? node[1]).normalize('NFC')
+    if (outerBase === node[1] || !this.splitEnclosure(node)) return null
+    return [node[0], outerBase, node[2]]
+  }
+
   /** Layout and first inner leaf for two-part descriptions with a disconnected outer part. */
   splitEnclosure(node) {
     if (!Array.isArray(node) || node.length !== 3) return null
@@ -9286,17 +9298,18 @@ export class Composer {
     if (op === '⿸' && keyOf(outer) === '⿰𠦝𠆢') return { tree: ['⿰', '𠦝', ['⿱', '𠆢', inner]], innerIndex: 2 }
     if (op === '⿶' && keyOf(outer) === '⿱⿰弓弓鬲') return { tree: ['⿱', ['⿲', '弓', inner, '弓'], '鬲'], innerIndex: 1 }
     if (op === '⿹' && keyOf(outer) === '⿰⿳士冖一殳') return { tree: ['⿰', ['⿱', ['⿳', '士', '冖', '一'], inner], '殳'], innerIndex: 3 }
-    if (op === '⿴' && (outer === '林' || keyOf(outer) === '⿰木木')) return { tree: ['⿲', '木', inner, '木'], innerIndex: 1 }
+    const outerBase = typeof outer === 'string' ? (variantBase(outer) ?? outer).normalize('NFC') : null
+    if (op === '⿴' && (outerBase === '林' || keyOf(outer) === '⿰木木')) return { tree: ['⿲', '木', inner, '木'], innerIndex: 1 }
     const sides = { 行: ['彳', '亍'], 弜: ['弓', '弓'], 玨: ['𤣩', '王'], 辡: ['辛', '辛'], 雔: ['隹', '隹'] }
-    if (op === '⿴' && Object.hasOwn(sides, outer)) return { tree: ['⿲', sides[outer][0], inner, sides[outer][1]], innerIndex: 1 }
-    if (op === '⿴' && outer === '衣') return { tree: ['⿳', '亠', inner, '𧘇'], innerIndex: 1 }
-    if (op === '⿸' && outer === '𭤨') return { tree: ['⿰', '方', ['⿱', '𠂉', inner]], innerIndex: 2 }
-    if (op === '⿴' && (outer === '𨺅' || keyOf(outer) === '⿰𨸏⿾𨸏')) return { tree: ['⿲', '𨸏', inner, ['⿾', '𨸏']], innerIndex: 1 }
-    if (op === '⿹' && outer === '頃') return { tree: ['⿰', ['⿱', '匕', inner], '頁'], innerIndex: 1 }
+    if (op === '⿴' && outerBase && Object.hasOwn(sides, outerBase)) return { tree: ['⿲', sides[outerBase][0], inner, sides[outerBase][1]], innerIndex: 1 }
+    if (op === '⿴' && outerBase === '衣') return { tree: ['⿳', '亠', inner, '𧘇'], innerIndex: 1 }
+    if (op === '⿸' && outerBase === '𭤨') return { tree: ['⿰', '方', ['⿱', '𠂉', inner]], innerIndex: 2 }
+    if (op === '⿴' && (outerBase === '𨺅' || keyOf(outer) === '⿰𨸏⿾𨸏')) return { tree: ['⿲', '𨸏', inner, ['⿾', '𨸏']], innerIndex: 1 }
+    if (op === '⿹' && outerBase === '頃') return { tree: ['⿰', ['⿱', '匕', inner], '頁'], innerIndex: 1 }
     if (op === '⿴' && ['⿰⿱口口⿱口口', '⿱⿰口口⿰口口'].includes(keyOf(outer))) {
       return { tree: ['⿳', ['⿰', '口', '口'], inner, ['⿰', '口', '口']], innerIndex: 2 }
     }
-    if (op === '⿴' && outer === '㗊') return { tree: ['⿳', '吅', inner, '吅'], innerIndex: 1 }
+    if (op === '⿴' && outerBase === '㗊') return { tree: ['⿳', '吅', inner, '吅'], innerIndex: 1 }
     if (op === '⿸' && outer === '倝') return { tree: ['⿰', '𠦝', ['⿱', '𠆢', inner]], innerIndex: 2 }
     if (op === '⿶' && outer === '𩰲') return { tree: ['⿱', ['⿲', '弓', inner, '弓'], '鬲'], innerIndex: 1 }
     // 𲻋 is the frame of 興 without what it holds: 𦥑 over 一 over 八. What it encloses stands between

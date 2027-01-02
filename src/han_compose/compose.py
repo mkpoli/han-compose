@@ -589,7 +589,7 @@ def _selector(char: str) -> bool:
 
 
 def _variant_base(key: object) -> str | None:
-    """The base character of a variation sequence (`屮󠄀` -> `屮`), or None."""
+    """The base character of a variation sequence (`衣󠄁` -> `衣`), or None."""
     if isinstance(key, str) and len(key) == 2 and _selector(key[1]):
         return key[0]
     return None
@@ -5221,6 +5221,15 @@ class Composer:
         rebuilt = renoded(node, (self._normalize_requested_enclosures(child) for child in node[1:]))
         return self._requested_enclosure(rebuilt)
 
+    def _base_surround(self, node: Node) -> Node | None:
+        """Base-normalized surround `(op, outer_base, inner)` when an IVS or compatibility outer is split."""
+        if type(node) is not tuple or len(node) != 3 or not isinstance(node[1], str):
+            return None
+        outer_base = unicodedata.normalize("NFC", _variant_base(node[1]) or node[1])
+        if outer_base == node[1] or self._respelled(node) == node:
+            return None
+        return (node[0], outer_base, node[2])
+
     def _respelled(self, node: Node) -> Node:
         """Rendering layout for a part under a character that is itself drawn under a corner (原 in
         愿, 庚 in 賡): the character's inner part stacked above the new one, both under its corner
@@ -5244,8 +5253,6 @@ class Composer:
             op, outer, inner = node
             if op == "⿵" and key(outer) == "⿲彳⿱山一攵":
                 return ("⿲", "彳", ("⿱", ("⿱", "山", "一"), inner), "攵")
-            if op == "⿴" and (outer == "林" or key(outer) == "⿰木木"):
-                return ("⿲", "木", inner, "木")
             if op == "⿴" and key(outer) == "⿰彳亍":
                 return ('⿲', '彳', inner, '亍')
             if op == "⿴" and key(outer) == "⿰弓弓":
@@ -5268,22 +5275,25 @@ class Composer:
                 return ('⿱', ('⿲', '弓', inner, '弓'), '鬲')
             if op == "⿹" and key(outer) == "⿰⿳士冖一殳":
                 return ('⿰', ('⿱', ('⿳', '士', '冖', '一'), inner), '殳')
+            outer_base = unicodedata.normalize("NFC", _variant_base(outer) or outer) if isinstance(outer, str) else None
+            if op == "⿴" and (outer_base == "林" or key(outer) == "⿰木木"):
+                return ("⿲", "木", inner, "木")
             sides = {"行": ("彳", "亍"), "弜": ("弓", "弓"), "玨": ("𤣩", "王"),
                      "辡": ("辛", "辛"), "雔": ("隹", "隹")}
-            if op == "⿴" and isinstance(outer, str) and outer in sides:
-                left, right = sides[outer]
+            if op == "⿴" and outer_base in sides:
+                left, right = sides[outer_base]
                 return ("⿲", left, inner, right)
-            if (op, outer) == ("⿴", "衣"):
+            if (op, outer_base) == ("⿴", "衣"):
                 return ("⿳", "亠", inner, "𧘇")
-            if (op, outer) == ("⿸", "𭤨"):
+            if (op, outer_base) == ("⿸", "𭤨"):
                 return ("⿰", "方", ("⿱", "𠂉", inner))
-            if op == "⿴" and (outer == "𨺅" or key(outer) == "⿰𨸏⿾𨸏"):
+            if op == "⿴" and (outer_base == "𨺅" or key(outer) == "⿰𨸏⿾𨸏"):
                 return ("⿲", "𨸏", inner, ("⿾", "𨸏"))
-            if (op, outer) == ("⿹", "頃"):
+            if (op, outer_base) == ("⿹", "頃"):
                 return ("⿰", ("⿱", "匕", inner), "頁")
             if op == "⿴" and key(outer) in ("⿰⿱口口⿱口口", "⿱⿰口口⿰口口"):
                 return ("⿳", ("⿰", "口", "口"), inner, ("⿰", "口", "口"))
-            if (op, outer) == ("⿴", "㗊"):
+            if (op, outer_base) == ("⿴", "㗊"):
                 return ("⿳", "吅", inner, "吅")
             if (op, outer) == ("⿸", "倝"):
                 return ("⿰", "𠦝", ("⿱", "𠆢", inner))
@@ -6515,6 +6525,10 @@ class Composer:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
             # sequence is ⿱艹喃) is that character.
             encoded = self.by_sequence.get(key(self._joined(node)))
+        if encoded is None and type(node) is tuple and key(node) not in self.spelled:
+            base = self._base_surround(node)
+            if base is not None:
+                encoded = self.by_sequence.get(key(base)) or self.by_sequence.get(key(self._joined(base)))
         if at_root and not isinstance(node, str):
             # Characters sharing a sequence (申 由 甲 are all ⿻日丨): the one redrawn is the one
             # excluded, never another that happens to have the same sequence.
