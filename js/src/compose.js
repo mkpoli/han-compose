@@ -5637,11 +5637,13 @@ export class Composer {
         && (node[1] === '厂' || node[1] === '疒' || node[1] === '广')
         && typeof node[2] === 'string' && parts.length === 2
         && parts[1].origin === `glyph ${node[2]}` && typeof this.rec?.(node[2])?.os === 'number') {
-      const oy0 = parts[0].target[1]
+      const oy0 = parts[0].target[1], oh = parts[0].target[3] - oy0
       const [ix0, iy0, ix1, iy1] = parts[1].target
-      if (iy0 < oy0 - 8) {
-        const shift = (oy0 - 8) - iy0
-        parts[1] = { ...parts[1], target: fitted(parts[1].part.box, [ix0, oy0 - 8, ix1, iy1 + shift * 0.35], this.C.STRETCH) }
+      const roof = oy0 + (node[1] === '厂' ? 0.80 : 0.72) * oh
+      const newY0 = Math.max(iy0, oy0 - 8)
+      const newY1 = Math.min(roof, Math.max(iy1 + (newY0 - iy0), iy1))
+      if (newY0 !== iy0 || newY1 !== iy1) {
+        parts[1] = { ...parts[1], target: fitted(parts[1].part.box, [ix0, newY0, ix1, newY1], this.C.STRETCH) }
       }
     }
     return parts

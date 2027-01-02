@@ -6259,10 +6259,13 @@ class Composer:
             entry = _regular_latin().get(node[2])
             if entry is not None and entry[0] is parts[1].part:
                 oy0 = parts[0].target[1]
+                oh = parts[0].target[3] - oy0
                 ix0, iy0, ix1, iy1 = parts[1].target
-                if iy0 < oy0 - 8.0:
-                    shift = (oy0 - 8.0) - iy0
-                    parts[1] = replace(parts[1], target=fitted(parts[1].part.box, (ix0, oy0 - 8.0, ix1, iy1 + shift * 0.35)))
+                roof = oy0 + (0.80 if node[1] == "厂" else 0.72) * oh
+                new_y0 = max(iy0, oy0 - 8.0)
+                new_y1 = min(roof, max(iy1 + (new_y0 - iy0), iy1))
+                if new_y0 != iy0 or new_y1 != iy1:
+                    parts[1] = replace(parts[1], target=fitted(parts[1].part.box, (ix0, new_y0, ix1, new_y1)))
         return parts
 
     def _lone_dot(self, dot: Placed, own: Part, char: str, region: Box) -> Placed:
