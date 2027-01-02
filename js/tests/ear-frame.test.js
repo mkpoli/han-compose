@@ -111,3 +111,56 @@ it('draws 一 in ⿹耳一 as rising 提 (㇀) when ㇀ is available', async () 
   const drawn = await compose(source, '⿹耳一', { fontStyle: 'fangsong' })
   expect(drawn.origins).toContain('glyph ㇀')
 })
+
+it('prefers a native left-radical 耳 host cut (with rising 提) when available and respects exclude', async () => {
+  const erBoxes = [
+    [65, 705, 938, 780],
+    [255, 490, 735, 560],
+    [255, 270, 735, 340],
+    [50, 120, 820, 210],
+    [220, 150, 300, 730],
+    [700, -80, 780, 730],
+  ]
+  const er = character('耳', erBoxes)
+  const host = character('職', erBoxes)
+  const yi = character('一', [[50, 380, 950, 460]])
+  const ti = character('㇀', [[120, 240, 820, 500]])
+  const hostEntry = { h: '職', r: 0, v: 1, d: 0, c: { k: [0, 1, 2, 3, 4, 5], b: [50, -80, 938, 780] } }
+  const map = {
+    ...files,
+    ...shards('g', Object.entries({ ...records, 耳: er, 職: host, 一: yi, '㇀': ti })),
+    ...shards('p', [['L\t耳', [hostEntry]]]),
+  }
+  const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+  const drawn = await compose(source, '⿹耳一', { fontStyle: 'sans' })
+  expect(drawn.origins).toEqual(['host 職', 'glyph ㇀'])
+  const excluded = await compose(source, '⿹耳一', { fontStyle: 'sans', exclude: ['職'] })
+  expect(excluded.origins).toEqual(['glyph 耳', 'glyph ㇀'])
+})
+
+it('skips missing host shards to try the next L-host and refuses foreign ㇀ fallback', async () => {
+  const erBoxes = [
+    [65, 705, 938, 780],
+    [255, 490, 735, 560],
+    [255, 270, 735, 340],
+    [50, 120, 820, 210],
+    [220, 150, 300, 730],
+    [700, -80, 780, 730],
+  ]
+  const er = character('耳', erBoxes)
+  const fallbackHost = character('聯', erBoxes)
+  const yi = character('一', [[50, 380, 950, 460]])
+  const foreignTi = character('㇀', [[120, 240, 820, 500]])
+  foreignTi.G.v = 0
+  const missingEntry = { h: '職', r: 0, v: 1, d: 0, c: { k: [0, 1, 2, 3, 4, 5], b: [50, -80, 938, 780] } }
+  const validEntry = { h: '聯', r: 1, v: 1, d: 0, c: { k: [0, 1, 2, 3, 4, 5], b: [50, -80, 938, 780] } }
+  const map = {
+    ...files,
+    ...shards('g', Object.entries({ ...records, 耳: er, 聯: fallbackHost, 一: yi, '㇀': foreignTi })),
+    ...shards('p', [['L\t耳', [missingEntry, validEntry]]]),
+  }
+  const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+  const drawn = await compose(source, '⿹耳一', { fontStyle: 'serif' })
+  // 職 shard is absent so 聯 is chosen; foreign ㇀ (v: 0) is rejected so native 一 stays.
+  expect(drawn.origins).toEqual(['host 聯', 'glyph 一'])
+})

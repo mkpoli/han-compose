@@ -11560,15 +11560,39 @@ export class Composer {
     return [...outer, ...inner]
   }
 
-  /** Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): raise 耳's upper body
-   *  when ㇀ sits too low, and seat the enclosed part in the lower-left pocket under ㇀ and left
-   *  of 耳's descending right stem. */
+  /** Native left-radical 耳 cut (from 職/聯/聰/恥/取/耶/…) whose bottom stroke is a rising 提. */
+  earHost(region) {
+    if (!this.hosted) return null
+    const entries = this.hostsOf('耳', 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
+    if (!entries.length) return null
+    const preferred = ['職', '聯', '聰', '恥', '取', '聆', '聘', '聊', '耽', '耶', '耴']
+    const byChar = new Map()
+    for (const h of entries) if (!byChar.has(h.h)) byChar.set(h.h, h)
+    const order = [...preferred.filter(ch => byChar.has(ch)), ...[...byChar.keys()].filter(ch => !preferred.includes(ch))]
+    for (const ch of order.slice(0, 16)) {
+      const h = byChar.get(ch)
+      if (!this.cutOf(h)) continue
+      const piece = this.pieceOf(h)
+      if (!piece?.contours?.length) {
+        if (this.data.pending?.(ch)) return null
+        continue
+      }
+      return this.place(piece, region, this.ink('耳'), `host ${ch}`)
+    }
+    return null
+  }
+
+  /** Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native left-radical
+   *  耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too low, and seat
+   *  the enclosed part in the lower-left pocket under ㇀ and left of 耳's descending right stem. */
   earFrame(children, region) {
     if (typeof children[0] !== 'string' || children[0] !== '耳' || this.excluded('耳') || this.partial) return null
-    const outer = this.node(children[0], region)
-    // Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀).
+    const hostEar = this.earHost(region)
+    let outer = hostEar ? [hostEar] : this.node(children[0], region)
+    // Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀),
+    // using only the face's own ㇀ or a native stroke-donor cut (never a foreign fallback).
     let innerNode = children[1]
-    if ((innerNode === '一' || innerNode === '㇐') && !this.excluded('㇀')) {
+    if ((innerNode === '一' || innerNode === '㇐') && !this.excluded('㇀') && (this.own('㇀') || this.cutStroke('㇀'))) {
       try {
         if (this.node('㇀', region).length) innerNode = '㇀'
       } catch {}
@@ -11579,7 +11603,12 @@ export class Composer {
       Math.max(probe[0].source[2] - probe[0].source[0], 1)
       / Math.max(probe[0].source[3] - probe[0].source[1], 1) >= 1.5
     ))
-    const pocket = earPocket(groupRings(outer), flat ? POCKET_FLOOR_FLAT : POCKET_FLOOR)
+    const floor = flat ? POCKET_FLOOR_FLAT : POCKET_FLOOR
+    let pocket = earPocket(groupRings(outer), floor)
+    if (!pocket && hostEar) {
+      outer = this.node(children[0], region)
+      pocket = earPocket(groupRings(outer), floor)
+    }
     if (!pocket) return null
     if (pocket.lifted) {
       for (const part of outer) {

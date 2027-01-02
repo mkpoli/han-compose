@@ -9864,17 +9864,46 @@ class Composer:
             part.target, part.lighter = mapped(part.target, box, wide), HELD_STROKE
         return outer + inner
 
+    def _ear_host(self, region: Box) -> Placed | None:
+        """Native left-radical 耳 cut (from 職/聯/聰/恥/取/耶/…) whose bottom stroke is a rising 提."""
+        if not self.hosted:
+            return None
+        hosts, _ = self._index
+        entries = hosts.get(("L", "耳"), [])
+        if not entries:
+            return None
+        preferred = ("職", "聯", "聰", "恥", "取", "聆", "聘", "聊", "耽", "耶", "耴")
+        by_char: dict[str, tuple] = {}
+        for char, tree, path, i in entries:
+            if not path and char not in by_char and char not in self.exclude and self.font.own(char):
+                by_char[char] = (tree, path, i)
+        order = [ch for ch in preferred if ch in by_char] + [ch for ch in by_char if ch not in preferred]
+        for char in order[:16]:
+            tree, path, i = by_char[char]
+            found = self._host_node(char, tree, path)
+            if found is None or i >= len(found.pieces):
+                continue
+            piece = found.pieces[i]
+            if not piece.contours:
+                continue
+            return self._place(piece, region, self.ink("耳"), f"host {char}")
+        return None
+
     def _ear_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
-        """Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): raise 耳's upper body
-        when ㇀ sits too low, and seat the enclosed part in the lower-left pocket under ㇀ and left
-        of 耳's descending right stem."""
+        """Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native
+        left-radical 耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too
+        low, and seat the enclosed part in the lower-left pocket under ㇀ and left of 耳's descending
+        right stem."""
         if not isinstance(children[0], str) or children[0] != "耳" or "耳" in self.exclude:
             return None
-        outer = self._node(children[0], region)
+        host_ear = self._ear_host(region)
+        outer = [host_ear] if host_ear is not None else self._node(children[0], region)
         drawn = [part.contours() for part in outer]
-        # Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀).
+        # Native ⿹耳一 (e.g. ⿰⿹耳一⿱𢆶心, cf. 聽's 𤣩 and 𨞟's 工) writes the bottom bar as a rising 提 (㇀),
+        # using only the face's own ㇀ or a native stroke-donor cut (never a foreign fallback).
         inner_node: Node = children[1]
-        if isinstance(inner_node, str) and inner_node in ("一", "㇐") and "㇀" not in self.exclude:
+        if (isinstance(inner_node, str) and inner_node in ("一", "㇐")
+                and "㇀" not in self.exclude and self._rising_stroke() is not None):
             try:
                 if self._node("㇀", region):
                     inner_node = "㇀"
@@ -9888,10 +9917,18 @@ class Composer:
             / max(probe[0].source[3] - probe[0].source[1], 1.0)
             >= 1.5
         )
+        floor = POCKET_FLOOR_FLAT if flat else POCKET_FLOOR
         pocket = ear_pocket(
             [ring for part, points in zip(outer, drawn) for ring in _rings(part.part.contours, points)],
-            floor=POCKET_FLOOR_FLAT if flat else POCKET_FLOOR,
+            floor=floor,
         )
+        if pocket is None and host_ear is not None:
+            outer = self._node(children[0], region)
+            drawn = [part.contours() for part in outer]
+            pocket = ear_pocket(
+                [ring for part, points in zip(outer, drawn) for ring in _rings(part.part.contours, points)],
+                floor=floor,
+            )
         if pocket is None:
             return None
         if pocket.lifted:

@@ -73,12 +73,12 @@ export function earPocket(rings, floor = POCKET_FLOOR) {
   for (const [a, b] of stemRuns) { stemL = Math.min(stemL, a); stemR = Math.max(stemR, b) }
   const stemW = Math.max(stemR - stemL, 0.04 * w)
 
-  // Scan vertically to the left of the right stem to find the underside of ㇀.
-  const scanX0 = x0 + 0.10 * w, scanX1 = stemL - 0.05 * w
+  // Scan vertically across the full left span to the descending right stem to find the underside of ㇀.
+  const scanX0 = x0, scanX1 = stemL - 0.05 * w
   if (scanX1 <= scanX0) return null
   let tiMin = Infinity
-  for (let k = 0; k < 12; k++) {
-    const x = scanX0 + (scanX1 - scanX0) * k / 11
+  for (let k = 0; k < 16; k++) {
+    const x = scanX0 + (scanX1 - scanX0) * k / 15
     const col = runs(rings, 1, x)
     if (col.length) tiMin = Math.min(tiMin, col[0][0])
   }

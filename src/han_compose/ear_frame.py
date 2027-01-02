@@ -65,14 +65,14 @@ def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR) -> EarPocke
     stem_r = max(r[1] for r in stem_runs)
     stem_w = max(stem_r - stem_l, 0.04 * w)
 
-    # Scan vertically to the left of the right stem to find the underside of ㇀.
-    scan_x0 = x0 + 0.10 * w
+    # Scan vertically across the full left span to the descending right stem to find the underside of ㇀.
+    scan_x0 = x0
     scan_x1 = stem_l - 0.05 * w
     if scan_x1 <= scan_x0:
         return None
     lows = []
-    for k in range(12):
-        x = scan_x0 + (scan_x1 - scan_x0) * k / 11
+    for k in range(16):
+        x = scan_x0 + (scan_x1 - scan_x0) * k / 15
         col = _runs(rings, 1, x)
         # Ignore any stray tiny noise below y0; take the lowest ink run at this x.
         if col:
