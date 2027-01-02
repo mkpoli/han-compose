@@ -6024,6 +6024,141 @@ class Composer:
         return (char in self.exclude or "冒" in self.exclude
                 or (self._style_name == "pen-writing" and "二" in self.exclude))
 
+    def _chuo_variant_glyph(self, char: str) -> Part | None:
+        """Build native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) from the face's own 辶/⻌
+        (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched
+        non-Kai codepoint (Regular), or draws ⻎ as a single-bend ⻌ clone (Pen Writing)."""
+        if char not in self._CHUO_VARIANTS or char in self.exclude:
+            return None
+        override = self._style_name == "regular" or (self._style_name == "pen-writing" and char == "⻎")
+        if not override and self.font.own(char):
+            return None
+        base_char = "⻌" if (self._style_name == "pen-writing" and char == "⻎"
+                           and "⻌" not in self.exclude and self.font.own("⻌")) else "辶"
+        if base_char in self.exclude or not self.font.own(base_char):
+            return None
+        g_chuo = self.font.glyph(base_char)
+        if g_chuo is None or len(g_chuo.contours) < 2:
+            return None
+        if char == "⻌":
+            return g_chuo
+
+        def _shift(c: Contour, dx: float, dy: float, sx: float = 1.0, sy: float = 1.0, ox: float = 0.0, oy: float = 0.0) -> Contour:
+            def _xf(pts: np.ndarray) -> np.ndarray:
+                out = pts.copy()
+                out[:, 0] = ox + (out[:, 0] - ox) * sx + dx
+                out[:, 1] = oy + (out[:, 1] - oy) * sy + dy
+                return out
+            width = (c.width[0] * sx, c.width[1] * sy) if c.width is not None else None
+            scaled = (c.scaled[0] * sx, c.scaled[1] * sy)
+            return replace(c, light=_xf(c.light), heavy=_xf(c.heavy), width=width, scaled=scaled, upright=None)
+
+        dot = min(g_chuo.contours, key=lambda c: c.box[2] - c.box[0])
+        body_contours = [c for c in g_chuo.contours if c is not dot]
+        bx0 = min(c.box[0] for c in body_contours)
+        by0 = min(c.box[1] for c in body_contours)
+        bx1 = max(c.box[2] for c in body_contours)
+        dx0, dy0, dx1, dy1 = dot.box
+        dw, dh = dx1 - dx0, dy1 - dy0
+        if char == "⻍":
+            gap = max(dh * 0.25, 34.0)
+            body_scaled = [_shift(c, 0.0, 0.0, 1.0, 0.90, bx0, by0) for c in body_contours]
+            sby1 = max(c.box[3] for c in body_scaled)
+            dcx, dcy = (dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0
+            low_dot = _shift(dot, -dw * 0.20, (sby1 + gap * 0.9) - dy0, 0.94, 0.94, dcx, dcy)
+            hi_dot = _shift(dot, dw * 0.12, (low_dot.box[3] + gap * 0.85) - dy0, 0.94, 0.94, dcx, dcy)
+            return Part([hi_dot, low_dot, *body_scaled])
+        if char == "⻎":
+            # Prefer the enclosing 廴 contour from native 建 (already shaped to wrap an inner
+            # component with authentic brush curvature and baseline sweep), falling back to 廴.
+            yin_contours: list[Contour] | None = None
+            yin_box: Box | None = None
+            if "建" not in self.exclude and self.font.own("建"):
+                g_jian = self.font.glyph("建")
+                if g_jian is not None and g_jian.contours:
+                    jx0, jy0, jx1, _ = g_jian.box
+                    jw = max(jx1 - jx0, 1.0)
+                    cands = [
+                        c for c in g_jian.contours
+                        if (c.box[2] - c.box[0]) >= 0.78 * jw and c.box[0] <= jx0 + 50.0 and c.box[1] <= jy0 + 50.0
+                    ]
+                    if cands:
+                        best = max(cands, key=lambda c: c.box[2] - c.box[0])
+                        yin_contours = [best]
+                        yin_box = best.box
+            if yin_contours is None or yin_box is None:
+                if "廴" in self.exclude or not self.font.own("廴"):
+                    return None
+                g_yin = self.font.glyph("廴")
+                if g_yin is None or not g_yin.contours:
+                    return None
+                yin_contours = list(g_yin.contours)
+                yin_box = g_yin.box
+            yx0, yy0, yx1, yy1 = yin_box
+            yw, yh = max(yx1 - yx0, 1.0), max(yy1 - yy0, 1.0)
+            bw = bx1 - bx0
+            dot_lift = max(dh * 0.20, 24.0)
+            gap = max(dh * 0.30, 42.0)
+            target_y1 = (dy0 + dot_lift) - gap
+            target_h = max(target_y1 - by0, 1.0)
+            sx = bw / yw
+            sy = min(1.0, target_h / yh)
+            def _trim_yin_left_overshoot(sc: Contour) -> Contour:
+                """Trim the left-crossing overshoot peninsula of 建/廴 so ⻎'s lower-left joins cleanly without crossing over."""
+                if not sc.ops or len(sc.light) == 0:
+                    return sc
+                sbx0, sby0, sbx1, sby1 = sc.box
+                sbw, sbh = max(sbx1 - sbx0, 1.0), max(sby1 - sby0, 1.0)
+                spans = []
+                off = 0
+                for oi, op in enumerate(sc.ops):
+                    n = op[1] if isinstance(op, tuple) else (0 if op == "Z" else 1)
+                    p0, p1 = off, off + n
+                    off = p1
+                    if n > 0:
+                        seg = sc.light[p0:p1]
+                        xmin = float(seg[:, 0].min())
+                        ymid = float((seg[:, 1].min() + seg[:, 1].max()) / 2.0)
+                        ex, ey = float(seg[-1, 0]), float(seg[-1, 1])
+                        spans.append((oi, p0, p1, xmin, ymid, ex, ey))
+                best_idx, best_x = -1, float("inf")
+                for si in range(1, len(spans)):
+                    _, _, _, xmin, ymid, _, _ = spans[si]
+                    if sby0 + 0.20 * sbh <= ymid <= sby0 + 0.48 * sbh and xmin < sbx0 + 0.10 * sbw and xmin < best_x:
+                        best_x = xmin
+                        best_idx = si
+                if best_idx > 0:
+                    def _in_band(s: tuple) -> bool:
+                        return s[5] < sbx0 + 0.16 * sbw and sby0 + 0.18 * sbh <= s[6] <= sby0 + 0.50 * sbh
+                    start = best_idx
+                    while start > 1 and _in_band(spans[start - 1]):
+                        start -= 1
+                    end = best_idx
+                    while end + 1 < len(spans) and _in_band(spans[end]):
+                        end += 1
+                    entry, exit_s = spans[start - 1], spans[end]
+                    if (start > 0 and end > start and end < len(spans)
+                            and entry[5] >= sbx0 + 0.15 * sbw and exit_s[5] >= sbx0 + 0.15 * sbw
+                            and abs(entry[6] - exit_s[6]) <= 0.14 * sbh and abs(entry[5] - exit_s[5]) <= 0.10 * sbw):
+                        first_op, last_op = spans[start][0], spans[end][0]
+                        cut_p0, exit_end = spans[start][1], spans[end][2]
+                        new_ops = [*sc.ops[:first_op], ("lineTo", 1, False), *sc.ops[last_op + 1:]]
+                        new_light = np.vstack([sc.light[:cut_p0], sc.light[exit_end - 1:exit_end], sc.light[exit_end:]])
+                        new_heavy = np.vstack([sc.heavy[:cut_p0], sc.heavy[exit_end - 1:exit_end], sc.heavy[exit_end:]])
+                        return replace(sc, ops=new_ops, light=new_light, heavy=new_heavy, upright=None)
+                return sc
+
+            yin_shaped = [_trim_yin_left_overshoot(_shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0)) for c in yin_contours]
+            # Align the dot horizontally over the upper double-bend of the shaped 廴.
+            scaled_top_y = by0 + yh * sy
+            top_cut = by0 + 0.72 * (scaled_top_y - by0)
+            top_xs = [float(x) for c in yin_shaped for x, y in c.light.tolist() if y >= top_cut]
+            dcx, dcy = (dx0 + dx1) / 2.0, (dy0 + dy1) / 2.0
+            dot_dx = max(-0.35 * dw, min(0.35 * dw, (min(top_xs) + max(top_xs)) / 2.0 - dcx)) if top_xs else 0.0
+            hi_dot = _shift(dot, dot_dx, dot_lift, 0.96, 0.96, dcx, dcy)
+            return Part([hi_dot, *yin_shaped])
+        return None
+
     def _leaf_glyph(self, char: str) -> Part | None:
         """The outline a single character is drawn with (`js/`'s `drawnGlyph`): a stroke the face lacks
         comes from a donor in the face itself (◝ from its 〇) before another font's glyph."""
@@ -6040,6 +6175,8 @@ class Composer:
                     or (self._style_name != "fangsong" and self._excludes_leaf("幵"))
                     or (takes_foot and self._excludes_leaf("开"))):
                 return None
+        if char in self._CHUO_VARIANTS and (chuo := self._chuo_variant_glyph(char)) is not None:
+            return chuo
         if char == "𮝾" and (native := self._native_2e77e()) is not None:
             return native
         if char == "円" and (yen := self._yen_glyph()) is not None:
@@ -6748,7 +6885,11 @@ class Composer:
                   max(p.target[2] for p in placed), max(p.target[3] for p in placed))
         return mapped(share, (0.0, 0.0, 1.0, 1.0), around)
 
+    _CHUO_VARIANTS = frozenset(("⻌", "⻍", "⻎"))
+
     def _enclosed_share(self, op: str, outer: str) -> Box | None:
+        if op == "⿺" and outer in self._CHUO_VARIANTS and not self._written_round.get((op, outer)):
+            return self._enclosed_share(op, "辶")
         found = self._enclosed_shares.get((op, outer), False)
         if found is not False and not self.exclude:
             return found
@@ -6772,6 +6913,8 @@ class Composer:
             # The outer quartile of each edge: one character's stray stroke (勿's 丿 past 勹's foot)
             # widens no room, and the room is no smaller than most of these characters use.
             share = tuple(float(np.percentile([r[k] for r in rooms], 25 if k < 2 else 75)) for k in range(4))
+        if share is None and op == "⿺" and outer in self._CHUO_VARIANTS:
+            share = self._enclosed_share(op, "辶")
         if not self.exclude:
             self._enclosed_shares[(op, outer)] = share
         return share
@@ -6974,7 +7117,8 @@ class Composer:
             if part is None:
                 if op in ENCLOSE and i == 1:
                     room = None
-                    if outer_hosted and (op == "⿴" or not isinstance(child, str)):
+                    chuo_outer = op == "⿺" and key(children[0]) in self._CHUO_VARIANTS
+                    if (outer_hosted or chuo_outer) and (op == "⿴" or not isinstance(child, str)):
                         # The network places a compound or closed-box part it never saw enclosed by
                         # guess: it stays in the room this enclosing part's own characters give.
                         # Single-character leaves in open enclosures keep their predicted box and
@@ -7001,7 +7145,7 @@ class Composer:
                         groups.append(placed_inner)
                         # The opening already includes stroke clearance from _room.
                         limit = inner_box if undersized or opening is None or _area(opening) <= _area(inner_box) else opening
-                    if outer_hosted and room is not None:
+                    if (outer_hosted or chuo_outer) and room is not None:
                         # The opening reaches wherever no stroke lies; the part stays in its room.
                         limit = box
                     fit_anchor = ((single_cavity[0] + single_cavity[2]) / 2, (single_cavity[1] + single_cavity[3]) / 2) if use_single_cavity else None
@@ -7043,7 +7187,8 @@ class Composer:
                 continue
             drawn, k = part
             source = drawn.pieces[k]
-            if op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph"):
+            if (op == "⿺" and i == 1 and len(groups[0]) == 1 and groups[0][0].origin.startswith("glyph")
+                    and key(children[0]) not in ("辶", *self._CHUO_VARIANTS)):
                 edge = box[0] - FACING[0]
                 swept = _swept_foot(groups[0][0], edge) or _swept(groups[0][0], edge)
                 if swept is not None:
@@ -8495,6 +8640,8 @@ class Composer:
         "⺼": "月",
         "⺾": "艹",
         "⻌": "辶",
+        "⻍": "辶",
+        "⻎": "辶",
         "⻖": "阝",
     }
 

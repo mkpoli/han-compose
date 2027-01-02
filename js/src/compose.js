@@ -1767,8 +1767,9 @@ const HOOKED_BASES = Object.freeze(/** @type {Record<string, string>} */ ({ '&VR
 
 /** Radical-form twins between ids-corpus and han-ids.tsv (e.g. 紋 = ⿰糹文 vs ⿰糸文). */
 const SIBLING_RADICAL_TWINS = /** @type {Record<string, string>} */ ({
-  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻖': '阝',
+  '糹': '糸', '糸': '糹', '訁': '言', '釒': '金', '飠': '食', '⺮': '竹', '⺼': '月', '⺾': '艹', '⻌': '辶', '⻍': '辶', '⻎': '辶', '⻖': '阝',
 })
+const CHUO_VARIANTS = new Set(['⻌', '⻍', '⻎'])
 
 /** @param {any} c @param {number[]} box */
 function isSuiHookContour(c, box) {
@@ -2090,6 +2091,7 @@ export const designedSources = (tree, style = 'sans') => {
           }
         }
       }
+      if (CHUO_VARIANTS.has(node)) { out.add('辶'); out.add('⻌'); out.add('建'); out.add('廴') }
     }
     for (const ch of yenSources(node)) out.add(ch)
     if (style !== 'sans' && style !== 'serif') {
@@ -3956,7 +3958,177 @@ export class Composer {
   /** The glyph a whole character is drawn with: a body the font drew as another shape is replaced
    *  by `BODY_FORMS` where the export carries the glyph that cut was made for. A cut of the glyph
    *  (`pieceOf`) keeps the font's own contours. */
+  /** Native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) synthesized from the face's own 辶/⻌
+   *  (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched non-Kai
+   *  codepoint (Regular), or draws ⻎ as a single-bend ⻌ clone (Pen Writing). @param {string} ch */
+  chuoVariantGlyph(ch) {
+    if (!CHUO_VARIANTS.has(ch) || this.excluded(ch)) return null
+    const override = this.fontStyle === 'regular' || (this.fontStyle === 'pen-writing' && ch === '⻎')
+    if (!override && this.own(ch)) return null
+    const baseChar = this.fontStyle === 'pen-writing' && ch === '⻎' && !this.excluded('⻌') && this.own('⻌')
+      ? '⻌'
+      : '辶'
+    if (this.excluded(baseChar) || !this.own(baseChar)) return null
+    const gChuo = this.glyph(baseChar)
+    if (!gChuo || gChuo.contours.length < 2) return null
+    if (ch === '⻌') return gChuo
+    /** @param {any} c @param {number} dx @param {number} dy @param {number} [sx] @param {number} [sy] @param {number} [ox] @param {number} [oy] */
+    const shift = (c, dx, dy, sx = 1, sy = 1, ox = 0, oy = 0) => {
+      /** @param {Float64Array} pts */
+      const xf = pts => {
+        const out = new Float64Array(pts.length)
+        for (let k = 0; k < pts.length; k += 2) {
+          out[k] = ox + (pts[k] - ox) * sx + dx
+          out[k + 1] = oy + (pts[k + 1] - oy) * sy + dy
+        }
+        return out
+      }
+      const width = c.width ? [c.width[0] * sx, c.width[1] * sy] : c.width
+      const scaled = c.scaled ? [c.scaled[0] * sx, c.scaled[1] * sy] : [sx, sy]
+      return { ...c, light: xf(c.light), heavy: xf(c.heavy), width, scaled }
+    }
+    const boxes = gChuo.contours.map(c => pointsBox(c.light))
+    let dotIdx = 0
+    for (let k = 1; k < boxes.length; k++) {
+      if (boxes[k][2] - boxes[k][0] < boxes[dotIdx][2] - boxes[dotIdx][0]) dotIdx = k
+    }
+    const dot = gChuo.contours[dotIdx], [dx0, dy0, dx1, dy1] = boxes[dotIdx]
+    const bodyContours = gChuo.contours.filter((_, k) => k !== dotIdx)
+    const bodyBoxes = boxes.filter((_, k) => k !== dotIdx)
+    const bx0 = Math.min(...bodyBoxes.map(b => b[0]))
+    const by0 = Math.min(...bodyBoxes.map(b => b[1]))
+    const bx1 = Math.max(...bodyBoxes.map(b => b[2]))
+    const dw = dx1 - dx0, dh = dy1 - dy0
+    if (ch === '⻍') {
+      const gap = Math.max(dh * 0.25, 34)
+      const bodyScaled = bodyContours.map(c => shift(c, 0, 0, 1, 0.90, bx0, by0))
+      const sby1 = Math.max(...bodyScaled.map(c => pointsBox(c.light)[3]))
+      const dcx = (dx0 + dx1) / 2, dcy = (dy0 + dy1) / 2
+      const lowDot = shift(dot, -dw * 0.20, (sby1 + gap * 0.9) - dy0, 0.94, 0.94, dcx, dcy)
+      const lowBox = pointsBox(lowDot.light)
+      const hiDot = shift(dot, dw * 0.12, (lowBox[3] + gap * 0.85) - dy0, 0.94, 0.94, dcx, dcy)
+      return derived(gChuo, [hiDot, lowDot, ...bodyScaled])
+    }
+    if (ch === '⻎') {
+      // Prefer the enclosing 廴 contour from native 建 (already shaped to wrap an inner component
+      // with authentic brush curvature and baseline sweep), falling back to standalone 廴.
+      let yinContours = null
+      let yinBox = null
+      if (!this.excluded('建') && this.own('建')) {
+        const gJian = this.glyph('建')
+        if (gJian?.contours?.length) {
+          const [jx0, jy0, jx1] = gJian.box
+          const jw = Math.max(jx1 - jx0, 1)
+          const cand = gJian.contours
+            .map(c => ({ c, b: pointsBox(c.light) }))
+            .filter(({ b }) => (b[2] - b[0]) >= 0.78 * jw && b[0] <= jx0 + 50 && b[1] <= jy0 + 50)
+            .sort((a, b) => (b.b[2] - b.b[0]) - (a.b[2] - a.b[0]))[0]
+          if (cand) { yinContours = [cand.c]; yinBox = cand.b }
+        }
+      }
+      if (!yinContours) {
+        if (this.excluded('廴') || !this.own('廴')) return null
+        const gYin = this.glyph('廴')
+        if (!gYin || !gYin.contours.length) return null
+        yinContours = gYin.contours
+        yinBox = gYin.box
+      }
+      const [yx0, yy0, yx1, yy1] = yinBox
+      const yw = Math.max(yx1 - yx0, 1), yh = Math.max(yy1 - yy0, 1)
+      const bw = bx1 - bx0
+      const dotLift = Math.max(dh * 0.20, 24)
+      const gap = Math.max(dh * 0.30, 42)
+      const targetY1 = (dy0 + dotLift) - gap
+      const targetH = Math.max(targetY1 - by0, 1)
+      const sx = bw / yw
+      const sy = Math.min(1, targetH / yh)
+      const yinShaped = yinContours.map(c => {
+        const sc = shift(c, bx0 - yx0, by0 - yy0, sx, sy, yx0, yy0)
+        // Trim the left-crossing overshoot peninsula of 建/廴 so ⻎'s lower-left joins cleanly without crossing over.
+        if (!sc.ops?.length) return sc
+        const [sbx0, sby0, sbx1, sby1] = pointsBox(sc.light)
+        const sbw = Math.max(sbx1 - sbx0, 1), sbh = Math.max(sby1 - sby0, 1)
+        const spans = []
+        let off = 0
+        for (let oi = 0; oi < sc.ops.length; oi++) {
+          const op = sc.ops[oi]
+          const n = Array.isArray(op) ? op[1] : (op === 'Z' ? 0 : 1)
+          const p0 = off, p1 = off + n
+          off = p1
+          if (n > 0) {
+            let xmin = Infinity, ymin = Infinity, ymax = -Infinity
+            for (let p = p0; p < p1; p++) {
+              const px = sc.light[2 * p], py = sc.light[2 * p + 1]
+              if (px < xmin) xmin = px
+              if (py < ymin) ymin = py
+              if (py > ymax) ymax = py
+            }
+            const ex = sc.light[2 * (p1 - 1)], ey = sc.light[2 * (p1 - 1) + 1]
+            spans.push({ oi, p0, p1, xmin, ymid: (ymin + ymax) / 2, ex, ey })
+          }
+        }
+        let bestIdx = -1, bestX = Infinity
+        for (let si = 1; si < spans.length; si++) {
+          const s = spans[si]
+          if (s.ymid >= sby0 + 0.20 * sbh && s.ymid <= sby0 + 0.48 * sbh && s.xmin < sbx0 + 0.10 * sbw && s.xmin < bestX) {
+            bestX = s.xmin
+            bestIdx = si
+          }
+        }
+        if (bestIdx > 0) {
+          const inBand = s => s.ex < sbx0 + 0.16 * sbw && s.ey >= sby0 + 0.18 * sbh && s.ey <= sby0 + 0.50 * sbh
+          let start = bestIdx
+          while (start > 1 && inBand(spans[start - 1])) start--
+          let end = bestIdx
+          while (end + 1 < spans.length && inBand(spans[end])) end++
+          const entry = spans[start - 1], exit = spans[end]
+          if (start > 0 && end > start && end < spans.length
+              && entry.ex >= sbx0 + 0.15 * sbw && exit.ex >= sbx0 + 0.15 * sbw
+              && Math.abs(entry.ey - exit.ey) <= 0.14 * sbh && Math.abs(entry.ex - exit.ex) <= 0.10 * sbw) {
+            const firstOp = spans[start].oi, lastOp = spans[end].oi
+            const cutP0 = spans[start].p0, exitEnd = spans[end].p1
+            const newOps = [...sc.ops.slice(0, firstOp), ['L', 1], ...sc.ops.slice(lastOp + 1)]
+            /** @param {Float64Array} arr */
+            const splicePts = arr => {
+              const tailStart = exitEnd * 2
+              const out = new Float64Array(cutP0 * 2 + 2 + (arr.length - tailStart))
+              out.set(arr.subarray(0, cutP0 * 2), 0)
+              out[cutP0 * 2] = arr[(exitEnd - 1) * 2]
+              out[cutP0 * 2 + 1] = arr[(exitEnd - 1) * 2 + 1]
+              out.set(arr.subarray(tailStart), cutP0 * 2 + 2)
+              return out
+            }
+            return { ...sc, ops: newOps, light: splicePts(sc.light), heavy: splicePts(sc.heavy) }
+          }
+        }
+        return sc
+      })
+      // Align the dot horizontally over the upper double-bend of the shaped 廴.
+      const scaledTopY = by0 + yh * sy
+      const topCut = by0 + 0.72 * (scaledTopY - by0)
+      let tx0 = Infinity, tx1 = -Infinity
+      for (const c of yinShaped) {
+        const pts = c.light
+        for (let k = 0; k < pts.length; k += 2) {
+          if (pts[k + 1] >= topCut) {
+            if (pts[k] < tx0) tx0 = pts[k]
+            if (pts[k] > tx1) tx1 = pts[k]
+          }
+        }
+      }
+      const dcx = (dx0 + dx1) / 2, dcy = (dy0 + dy1) / 2
+      const dotDx = tx1 > tx0 ? Math.max(-0.35 * dw, Math.min(0.35 * dw, (tx0 + tx1) / 2 - dcx)) : 0
+      const hiDot = shift(dot, dotDx, dotLift, 0.96, 0.96, dcx, dcy)
+      return derived(gChuo, [hiDot, ...yinShaped])
+    }
+    return null
+  }
+
   drawnGlyph(ch, contain = false) {
+    if (CHUO_VARIANTS.has(ch)) {
+      const chuo = this.chuoVariantGlyph(ch)
+      if (chuo) return chuo
+    }
     if (ch === SI_CHAIN) {
       const glyph = this.formRecord(ch)?.part
       if (glyph) return glyph
@@ -4106,6 +4278,10 @@ export class Composer {
 
   /** Outline length: a glyph's, or for an excluded or glyphless character its sequence's operands'. */
   ink(node, seen = new Set()) {
+    if (typeof node === 'string' && CHUO_VARIANTS.has(node)) {
+      const chuo = this.chuoVariantGlyph(node)
+      if (chuo) return partInk(chuo)
+    }
     const reviewed = this.reviewedMetric(keyOf(node))
     if (reviewed) return partInk(reviewed)
     const form = this.formRecord(keyOf(node))
@@ -10465,6 +10641,14 @@ export class Composer {
         this.fit(groups[0], groups[1], frameOf, stem, C, { room: opening })
         continue
       }
+      // Keep explicit ⻌ (1-dot), ⻍ (2-dot), and ⻎ (double-bend) native instead of collapsing to generic 辶 hosts.
+      if (op === '⿺' && i === 0 && typeof child === 'string' && CHUO_VARIANTS.has(child) && !this.excluded(child)) {
+        const chuo = this.drawnGlyph(child)
+        if (chuo) {
+          groups.push([placed(chuo, chuo.box, fitted(chuo.box, box, C.STRETCH), this.ink(child), `glyph ${child}`)])
+          continue
+        }
+      }
       // Inside a variation sequence, which is drawn from its glyph, a part is set into the opening.
       let part = i === 1 && op in this.ENCLOSE && this.variantRecord(keyOf(children[0])) ? null : this.host(op, i, child, crown && i === 1 ? [['⿱', crown, children[0]]] : [...children.slice(0, i), ...children.slice(i + 1)], box, region === null)
       if (i === 0 && part?.record.left && boxes[1]) part = this.openFrame(op, children, box, boxes[1], frameOf, region === null) ?? part
@@ -10655,7 +10839,8 @@ export class Composer {
           box = [box[0], low, box[2], box[3]]
         }
       }
-      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')) {
+      if (op === '⿺' && i === 1 && groups[0].length === 1 && groups[0][0].origin.startsWith('glyph')
+        && keyOf(children[0]) !== '辶' && !CHUO_VARIANTS.has(keyOf(children[0]))) {
         const tail = this.tailForm(keyOf(children[0]))
         const bareStroke = typeof children[0] === 'string' && /[\u31C0-\u31EF]/.test(children[0])
         const swept = bareStroke ? null : lowerLeftSweep(groups[0][0], box[0] - C.FACING[0], C, tail)
@@ -10758,7 +10943,7 @@ export class Composer {
         }
       }
       if (op === '⿺' && i === 1 && groups[0].every(p => /^(learned|host|teacher) /.test(p.origin))) {
-        const share = this.rooms[`${op}\t${keyOf(children[0])}`]
+        const share = this.enclosedRoomShare(op, children[0])
         const bay = share ? mapped(share, [0, 0, 1, 1], union(groups[0].map(p => p.target))) : outerBay
         if (bay && stretchOf(source.box, bay) <= C.STRETCH) {
           const curCol = this.collide(groups[0], groups[1], frameOf, 64)
@@ -12579,12 +12764,22 @@ export class Composer {
     return this.outlines(child) > 1 && ink[2] - ink[0] <= MIDDLE_FLAT * (ink[3] - ink[1])
   }
 
+  /** @param {string} op @param {any} outer */
+  enclosedRoomShare(op, outer) {
+    const outerKey = keyOf(outer)
+    return this.rooms[`${op}\t${outerKey}`]
+      ?? (op === '⿺' && CHUO_VARIANTS.has(outerKey) ? this.rooms[`${op}\t辶`] : undefined)
+  }
+
   /** `box` brought inside the room the characters written `op` round `outer` give what they enclose,
    *  under an enclosing part cut from a host (`_enclosed_room`); null where the export gives that
    *  part no room or the part is drawn another way. */
   keptRoom(op, outer, drawn, box) {
-    const share = this.rooms[`${op}\t${keyOf(outer)}`]
-    if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin))) return null
+    const outerKey = keyOf(outer)
+    const share = this.enclosedRoomShare(op, outer)
+    const allowGlyph = op === '⿺' && CHUO_VARIANTS.has(outerKey)
+    if (!share || !drawn?.length || !drawn.every(p => /^(learned|host|teacher) /.test(p.origin)
+      || (allowGlyph && p.origin.startsWith('glyph ')))) return null
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
   }
 
