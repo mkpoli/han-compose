@@ -91,3 +91,14 @@ it('balances stacked consonant weights without fixing compound vowels', async ()
   expect(parts[1].fixed).toBeFalsy()        // ᆟ compound vowel left unconstrained
   expect(parts[2].fixed).toBe(true)         // ᄅ consonant balanced directly
 })
+
+it('keeps below-vowel ㅜ bar weight balanced in stacked columns like ⿱구르', async () => {
+  const { Composer } = await import('../src/compose.js')
+  const src = source()
+  await compose(src, '⿱구르')
+  for (const fontStyle of ['sans', 'woodblock', 'pen-writing']) {
+    const c = new Composer(src.store(), { fontStyle })
+    const [, vowel] = c.compose('⿱구르')
+    expect(vowel.weight[1]).toBeLessThanOrEqual(0.1)
+  }
+})

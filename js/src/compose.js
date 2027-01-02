@@ -7439,11 +7439,13 @@ export class Composer {
         // stroke thickness, so size it to match the column's balanced horizontal stroke weight
         // rather than stretching it to the slot height.
         const dot = letter === '\u119e', bar = dense && letter === '\u1173'
-        const height = dot ? Math.min(fw * 0.11, slot * 0.56)
+        const width = dot ? Math.min(fw * 0.11, slot * 0.56) : fw * (tall ? 0.9 : 0.72)
+        const vBox = tall && !dot && !bar ? this.glyph(letter)?.box : null
+        const natVowelH = vBox && vBox[2] > vBox[0] ? (vBox[3] - vBox[1]) * (width / (vBox[2] - vBox[0])) : 0
+        const height = dot ? width
           : bar ? slot * 0.55
-          : tall ? slot * 0.95
+          : tall ? (natVowelH > 0 ? Math.min(slot * 0.95, natVowelH * 1.05) : slot * 0.95)
           : slot * (1 + OVERLAP)
-        const width = dot ? height : fw * (tall ? 0.9 : 0.72)
         const cx = fx0 + fw / 2, cy = top - slot / 2
         const pieces = this.runLeaf(letter, [cx - width / 2, cy - height / 2, cx + width / 2, cy + height / 2])
         if (dot || bar) for (const piece of pieces) piece.fixed = true
@@ -7540,22 +7542,24 @@ export class Composer {
       if (!(bw > 1 && bh > 1)) return [0, 0]
       const N = 64
       const mask = fill(rings(part.contours, pts, 4), N, box)
-      const hRuns = [], vRuns = [], maxRun = Math.floor(N * 0.45)
+      const hRuns = [], vRuns = []
+      const maxRunH = Math.floor(N * 0.45)
+      const maxRunV = Math.floor(N * (bh < 0.45 * bw ? 0.78 : 0.45))
       for (let r = 0; r < N; r++) {
         let run = 0
         for (let c = 0; c < N; c++) {
           if (mask[r * N + c]) run++
-          else if (run > 0) { if (run <= maxRun) hRuns.push(run); run = 0 }
+          else if (run > 0) { if (run <= maxRunH) hRuns.push(run); run = 0 }
         }
-        if (run > 0 && run <= maxRun) hRuns.push(run)
+        if (run > 0 && run <= maxRunH) hRuns.push(run)
       }
       for (let c = 0; c < N; c++) {
         let run = 0
         for (let r = 0; r < N; r++) {
           if (mask[r * N + c]) run++
-          else if (run > 0) { if (run <= maxRun) vRuns.push(run); run = 0 }
+          else if (run > 0) { if (run <= maxRunV) vRuns.push(run); run = 0 }
         }
-        if (run > 0 && run <= maxRun) vRuns.push(run)
+        if (run > 0 && run <= maxRunV) vRuns.push(run)
       }
       const med = arr => { if (!arr.length) return 0; arr.sort((a, b) => a - b); return arr[arr.length >> 1] }
       return [med(hRuns) * bw / N, med(vRuns) * bh / N]
@@ -7593,7 +7597,8 @@ export class Composer {
           goalV = srcV * 0.85
           goalH = srcH * 0.86 * stackHScale
         }
-        const growV = heavyV - srcV, growH = heavyH - srcH
+        const growV = staticFallback && heavyV - srcV <= 2 ? 48 : heavyV - srcV
+        const growH = staticFallback && heavyH - srcH <= 2 ? 48 : heavyH - srcH
         if (Math.abs(growV) <= 2 && Math.abs(growH) <= 2) continue
         const minWx = growV > 2 ? Math.max(-0.65, -0.45 * srcV / growV) : -0.65
         const minWy = growH > 2 ? Math.max(-0.65, -0.45 * srcH / growH) : -0.65
