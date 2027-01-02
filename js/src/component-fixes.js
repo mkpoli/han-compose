@@ -2518,13 +2518,14 @@ export const COMPONENT_FIXES = {
     apply(parts, _composer, region) {
       const stop = partFrom(parts, 'glyph 止'), bar = parts.find(part => part !== stop)
       if (!stop || !bar) return parts
-      const left = region ? Math.min(bar.target[0], region[0] + 0.02 * (region[2] - region[0])) : bar.target[0]
-      const right = region ? Math.max(bar.target[2], region[2] - 0.02 * (region[2] - region[0])) : bar.target[2]
+      const wideBand = region && (region[2] - region[0]) > 1.3 * (region[3] - region[1])
+      const left = wideBand ? Math.min(bar.target[0], region[0] + 0.02 * (region[2] - region[0])) : bar.target[0]
+      const right = wideBand ? Math.max(bar.target[2], region[2] - 0.02 * (region[2] - region[0])) : bar.target[2]
       const barW = right - left
       if (heightOf(bar.target) > 0.2 * barW) return parts
       // Keep 止's base proportional to the widened 一 bar (~88% of bar width) when composed in a wide band.
-      const stopL = region ? Math.min(stop.target[0], left + 0.06 * barW) : stop.target[0]
-      const stopR = region ? Math.max(stop.target[2], right - 0.06 * barW) : stop.target[2]
+      const stopL = wideBand ? Math.min(stop.target[0], left + 0.06 * barW) : stop.target[0]
+      const stopR = wideBand ? Math.max(stop.target[2], right - 0.06 * barW) : stop.target[2]
       const wideStop = stopL !== stop.target[0] || stopR !== stop.target[2]
         ? { ...stop, target: [stopL, stop.target[1], stopR, stop.target[3]] } : stop
       const [, y, , top] = boxOf(wideStop), height = top - y, thickness = heightOf(bar.target)
@@ -2543,44 +2544,6 @@ export const COMPONENT_FIXES = {
         return 0
       })
       return parts.map(part => part === stop ? body : part === bar ? line : part)
-    },
-  },
-  // ⿱㇒⿻一止 (e.g. lower half of 《篇海》 row 70 ⿱畾⿱㇒⿻一止, 𡋨): give ⿻一止 78% of the region height
-  // so 止 is never squished flat, and seat a short steep ㇒ in the top 26% with its foot meeting 止's stem.
-  '⿱㇒⿻一止': {
-    glyphs: { '止': ['0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44', '90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b',
-      '9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e', '54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2',
-      '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4', 'cc19fd50d92b79a72d0e2a51b1e8a9279bb8d4627dea82dd38e16d48618deb9d'] },
-    apply(parts, composer, region) {
-      if (parts.length !== 3) return parts
-      const stop = partFrom(parts, 'glyph 止')
-      if (!stop) return parts
-      const slash = parts[0], bar = parts.find(p => p !== stop && p !== slash)
-      if (!slash || !bar) return parts
-      const box = region ?? [Math.min(bar.target[0], stop.target[0]), stop.target[1], Math.max(bar.target[2], stop.target[2]), Math.max(slash.target[3], stop.target[3])]
-      const [rx0, ry0, rx1, ry1] = box, rh = ry1 - ry0
-      if (rh <= 0) return parts
-      const stopTop = ry0 + 0.78 * rh
-      const stopH = stopTop - ry0
-      const thickness = heightOf(bar.target)
-      const barY = stopTop - 0.33 * stopH
-      const nextStop = { ...stop, target: [stop.target[0], ry0, stop.target[2], stopTop] }
-      const nextBar = { ...bar, target: [bar.target[0], barY - thickness / 2, bar.target[2], barY + thickness / 2] }
-      const layout = stopLayout(nextStop)
-      if (!layout) return parts
-      const [sx] = scaleOf(nextStop)
-      const stemX = nextStop.target[0] + (layout.stem - nextStop.source[0]) * sx
-      const slashH = 0.26 * rh
-      const slashW = Math.min(slashH * 1.45, widthOf(nextBar.target) * 0.28)
-      const glyphChar = !composer?.excluded?.('㇒') && composer?.glyph?.('㇒') ? '㇒'
-        : (!composer?.excluded?.('丿') && composer?.glyph?.('丿') ? '丿' : null)
-      const glyph = glyphChar ? composer.glyph(glyphChar) : null
-      const base = glyph ? placed(glyph, glyph.box, slash.target, composer.ink(glyphChar), `glyph ${glyphChar}`) : slash
-      const nextSlash = {
-        ...base,
-        target: [stemX - 0.35 * slashW, stopTop - 0.04 * rh, stemX + 0.65 * slashW, ry1],
-      }
-      return parts.map(p => p === slash ? nextSlash : p === stop ? nextStop : p === bar ? nextBar : p)
     },
   },
   // ⿻屮一 as 𦫹 and 𮡩 draw it: the 一 crosses the stem below 屮's base, 38% of the way from the
@@ -2942,9 +2905,7 @@ function matches(fix, composer) {
 /** `parts`, with the correction a description carries applied where the outlines are the ones it
  *  was read against. */
 export function componentFix(sequence, parts, composer, region = composer.face) {
-  const key = sequence === '⿻㇐止' ? '⿻一止'
-    : (sequence === '⿱丿⿻一止' || sequence === '⿱㇒⿻㇐止' || sequence === '⿱丿⿻㇐止') ? '⿱㇒⿻一止' : sequence
-  const fix = COMPONENT_FIXES[key]
+  const fix = COMPONENT_FIXES[sequence === '⿻㇐止' ? '⿻一止' : sequence]
   if (!fix || !matches(fix, composer)) return parts
   if (composer.ruleOn && !composer.ruleOn('component-fixes', `component-fixes:${sequence}`)) return parts
   return fix.apply(parts, composer, region)

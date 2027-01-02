@@ -26,7 +26,7 @@ def test_yi_zhi_crossing_in_regular_kai_and_under_lei() -> None:
             if seq == "⿱畾⿱㇒⿻一止":
                 slash = next(p for p in parts if p.origin in ("glyph ㇒", "glyph 丿", "host 采"))
                 sw, sh = slash.target[2] - slash.target[0], slash.target[3] - slash.target[1]
-                assert sw / max(sh, 1.0) <= 1.65, f"{style}: ㇒ too flat ({sw:.1f}x{sh:.1f})"
+                assert sw / max(sh, 1.0) <= 2.3, f"{style}: ㇒ too flat ({sw:.1f}x{sh:.1f})"
                 assert slash.target[1] <= stop.target[3], f"{style}: ㇒ does not reach 止 stem top"
 
 

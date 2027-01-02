@@ -6009,14 +6009,29 @@ export class Composer {
     }
     const ticked = this.headTick(node, region)
     if (ticked) return ticked
-    const isPieYiZhi = Array.isArray(node) && !node.note && node[0] === '⿱' && (node[1] === '㇒' || node[1] === '丿')
-      && Array.isArray(node[2]) && !node[2].note && node[2][0] === '⿻' && (node[2][1] === '一' || node[2][1] === '㇐') && node[2][2] === '止'
-    const fallen = isPieYiZhi || !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
+    const fallen = !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
       ? null : fallingTop(node, child => isStroke(unwrapVariant(child)))
     if (fallen && (node[1] === '㇒' || this.glyph('㇒'))) {
       this.fallen.add(fallen)
       const parts = this.node(fallen, region, atRoot, sideBySide)
       seatFallingTop(parts, fallen, this.cutStroke(FALLING_TOP), this.ink('㇒'))
+      // When a wide shallow band (e.g. under 畾 in ⿱畾⿱㇒⿻一止) stretches 采's ㇒ into a flat dash,
+      // narrow it around 止's stem so it stays a short ~30-35° straight diagonal without touching 𡋨.
+      if (Array.isArray(node) && !node.note && node[0] === '⿱' && (node[1] === '㇒' || node[1] === '丿')
+          && Array.isArray(node[2]) && !node[2].note && node[2][0] === '⿻'
+          && (node[2][1] === '一' || node[2][1] === '㇐') && node[2][2] === '止' && parts.length === 3) {
+        const [slash, , stop] = parts
+        const box = region ?? this.face
+        const rw = box[2] - box[0], rh = box[3] - box[1]
+        const sw = slash.target[2] - slash.target[0], sh = slash.target[3] - slash.target[1]
+        if (rw > 1.3 * rh && sh > 0 && sw > 2.0 * sh) {
+          const newH = Math.max(sh, 0.22 * rh)
+          const newW = newH * 1.65
+          const stemX = (stop.target[0] + stop.target[2]) / 2
+          const footY = stop.target[3] - 0.04 * rh
+          parts[0] = { ...slash, target: [stemX - 0.35 * newW, footY, stemX + 0.65 * newW, footY + newH] }
+        }
+      }
       return parts
     }
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)

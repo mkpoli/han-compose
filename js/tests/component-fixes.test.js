@@ -1045,22 +1045,6 @@ describe('C080 ⿻一止', () => {
     }, region)
     expect(aliasFix).toEqual([narrowBar, centeredStop])
   })
-  it('gives ⿻一止 78% height and seats a steep ㇒ in ⿱㇒⿻一止 without bypassing 丿 exclusion', () => {
-    const region = [100, 100, 900, 500]
-    const slash = part('host 采', [0, 0, 400, 100], [200, 420, 800, 480], [[0, 0, 400, 100]])
-    const bar = part('glyph 一', [65, 674, 931, 743], [116, 300, 884, 340], [[65, 674, 931, 743]])
-    const body = part('glyph 止', [38, -82, 967, 840], [160, 100, 840, 380], ORDERS.serif.map(name => STROKES[name]))
-    const pieFix = COMPONENT_FIXES['⿱㇒⿻一止']
-    const [nextSlash, nextBar, nextStop] = pieFix.apply([slash, bar, body], {
-      excluded: ch => ch === '丿',
-      glyph: ch => ch === '丿' ? slash.part : null,
-      ink: () => 1,
-    }, region)
-    expect(nextSlash.origin).toBe('host 采')
-    expect(nextStop.target[3]).toBeCloseTo(100 + 0.78 * 400, 6)
-    expect((nextSlash.target[2] - nextSlash.target[0]) / (nextSlash.target[3] - nextSlash.target[1])).toBeLessThanOrEqual(1.5)
-    expect(nextBar.target[1]).toBeLessThan(nextStop.target[3])
-  })
   it('lists all six faces’ 止 and leaves any other outline alone', () => {
     expect(fix.glyphs['止']).toHaveLength(6)
     const other = [[0, 0]]
