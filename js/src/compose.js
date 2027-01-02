@@ -4617,7 +4617,16 @@ export class Composer {
   }
 
   place(part, target, native, origin) {
-    const p = placed(part, part.box, fitted(part.box, target, this.C.STRETCH), native, origin)
+    let box = target
+    if (typeof origin === 'string' && origin.startsWith('glyph ')) {
+      const os = this.rec?.(origin.slice(6))?.os
+      if (typeof os === 'number' && os > 0 && os < 1) {
+        const dx = (target[2] - target[0]) * (1 - os) / 2
+        const dy = (target[3] - target[1]) * (1 - os) / 2
+        box = [target[0] + dx, target[1] + dy, target[2] - dx, target[3] - dy]
+      }
+    }
+    const p = placed(part, part.box, fitted(part.box, box, this.C.STRETCH), native, origin)
     if (part.fixed) p.fixed = true
     return p
   }
@@ -6096,6 +6105,19 @@ export class Composer {
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
+    }
+    if (this.fontStyle === 'regular' && Array.isArray(node) && !node.note && node[0] === '⿸'
+        && (node[1] === '厂' || node[1] === '疒' || node[1] === '广')
+        && typeof node[2] === 'string' && parts.length === 2
+        && parts[1].origin === `glyph ${node[2]}` && typeof this.rec?.(node[2])?.os === 'number') {
+      const oy0 = parts[0].target[1], oh = parts[0].target[3] - oy0
+      const [ix0, iy0, ix1, iy1] = parts[1].target
+      const roof = oy0 + (node[1] === '厂' ? 0.80 : 0.72) * oh
+      const newY0 = Math.max(iy0, oy0 - 8)
+      const newY1 = Math.min(roof, Math.max(iy1 + (newY0 - iy0), iy1))
+      if (newY0 !== iy0 || newY1 !== iy1) {
+        parts[1] = { ...parts[1], target: fitted(parts[1].part.box, [ix0, newY0, ix1, newY1], this.C.STRETCH) }
+      }
     }
     // Keep wide-base left bars (二/三/工/土) clear of sweeping right legs (欠/攵), and keep the top
     // pair's feet clear of a lower base (貝/心/皿) in stacks like ⿱⿰二欠貝.

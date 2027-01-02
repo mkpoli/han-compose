@@ -1,5 +1,5 @@
 // @ts-nocheck
-// Paired brush-calligraphic Latin outlines (Yuji Syuku) for Regular Kai (TW-Kai).
+// Matched OFL Fraunces outlines for Regular Kai.
 import { bundledSource } from './bundled.js'
 import { pageLoader } from './unicode.js'
 
