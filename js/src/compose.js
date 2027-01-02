@@ -2517,8 +2517,8 @@ const FALLBACK_IDS = { '𢀛': '⿱工口' }
 const fallbackSequence = ch => Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null
 // Leave 𰺿 intact until enclosure layout can place its neighbour beside 叀.
 const CART_IDS = { '𰺿': '⿺辶叀', '叀': '⿱𤰔厶', '𤰔': '⿻[:-1]十日' }
-/** Hangul syllables and jamo (supplied natively for Fangsong by its Jujak Batang companion). */
-const HANGUL_CHAR = /^[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]$/u
+/** Hangul syllables, jamo, and tone marks (supplied natively for Fangsong by its Jujak Batang companion). */
+const HANGUL_CHAR = /^[\u1100-\u11FF\u302E\u302F\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]$/u
 // As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
 // are read for them, as each loads its record.
 const FRAMES_ENOUGH = 3, FRAMES_READ = 8
