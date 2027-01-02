@@ -69,6 +69,24 @@ from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .ga_contact import ContactSpec, ga_modifier_at, is_ga_modifier, parse_contact_modifier
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
 from .one_dot_walk import ONE_DOT_WALK, TWO_DOT_WALK, seat_one_dot, seat_two_dots, whole_glyph
+from .lone_dot import (
+    DOT_HELD_PARTS,
+    DOT_MOST,
+    DOT_SIZE,
+    LONE_DOTS,
+    SEAT_GRID,
+    SHAPE_GRID,
+    SPOTS,
+    TIGHT_REACH,
+    TRIES,
+    WIDTHS,
+    dot_seat,
+    narrowed,
+    on_side,
+    squeezed,
+    touching,
+    well_seated,
+)
 from .rate_forms import contains_rate_form, rate_part
 from .spine_weight import grow_spine_aware
 from .bent_stroke import THREE, Bent, bent_part, bent_room, bent_seat, bent_stroke
@@ -3020,6 +3038,8 @@ class Composer:
     #: draws each such character three times, so it suits builds that store their results.
     rerank: bool = False
     #: Internal comparison sketches keep the ink-only shares at every depth.
+    #: How many drawings of a part beside its dot the one at work is nested in (`_dot_held`).
+    _dots_deep: int = field(default=0, init=False, repr=False)
     _reference_only: bool = field(default=False, init=False, repr=False)
     _rank_pick: int = field(default=0, init=False, repr=False)
     _columns: list = field(default_factory=list, init=False, repr=False)
@@ -6581,6 +6601,10 @@ class Composer:
             seat_one_dot(parts)
         elif walked and not seat_two_dots(parts):
             parts = self._walk_apart(walk, parts, region, at_root, regroup)
+        if (type(node) is tuple and node[0] in SPOTS and len(node) == 3
+                and isinstance(node[1], str) and node[1] in DOT_HELD_PARTS
+                and node[2] in LONE_DOTS and len(parts) > 1):
+            return self._dot_held(node, parts, region, at_root)
         if type(node) is tuple and node[0] == "⿺" and node[1] != "乚" and node[2] in LONE_DOTS and len(parts) > 1:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
@@ -6673,10 +6697,60 @@ class Composer:
         scale = DOT_SIZE * min(width, height) / max(w, h)
         middle = min((box[0] + box[2]) / 2, region[2] - w * scale / 2)
         target = (middle - w * scale / 2, box[3] - h * scale, middle + w * scale / 2, box[3])
+        fixed = getattr(getattr(self.font, "style", None), "name", None) in ("regular", "fangsong", "pen-writing")
+        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}", fixed=fixed)
+
+    def _dot_held(self, node: Node, parts: list[Placed], region: Box, at_root: bool) -> list[Placed]:
+        """The `parts` of a part and the dot it holds at a corner (⿺光丶, ⿸中丶), the dot kept the size of one
+        and the other part the size it has alone (`dot_seat`)."""
+        char = node[2]
+        own = None if char in self.exclude else self._leaf_glyph(char)
+        # The held part is drawn again at several widths, so a dot nested in two such drawings keeps its first
+        # place. In a frame laid out as a row or a stack the dot is no last part, and has a cell of its own.
+        if own is None or len(parts[-1].part.contours) > 1 or self._dots_deep > 1:
+            return parts
+        # Where the frame is spelled as such a row, a mark in the dot's place tells whether it comes last.
+        if not key(self._respelled(renoded(node, [node[1], "〓"]))).endswith("〓"):
+            return parts
+        self._dots_deep += 1
+        try:
+            return self._dot_seated(node, parts, own, region, at_root)
+        finally:
+            self._dots_deep -= 1
+
+    def _dot_seated(self, node: Node, parts: list[Placed], own: Part, region: Box, at_root: bool) -> list[Placed]:
+        """The drawing `_dot_held` asks for, `own` the face's own dot."""
+        op, held, char = node
+        full = self._node(held, region, at_root)
+        if not full:
+            return parts
+
+        def ink(group: list[Placed], size: int = SEAT_GRID, box: Box = region) -> np.ndarray:
+            return fill([ring for p in group for ring in _rings(p.part.contours, p.contours())], size, box)
+
+        kept, box = parts[:-1], _ink_box(parts[-1:])
+        redrawn = (squeezed(_ink_box(kept), _ink_box(full))
+                   # An opened frame gives its strokes to a bay the dot does not need.
+                   or any(p.origin.startswith("enclosure glyph") for p in kept))
+        if not redrawn and well_seated(op, box, region) and not touching(ink(kept), ink(parts[-1:])):
+            return parts
+        shape = ink([Placed(own, own.box, own.box, native=self.ink(char))], SHAPE_GRID, own.box)
+        near = (None if redrawn or op == "⿺" or not on_side(op, box, region)
+                else ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2))
         # A brush dot's width is no stem's: balanced by it, Pen's comes out a hairline.
-        style = getattr(getattr(self.font, "style", None), "name", None)
-        return Placed(own, own.box, target, native=self.ink(char), origin=f"glyph {char}",
-                      fixed=style in ("regular", "fangsong", "pen-writing"))
+        fixed = getattr(getattr(self.font, "style", None), "name", None) in ("regular", "fangsong", "pen-writing")
+        shares = WIDTHS if redrawn else (0, *WIDTHS)
+        candidates = [(share, kept if not share else full if share == 1 else self._node(held, narrowed(op, region, share))) for share in shares]
+        # Prefer a full-size dot near the operator's corner across widths before shrinking or letting it drift.
+        for share, outer in candidates:
+            seat = dot_seat(op, ink(outer), shape, own.box, region, None if share else near, tries=(TRIES[0],), reach=TIGHT_REACH if share else None)
+            if seat is not None:
+                return [*outer, Placed(own, own.box, seat, native=self.ink(char), origin=f"glyph {char}", fixed=fixed)]
+        for share, outer in candidates:
+            seat = dot_seat(op, ink(outer), shape, own.box, region, None if share else near, share == WIDTHS[-1])
+            if seat is not None:
+                return [*outer, Placed(own, own.box, seat, native=self.ink(char), origin=f"glyph {char}", fixed=fixed)]
+        return parts
 
     def _node_parts(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region`; at the root, the whole character, laid out in the em. A row or
@@ -12020,12 +12094,6 @@ def _replaced(tree: Node, path: tuple, node: Node) -> Node:
     kids = list(tree[1:])
     kids[path[0]] = _replaced(kids[path[0]], path[1:], node)
     return renoded(tree, kids)
-
-
-#: A dot held by ⿺: the share of the cell it may measure before it is redrawn, and the share its longer
-#: side then takes.
-DOT_MOST, DOT_SIZE = 0.32, 0.23
-LONE_DOTS = ("丶", "㇔")
 
 
 def _swept_foot(placed: Placed, edge: float) -> list[Placed] | None:

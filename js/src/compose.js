@@ -54,7 +54,7 @@ import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOv
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
 import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
-import { seatLoneDot } from './lone-dot.js'
+import { DOT_HELD_PARTS, SEAT_GRID, SHAPE_GRID, TIGHT_REACH, TRIES, WIDTHS, dotSeat, holdsDot, narrowed, onSide, seatLegacyLoneDot, seatLoneDot, squeezed, touching, wellSeated } from './lone-dot.js'
 import { ONE_DOT_WALK, TWO_DOT_WALK, seatOneDot, seatTwoDots, wholeGlyph } from './one-dot-walk.js'
 import { TICK, TICK_HOST, inkAcross, seatTick, tickedFrame } from './head-tick.js'
 // A port of han-compose's composer (`compose.py`, `Composer.compose`) over its web export: a sequence
@@ -2889,6 +2889,8 @@ export class Composer {
     this._forced = new Map()
     /** @type {boolean | undefined} Whether this face's own 艹 splits its head (`splitGrass`). */
     this._splitGrass = undefined
+    /** How many drawings of a part beside its dot the one at work is nested in (`dotHeld`). */
+    this.dotsDeep = 0
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut has the grass heads a node names (`hostGrassAgrees`). */
     this._hostGrass = new WeakMap()
     /** @type {WeakMap<object, Map<string, boolean>>} Whether a host's cut gives its topmost 儿 a foot (`hostErAgrees`). */
@@ -6102,9 +6104,12 @@ export class Composer {
       seatOneDot(parts)
     }
     if (counted && !seatTwoDots(parts)) parts = this.walkApart(walk, parts, region, atRoot, sideBySide)
+    if (Array.isArray(node) && holdsDot(node[0]) && node.length === 3 && typeof node[1] === 'string' && DOT_HELD_PARTS.has(node[1]) && !node.note && !node.ga && DOTS.has(node[2]) && parts.length > 1) {
+      return this.dotHeld(node, parts, region ?? this.face, atRoot)
+    }
     if (Array.isArray(node) && node[0] === '⿺' && node[1] !== '乚' && !node.note && DOTS.has(node[2]) && parts.length > 1) {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
-      if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
+      if (own?.contours?.length) seatLegacyLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
     }
     if (this.fontStyle === 'regular' && Array.isArray(node) && !node.note && node[0] === '⿸'
         && (node[1] === '厂' || node[1] === '疒' || node[1] === '广')
@@ -6164,6 +6169,53 @@ export class Composer {
           parts[parts.length - 1] = { ...bot, target: [bot.target[0], bot.target[1], bot.target[2], bot.target[3] - drop] }
         }
       }
+    }
+    return parts
+  }
+
+  /** The `parts` of a part and the dot it holds at a corner (⿺光丶, ⿸中丶), the dot kept the size of one and the
+   *  other part the size it has alone (`dotSeat`). */
+  dotHeld(node, parts, region, atRoot) {
+    const char = node[2], own = this.excluded(char) ? null : this.glyph(char)
+    // The held part is drawn again at several widths, so a dot nested in two such drawings keeps its first place.
+    // In a frame laid out as a row or a stack (⿹⿰匕頁丶) the dot is no last part, and has a cell of its own.
+    if (!own?.contours?.length || parts.at(-1).part.contours.length > 1 || this.dotsDeep > 1) return parts
+    const split = this.splitEnclosure(node)
+    if (split && split.innerIndex < leafTexts(split.tree).length - 1) return parts
+    this.dotsDeep++
+    try {
+      return this.dotSeated(node, parts, own, region, atRoot)
+    } finally {
+      this.dotsDeep--
+    }
+  }
+
+  /** The drawing `dotHeld` asks for, `own` the face's own dot. */
+  dotSeated([op, held, char], parts, own, region, atRoot) {
+    const dot = parts.at(-1), box = drawnBox(dot), full = this.node(held, region, atRoot)
+    if (!full?.length) return parts
+    const kept = parts.slice(0, -1), around = union(kept.map(drawnBox))
+    const redrawn = squeezed(around, union(full.map(drawnBox)))
+      // An opened frame gives its strokes to a bay the dot does not need.
+      || kept.some(p => p.origin?.startsWith('enclosure glyph'))
+    const grid = group => fill(groupRings(group), SEAT_GRID, region)
+    if (!redrawn && wellSeated(op, box, region) && !touching(grid(kept), grid([dot]))) return parts
+    const source = tightBox(own), shape = fill(groupRings([placed(own, source, source, this.ink(char), '')]), SHAPE_GRID, source)
+    const near = redrawn || op === '⿺' || !onSide(op, box, region) ? null : [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
+    const shares = redrawn ? WIDTHS : [0, ...WIDTHS]
+    const candidates = shares.map(share => [share, !share ? kept : share === 1 ? full : this.node(held, narrowed(op, region, share), false)])
+    // Prefer a full-size dot near the operator's corner across widths before shrinking or letting it drift.
+    for (const [share, outer] of candidates) {
+      const seat = dotSeat(op, grid(outer), shape, source, region, { near: share ? null : near, tries: [TRIES[0]], reach: share ? TIGHT_REACH : null })
+      if (!seat) continue
+      seatLoneDot(dot, own, source, seat, this.ink(char), !brushFace(this.fontStyle))
+      return [...outer, dot]
+    }
+    for (const [share, outer] of candidates) {
+      const seat = dotSeat(op, grid(outer), shape, source, region, { near: share ? null : near, last: share === WIDTHS.at(-1) })
+      if (!seat) continue
+      seatLoneDot(dot, own, source, seat, this.ink(char), !brushFace(this.fontStyle))
+      return [...outer, dot]
     }
     return parts
   }
