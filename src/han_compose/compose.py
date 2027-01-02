@@ -8149,6 +8149,43 @@ class Composer:
             # Written ⿰〢〢 and 一, the bar alone is the other operand.
             own, across = (row, [crossing]) if "一" in children else ([row[0], row[3], crossing], [row[1], row[2]])
             return [*own, *across] if first else [*across, *own]
+        if way == "bars":
+            at, over, under = BARRED_BODIES[name]
+            box = (x0, y0 + under * h, x1, y1 - over * h)
+            body = None
+            # For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
+            # host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
+            own_fn = getattr(self.font, "own", None)
+            if (name in ("𫜹", "彐", "⺕") and self.hosted
+                    and ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) or (callable(own_fn) and not own_fn(name)))):
+                cands = [
+                    c for c in (
+                        self._host("⿱", 1, name, ["雨"], box, placed=False),
+                        self._host("⿱", 0, name, ["兀"], box, placed=False),
+                        self._host("⿱", 0, name, ["寸"], box, placed=False),
+                    )
+                    if c is not None and self._stretch(c[0].pieces[c[1]].box, box) <= STRETCH
+                ]
+                if cands:
+                    best = min(cands, key=lambda c: self._stretch(c[0].pieces[c[1]].box, box))
+                    piece = best[0].pieces[best[1]]
+                    body = [Placed(piece, piece.box, fitted(piece.box, box), native=self.ink(best[0].char), origin=f"learned {best[0].char}")]
+            if body is None:
+                body = self._node(name, box)
+            if not body:
+                return None
+            body_box = (
+                min(p.target[0] for p in body),
+                min(p.target[1] for p in body),
+                max(p.target[2] for p in body),
+                max(p.target[3] for p in body),
+            )
+            src_w = body[0].source[2] - body[0].source[0]
+            press = min(1.0, (body_box[2] - body_box[0]) / src_w) if src_w > 0 else 1.0
+            pierced = self._inner_stems(at, body_box, y0 if under else y0 + INNER_STEM_FOOT * h, y1, press)
+            if pierced and not under:
+                _fit_barred_stems(body, body_box, pierced, at, close_top=not over, boxed=name in ("口", "𠮛", "吕"))
+            return pierced and ([*body, *pierced] if first else [*pierced, *body])
         through = way == "through"
         host = self._barred_frames(["冂", "二"] if through else [name, "一"], (x0, y0, x1, y1 - STEM_RISE * h if through else y1))
         if host is None:
@@ -10842,11 +10879,212 @@ def _barred_frame_parts(children: list[Node]) -> tuple[list[str], int, bool, str
     return None
 
 
+#: Bodies made of bars that two stems pierce between their sides (⿻𫜹⿰丨丨, the middle of 𭵄): where the
+#: stems stand, as shares of the body's width, and how far they run past its top and foot, as shares of
+#: the height. Those of a closed body stop on its lowest bar. Read off GlyphWiki's 𭵄, 𠙐, 𬻇, 覀, 𠀎.
+BARRED_BODIES = {
+    "𫜹": ((0.36, 0.67), 0.2, 0.0),
+    "彐": ((0.36, 0.67), 0.2, 0.0),
+    "⺕": ((0.31, 0.6), 0.2, 0.0),
+    "口": ((0.35, 0.65), 0.0, 0.0),
+    "𠮛": ((0.36, 0.64), 0.14, 0.0),
+    "吕": ((0.36, 0.64), 0.1, 0.0),
+    "二": ((0.32, 0.68), 0.22, 0.22),
+    "三": ((0.32, 0.68), 0.14, 0.14),
+    "𠄠": ((0.32, 0.68), 0.22, 0.22),
+}
+
+
+def _stem_shaft_span(part: Part) -> tuple[float, float]:
+    """Measure the horizontal span `(left, right)` of a vertical stem's clean mid-shaft."""
+    x0, y0, x1, y1 = part.box
+    if len(part.contours) != 1 or not (y1 > y0):
+        return x0, x1
+    c = part.contours[0]
+    rings_l = _rings([c], [c.light], steps=12)
+    if not rings_l or len(rings_l[0]) < 3:
+        return x0, x1
+    flat = rings_l[0]
+    y_mid = (y0 + y1) / 2.0
+    xs: list[float] = []
+    n = len(flat)
+    for i in range(n):
+        ax, ay = float(flat[i, 0]), float(flat[i, 1])
+        bx, by = float(flat[(i + 1) % n, 0]), float(flat[(i + 1) % n, 1])
+        if (ay - y_mid) * (by - y_mid) <= 0 and ay != by:
+            xs.append(ax + (y_mid - ay) * (bx - ax) / (by - ay))
+    return (min(xs), max(xs)) if len(xs) >= 2 and max(xs) > min(xs) else (x0, x1)
+
+
+def _trim_stem_ends(part: Part, trim_bottom: bool, trim_top: bool) -> Part:
+    """Trim seated terminal flare(s) off a vertical stem (丨) while keeping free ends and both masters intact."""
+    if (not trim_bottom and not trim_top) or len(part.contours) != 1:
+        return part
+    c = part.contours[0]
+    rings_l = _rings([c], [c.light], steps=12)
+    rings_h = _rings([c], [c.heavy], steps=12)
+    if not rings_l or not rings_h:
+        return part
+    flat_l, flat_h = rings_l[0], rings_h[0]
+    if len(flat_l) < 3 or len(flat_l) != len(flat_h):
+        return part
+    _, y0, _, y1 = part.box
+    h = y1 - y0
+    if not (h > 1.0):
+        return part
+
+    def clip(pts_l: list[tuple[float, float]], pts_h: list[tuple[float, float]], y_cut: float, keep_above: bool) -> tuple[list[tuple[float, float]], list[tuple[float, float]]]:
+        out_l: list[tuple[float, float]] = []
+        out_h: list[tuple[float, float]] = []
+        n = len(pts_l)
+        for i in range(n):
+            j = (i + 1) % n
+            ax_l, ay_l = pts_l[i]
+            bx_l, by_l = pts_l[j]
+            ax_h, ay_h = pts_h[i]
+            bx_h, by_h = pts_h[j]
+            a_in = ay_l >= y_cut if keep_above else ay_l <= y_cut
+            b_in = by_l >= y_cut if keep_above else by_l <= y_cut
+            clamp_h = (max(by_h, y_cut) if keep_above else min(by_h, y_cut))
+            if a_in and b_in:
+                out_l.append((bx_l, by_l))
+                out_h.append((bx_h, clamp_h))
+            elif a_in and not b_in:
+                t = (y_cut - ay_l) / (by_l - ay_l)
+                out_l.append((ax_l + t * (bx_l - ax_l), y_cut))
+                out_h.append((ax_h + t * (bx_h - ax_h), y_cut))
+            elif not a_in and b_in:
+                t = (y_cut - ay_l) / (by_l - ay_l)
+                out_l.append((ax_l + t * (bx_l - ax_l), y_cut))
+                out_l.append((bx_l, by_l))
+                out_h.append((ax_h + t * (bx_h - ax_h), y_cut))
+                out_h.append((bx_h, clamp_h))
+        return out_l, out_h
+
+    pts_l = [(float(p[0]), float(p[1])) for p in flat_l]
+    pts_h = [(float(p[0]), float(p[1])) for p in flat_h]
+    if trim_bottom:
+        pts_l, pts_h = clip(pts_l, pts_h, y0 + 0.28 * h, keep_above=True)
+    if trim_top and len(pts_l) >= 3:
+        pts_l, pts_h = clip(pts_l, pts_h, y1 - 0.25 * h, keep_above=False)
+    if len(pts_l) < 3:
+        return part
+    ops = [("moveTo", 1, False)] + [("lineTo", 1, False)] * (len(pts_l) - 1)
+    contour = replace(c, ops=ops, light=np.array(pts_l, dtype=float), heavy=np.array(pts_h, dtype=float))
+    return Part([contour])
+
+
+def _fit_barred_stems(body: list[Placed], box: Box, stems: list[Placed], shares: tuple[float, float], close_top: bool, boxed: bool) -> None:
+    """Divide a shared opening into three counters and seat each end in its local bar."""
+    x0, y0, x1, y1 = box
+    if not (x1 > x0 and y1 > y0):
+        return
+    n = 128
+    ink = fill([r for p in body for r in _rings(p.part.contours, p.contours())], n, box)
+    # Across the middle 60%, bars through the centre hide the wall. Allow a tenth
+    # of the width for a normal wall and bound the influence of interior marks.
+    right = ink[26:102, n // 2:]
+    gaps = right[~right[:, 0] & right.any(axis=1)]
+    scale = 1.0
+    if len(gaps) >= 8:
+        wall = (n // 2 + float(np.median(gaps.argmax(axis=1)))) / n
+        scale = max(0.8, min(1.0, wall / 0.9))
+
+    # A long top bar in 𠮛 can overhang both walls. Read the common opening
+    # of the two boxes of 吕 too, ignoring the outer fifth of each sample.
+    left_rows = ink[26:102, :n // 2][:, ::-1]
+    both = ~right[:, 0] & right.any(axis=1) & left_rows.any(axis=1)
+    lefts = n // 2 - left_rows[both].argmax(axis=1)
+    rights = n // 2 + right[both].argmax(axis=1)
+    open_rows = rights - lefts + 1 > n / 3
+    room = None
+    if boxed and open_rows.sum() >= 8:
+        inset = int(open_rows.sum()) // 5
+        l = np.sort(lefts[open_rows])[-1 - inset] / n
+        r = np.sort(rights[open_rows])[inset] / n
+        if r - l > 1 / 3:
+            room = (l, r)
+
+    def spans(row: int, col: int, step: int) -> bool:
+        # Trace even a hairline that slopes by up to one pixel per column.
+        for _ in range(6):
+            col += step
+            if ink[row, col]:
+                continue
+            if row and ink[row - 1, col]:
+                row -= 1
+            elif row + 1 < n and ink[row + 1, col]:
+                row += 1
+            else:
+                return False
+        return True
+
+    def seat(rows: np.ndarray, col: int, edge: float, direction: int) -> float | None:
+        # Scan inward through the outer 30%. A bar crosses the stem on both
+        # sides and has a visible inner edge within the band.
+        start = 0
+        while start < 38:
+            if not rows[start, col]:
+                start += 1
+                continue
+            end = start + 1
+            while end <= 38 and rows[end, col]:
+                end += 1
+            if end > 38:
+                break
+            indices = range(start, end) if direction < 0 else range(n - 1 - start, n - 1 - end, -1)
+            if any(spans(i, col, -1) and spans(i, col, 1) for i in indices):
+                return edge + direction * (start + end) * (y1 - y0) / (2 * n)
+            start = end
+        return None
+
+    for i, (stem, share) in enumerate(zip(stems, shares, strict=True)):
+        left, foot, right_edge, top = stem.target
+        half = (right_edge - left) / 2
+        has_part = len(stem.part.contours) == 1
+        orig_w = stem.source[2] - stem.source[0] if has_part else 0.0
+        scale_x = (right_edge - left) / orig_w if orig_w > 0 else 0.0
+        shaft_l, shaft_r = _stem_shaft_span(stem.part) if has_part and scale_x > 0 else (0.0, 0.0)
+        width = (shaft_r - shaft_l) * scale_x / (x1 - x0) if shaft_r > shaft_l else 2 * half / (x1 - x0)
+        if room:
+            span = room[1] - room[0]
+            width = min(width, 0.24 * span)
+            share = room[i] + (1 if not i else -1) * (span / 3 - width / 6)
+        else:
+            share *= scale
+            # Broad stems have room to move toward the open side of 𫜹.
+            if not boxed and len(gaps) >= 8 and width > 0.05:
+                share -= min(0.035, (width - 0.05) / 2)
+        x = x0 + share * (x1 - x0)
+        col = int(share * n)
+        seated_foot = seat(ink[::-1], col, y0, 1)
+        seated_top = seat(ink, col, y1, -1) if close_top else None
+        new_foot = seated_foot if seated_foot is not None else foot
+        new_top = seated_top if seated_top is not None else top
+        if has_part and scale_x > 0 and shaft_r > shaft_l:
+            trimmed = _trim_stem_ends(stem.part, seated_foot is not None, seated_top is not None)
+            t_l, t_r = _stem_shaft_span(trimmed)
+            t_w = t_r - t_l
+            t_cx = (t_l + t_r) / 2.0
+            final_scale_x = (width * (x1 - x0)) / t_w if t_w > 0 else scale_x
+            stem.part = trimmed
+            stem.source = trimmed.box
+            stem.target = (
+                x - (t_cx - trimmed.box[0]) * final_scale_x,
+                new_foot,
+                x + (trimmed.box[2] - t_cx) * final_scale_x,
+                new_top,
+            )
+        else:
+            half = width * (x1 - x0) / 2
+            stem.target = (x - half, new_foot, x + half, new_top)
+
+
 def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
     """Two stems laid over a part whose legs they stand between: the part, how the stems meet it, and
     whether it is written first. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨: "hung"),
     rise through 冄 (𨱸: "through"), or stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌)
-    says too ("legs"). None for any other pair."""
+    says too ("legs"), or pierce a body of bars (𫜹: "bars"). None for any other pair."""
     if len(children) != 2:
         return None
     for at in (0, 1):
@@ -10863,6 +11101,8 @@ def _stem_pair(children: list[Node]) -> tuple[str, str, bool] | None:
             return host, "through", at == 0
         if host in ("廾", "卄"):
             return host, "legs", at == 0
+        if host in BARRED_BODIES:
+            return host, "bars", at == 0
     return None
 
 

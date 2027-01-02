@@ -945,6 +945,173 @@ const HELD_NOTE = '_xx_,'
 const INNER_STEMS = Object.freeze({ at: [0.355, 0.655], foot: 0.04, legs: 0.75 })
 /** How much of the space between the right inner stem and the leg beside it the leg's hook leaves clear. */
 const HOOK_CLEAR = 0.2
+/** Bodies made of bars that two stems pierce between their sides (⿻𫜹⿰丨丨, the middle of 𭵄): where the stems
+ *  stand, as shares of the body's width, and how far they run past its top and foot, as shares of the height.
+ *  Those of a closed body stop on its lowest bar. Read off GlyphWiki's 𭵄, 𠙐, 𬻇, 覀, 𠀎. */
+const BARRED_BODIES = Object.freeze({
+  𫜹: { at: [0.36, 0.67], over: 0.2, under: 0 },
+  彐: { at: [0.36, 0.67], over: 0.2, under: 0 },
+  '⺕': { at: [0.31, 0.6], over: 0.2, under: 0 },
+  口: { at: [0.35, 0.65], over: 0, under: 0 },
+  𠮛: { at: [0.36, 0.64], over: 0.14, under: 0 },
+  吕: { at: [0.36, 0.64], over: 0.1, under: 0 },
+  二: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
+  三: { at: [0.32, 0.68], over: 0.14, under: 0.14 },
+  𠄠: { at: [0.32, 0.68], over: 0.22, under: 0.22 },
+})
+/** Measure the horizontal span `[left, right]` of a vertical stem's clean mid-shaft. */
+function stemShaftSpan(part) {
+  const c = part.contours[0], flat = rings([c], [c.light], 12)[0]
+  const [x0, y0, x1, y1] = part.box
+  if (!flat || flat.length < 6 || !(y1 > y0)) return [x0, x1]
+  const yMid = (y0 + y1) / 2
+  let mn = Infinity, mx = -Infinity
+  for (let i = 0; i < flat.length; i += 2) {
+    const j = (i + 2) % flat.length
+    const ay = flat[i + 1], by = flat[j + 1]
+    if ((ay - yMid) * (by - yMid) <= 0 && ay !== by) {
+      const x = flat[i] + (yMid - ay) * (flat[j] - flat[i]) / (by - ay)
+      if (x < mn) mn = x
+      if (x > mx) mx = x
+    }
+  }
+  return mx > mn ? [mn, mx] : [x0, x1]
+}
+/** Trim seated terminal flare(s) off a vertical stem (丨) while keeping free ends and both masters intact. */
+function trimStemEnds(part, trimBottom, trimTop) {
+  if ((!trimBottom && !trimTop) || part.contours.length !== 1) return part
+  const c = part.contours[0]
+  const [flatL] = rings([c], [c.light], 12), [flatH] = rings([c], [c.heavy], 12)
+  if (!flatL || !flatH || flatL.length < 6 || flatL.length !== flatH.length) return part
+  const [, y0, , y1] = part.box, h = y1 - y0
+  if (!(h > 1)) return part
+  const clip = (ptsL, ptsH, yCut, keepAbove) => {
+    const outL = [], outH = [], n = ptsL.length / 2
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n
+      const axL = ptsL[2 * i], ayL = ptsL[2 * i + 1], bxL = ptsL[2 * j], byL = ptsL[2 * j + 1]
+      const axH = ptsH[2 * i], ayH = ptsH[2 * i + 1], bxH = ptsH[2 * j], byH = ptsH[2 * j + 1]
+      const aIn = keepAbove ? ayL >= yCut : ayL <= yCut
+      const bIn = keepAbove ? byL >= yCut : byL <= yCut
+      const clampH = y => (keepAbove ? Math.max(y, yCut) : Math.min(y, yCut))
+      if (aIn && bIn) {
+        outL.push(bxL, byL); outH.push(bxH, clampH(byH))
+      } else if (aIn && !bIn) {
+        const t = (yCut - ayL) / (byL - ayL)
+        outL.push(axL + t * (bxL - axL), yCut); outH.push(axH + t * (bxH - axH), yCut)
+      } else if (!aIn && bIn) {
+        const t = (yCut - ayL) / (byL - ayL)
+        outL.push(axL + t * (bxL - axL), yCut, bxL, byL)
+        outH.push(axH + t * (bxH - axH), yCut, bxH, clampH(byH))
+      }
+    }
+    return [outL, outH]
+  }
+  let ptsL = Array.from(flatL), ptsH = Array.from(flatH)
+  if (trimBottom) [ptsL, ptsH] = clip(ptsL, ptsH, y0 + 0.28 * h, true)
+  if (trimTop && ptsL.length >= 6) [ptsL, ptsH] = clip(ptsL, ptsH, y1 - 0.25 * h, false)
+  if (ptsL.length < 6) return part
+  const light = Float64Array.from(ptsL), heavy = Float64Array.from(ptsH)
+  const ops = [['M', 1, false], ...Array.from({ length: ptsL.length / 2 - 1 }, () => ['L', 1, false])]
+  const contour = { ...c, ops, light, heavy }
+  return { ...derived(part, [contour], pointsBox(light)), rigid: part.rigid }
+}
+/** Follow the inner wall and stop each stem in its local bar, even where the bar slopes. */
+function fitBarredStems(body, [x0, y0, x1, y1], stems, shares, closeTop, boxed) {
+  if (!(x1 > x0 && y1 > y0)) return
+  const n = 128, ink = fill(groupRings(body), n, [x0, y0, x1, y1])
+  // Across the middle 60% the rows with a clear centre reveal the wall.
+  const walls = [], openings = []
+  for (let row = 26; row < 102; row++) {
+    let col = n / 2
+    while (col < n && !ink[row * n + col]) col++
+    if (col <= n / 2 || col === n) continue
+    walls.push(col)
+    let left = n / 2 - 1
+    while (left >= 0 && !ink[row * n + left]) left--
+    if (left >= 0 && col - left > n / 3) openings.push([left + 1, col])
+  }
+  let scale = 1
+  if (walls.length >= 8) {
+    walls.sort((a, b) => a - b)
+    const wall = (walls[(walls.length - 1) >> 1] + walls[walls.length >> 1]) / (2 * n)
+    scale = Math.max(0.8, Math.min(1, wall / 0.9))
+  }
+  // In 𠮛 the top bar overhangs the box. In 吕 the two boxes can be
+  // different widths. Divide the common opening into three clear counters.
+  let room = null
+  if (boxed && openings.length >= 8) {
+    const inset = Math.floor(openings.length / 5)
+    const l = openings.map(o => o[0]).sort((a, b) => b - a)[inset] / n
+    const r = openings.map(o => o[1]).sort((a, b) => a - b)[inset] / n
+    if (r - l > 1 / 3) room = [l, r]
+  }
+  // Follow the bar across both sides of the stem, allowing a one-pixel
+  // rise per column so a thin slanted stroke can still span the sample.
+  const spans = (i, step) => {
+    for (let dx = 1; dx <= 6; dx++) {
+      i += step
+      if (ink[i]) continue
+      if (ink[i - n]) i -= n
+      else if (ink[i + n]) i += n
+      else return false
+    }
+    return true
+  }
+  const seat = (col, top) => {
+    const index = r => (top ? r : n - r - 1) * n + col
+    let start = 0
+    while (start < 38) {
+      if (!ink[index(start)]) { start++; continue }
+      let end = start, crosses = false
+      while (end <= 38 && ink[index(end)]) {
+        const i = index(end++)
+        if (spans(i, -1) && spans(i, 1)) crosses = true
+      }
+      if (end > 38) break
+      if (crosses) {
+        const offset = (start + end) * (y1 - y0) / (2 * n)
+        return top ? y1 - offset : y0 + offset
+      }
+      start = end
+    }
+    return null
+  }
+  stems.forEach((p, i) => {
+    const [left, foot, right, top] = p.target, half = (right - left) / 2
+    const hasPart = p.part?.contours?.length === 1 && p.source
+    const origW = hasPart ? p.source[2] - p.source[0] : 0
+    const scaleX = origW > 0 ? (right - left) / origW : 0
+    const [shaftL, shaftR] = hasPart && scaleX > 0 ? stemShaftSpan(p.part) : [0, 0]
+    let width = shaftR > shaftL ? (shaftR - shaftL) * scaleX / (x1 - x0) : half * 2 / (x1 - x0)
+    let share = shares[i] * scale
+    if (room) {
+      const span = room[1] - room[0]
+      width = Math.min(width, 0.24 * span)
+      share = room[i] + (i ? -1 : 1) * (span / 3 - width / 6)
+    } else if (!boxed && walls.length >= 8 && width > 0.05) {
+      // The open left of 𫜹 has no wall. Share the extra ink of a broad
+      // upright between the open side and the two spaces on its right.
+      share -= Math.min(0.035, (width - 0.05) / 2)
+    }
+    const x = x0 + share * (x1 - x0), col = Math.floor(share * n)
+    const seatedFoot = seat(col, false)
+    const seatedTop = closeTop ? seat(col, true) : null
+    const newFoot = seatedFoot ?? foot, newTop = seatedTop ?? top
+    if (hasPart && scaleX > 0 && shaftR > shaftL) {
+      const trimmed = trimStemEnds(p.part, seatedFoot !== null, seatedTop !== null)
+      const [tL, tR] = stemShaftSpan(trimmed), tW = tR - tL, tCX = (tL + tR) / 2
+      const finalScaleX = tW > 0 ? (width * (x1 - x0)) / tW : scaleX
+      p.part = trimmed
+      p.source = trimmed.box
+      p.target = [x - (tCX - trimmed.box[0]) * finalScaleX, newFoot, x + (trimmed.box[2] - tCX) * finalScaleX, newTop]
+    } else {
+      const radius = width * (x1 - x0) / 2
+      p.target = [x - radius, newFoot, x + radius, newTop]
+    }
+  })
+}
+
 /** How far two stems laid over 冄 (𨱸) rise above its frame, as a share of the height. */
 const STEM_RISE = 0.13
 /** Where four legs in a row stand (卌), as shares of the width, and how far the inner two stop short of
@@ -1015,8 +1182,8 @@ function barredFrameParts(children) {
 
 /** Two stems laid over a part whose legs they stand between, or null: the part, and how the stems
  *  meet it. They hang in a frame that 卄 crosses (⿻⺆卄, the foot of 𠂨), rise through 冄 (𨱸), or
- *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too. `first` says the part is written first.
- *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs', first: boolean } | null} */
+ *  stand between the legs of 廾 (𢦫) or 卄, which ⿻⿰〢〢一 (卌) says too, or pierce a body of bars (𫜹). `first` says the part is written first.
+ *  @param {any[]} children @returns {{ host: string, way: 'hung' | 'through' | 'legs' | 'bars', first: boolean } | null} */
 function stemPair(children) {
   if (children.length !== 2) return null
   for (const at of [0, 1]) {
@@ -1027,6 +1194,7 @@ function stemPair(children) {
     if (other !== '〢' && keyOf(other) !== '⿰丨丨') continue
     if (host === '冄') return { host, way: 'through', first }
     if (host === '廾' || host === '卄') return { host, way: 'legs', first }
+    if (Object.hasOwn(BARRED_BODIES, host)) return { host, way: 'bars', first }
   }
   return null
 }
@@ -14658,6 +14826,35 @@ export class Composer {
       const crossing = placed(bar, bar.box, [x0, cy - half, x1, cy + half], this.ink('一'), 'glyph 一')
       // Written ⿰〢〢 and 一, the bar alone is the other operand.
       return children.includes('一') ? laid(row, [crossing]) : laid([row[0], row[3], crossing], [row[1], row[2]])
+    }
+    if (found.way === 'bars') {
+      const { at, over, under } = BARRED_BODIES[found.host]
+      const box = [x0, y0 + under * h, x1, y1 - over * h]
+      let body = null
+      // For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
+      // host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
+      if ((found.host === '𫜹' || found.host === '彐' || found.host === '⺕') &&
+          typeof this.host === 'function' &&
+          ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) || (typeof this.own === 'function' && !this.own(found.host)))) {
+        const cands = [
+          this.host('⿱', 1, found.host, ['雨'], box, false),
+          this.host('⿱', 0, found.host, ['兀'], box, false),
+          this.host('⿱', 0, found.host, ['寸'], box, false),
+        ].filter(c => c && stretchOf(c.piece.box, box) <= this.C.STRETCH)
+        if (cands.length) {
+          cands.sort((a, b) => stretchOf(a.piece.box, box) - stretchOf(b.piece.box, box))
+          const best = cands[0]
+          body = [placed(best.piece, best.piece.box, fitted(best.piece.box, box), this.ink(best.record.h), `learned ${best.record.h}`)]
+        }
+      }
+      body ??= this.node(found.host, box)
+      if (!body.length) return null
+      const bodyBox = union(body.map(p => p.target))
+      const srcW = body[0].source[2] - body[0].source[0]
+      const press = srcW > 0 ? Math.min(1, (bodyBox[2] - bodyBox[0]) / srcW) : 1
+      const stems = this.innerStems(at, bodyBox, under ? y0 : y0 + INNER_STEMS.foot * h, y1, press)
+      if (stems && !under) fitBarredStems(body, bodyBox, stems, at, !over, ['口', '𠮛', '吕'].includes(found.host))
+      return stems && laid(body, stems)
     }
     const through = found.way === 'through'
     const under = [x0, y0, x1, through ? y1 - STEM_RISE * h : y1]
