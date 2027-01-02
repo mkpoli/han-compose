@@ -5633,6 +5633,17 @@ export class Composer {
       const own = this.excluded(node[2]) ? null : this.glyph(node[2])
       if (own?.contours?.length) seatLoneDot(parts, own, tightBox(own), drawnBox, region ?? this.face, this.ink(node[2]), !brushFace(this.fontStyle))
     }
+    if (this.fontStyle === 'regular' && Array.isArray(node) && !node.note && node[0] === '⿸'
+        && (node[1] === '厂' || node[1] === '疒' || node[1] === '广')
+        && typeof node[2] === 'string' && parts.length === 2
+        && parts[1].origin === `glyph ${node[2]}` && typeof this.rec?.(node[2])?.os === 'number') {
+      const oy0 = parts[0].target[1]
+      const [ix0, iy0, ix1, iy1] = parts[1].target
+      if (iy0 < oy0 - 8) {
+        const shift = (oy0 - 8) - iy0
+        parts[1] = { ...parts[1], target: fitted(parts[1].part.box, [ix0, oy0 - 8, ix1, iy1 + shift * 0.35], this.C.STRETCH) }
+      }
+    }
     return parts
   }
 

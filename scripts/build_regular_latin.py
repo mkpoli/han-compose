@@ -26,7 +26,7 @@ FONT_URL = "https://github.com/google/fonts/raw/main/ofl/fraunces/Fraunces%5BSOF
 FONT_SHA256 = "177ff6c0f14e5550a3c624247cd1189611d4eb65d000b14944c63d967958abbb"
 LICENCE = "SIL OFL 1.1"
 AXES = {"opsz": 24, "SOFT": 100, "wght": 215}
-OPTICAL_SCALE = 0.86
+OPTICAL_SCALE = 0.94
 RANGES = ((0x0021, 0x007E), (0x00A1, 0x00FF))
 OUT = ROOT / "data" / "sources" / "regular-latin" / "outlines.json.gz"
 

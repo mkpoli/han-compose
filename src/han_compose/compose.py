@@ -6254,6 +6254,15 @@ class Composer:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        if (self._style_name == "regular" and type(node) is tuple and node[0] == "⿸"
+                and node[1] in ("厂", "疒", "广") and isinstance(node[2], str) and len(parts) == 2):
+            entry = _regular_latin().get(node[2])
+            if entry is not None and entry[0] is parts[1].part:
+                oy0 = parts[0].target[1]
+                ix0, iy0, ix1, iy1 = parts[1].target
+                if iy0 < oy0 - 8.0:
+                    shift = (oy0 - 8.0) - iy0
+                    parts[1] = replace(parts[1], target=fitted(parts[1].part.box, (ix0, oy0 - 8.0, ix1, iy1 + shift * 0.35)))
         return parts
 
     def _lone_dot(self, dot: Placed, own: Part, char: str, region: Box) -> Placed:

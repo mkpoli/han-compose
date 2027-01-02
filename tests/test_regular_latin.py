@@ -25,7 +25,7 @@ def test_regular_latin_bundle_loads_and_applies_only_to_regular() -> None:
         assert ch in latin
         part, os_scale = latin[ch]
         assert len(part.contours) > 0
-        assert os_scale == 0.86
+        assert os_scale == 0.94
 
     pts = np.array([[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]])
     native_k = compose.Part([compose.Contour([("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)], pts, pts)])
