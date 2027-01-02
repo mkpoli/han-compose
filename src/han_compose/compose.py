@@ -677,6 +677,23 @@ CHAIN_CORRECTIONS = {
 
 
 @cache
+def _open_chong(style: str) -> tuple[tuple[str, ...], Part] | None:
+    """The open 䖝 cut from each face that lacks 𭕿, shared with the JS composer."""
+    from .decompose_cuts import _decode_ops
+
+    path = ROOT / "js" / "src" / "open-kou-chong-forms.json"
+    form = json.loads(path.read_text(encoding="utf-8")).get(style)
+    if not form:
+        return None
+    contours = []
+    for ops, coords in form["contours"]:
+        points = np.asarray(coords, dtype=float).reshape(-1, 2)
+        contours.append(Contour(_decode_ops(ops), points, points))
+    donors = tuple(form.get("donors") or (form["donor"], "凵"))
+    return donors, Part(contours)
+
+
+@cache
 def _chain_catalogues() -> tuple[dict, dict]:
     """`js/`'s recorded and historical chain catalogues, read once."""
     folder = ROOT / "js" / "src"
@@ -6306,6 +6323,14 @@ class Composer:
             return on_foot
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
+        # 𭕿 lacks the first segment of 𠃍. Removing a whole 一 takes the base of 䖝.
+        if text == "㇯䖝一" and "𭕿" not in self.exclude and not self._excludes_leaf(node):
+            cut = _open_chong(style) if style else None
+            if cut and not any(d in self.exclude for d in cut[0]):
+                part = cut[1]
+                return [Placed(part, part.box, region, origin=f"{cut[0][0]} → 𭕿", fixed=True)]
+            if (glyph := self.font.glyph("𭕿")) is not None:
+                return [self._place(glyph, region, self.ink("𭕿"), "glyph 𭕿")]
         recorded = recorded_chain_char(text)
         if (recorded == "㠯" and style == "regular" and isinstance(node, str) and node.startswith("#(")
                 and recorded not in self.exclude and (cut := self._host_chain(node, region, at_root))):
