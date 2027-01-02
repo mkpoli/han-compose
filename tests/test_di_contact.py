@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from han_compose import compose as C
-from han_compose.di_contact import _bounds, fit_di_contact
+from han_compose.di_contact import _bounds, fit_contact_donors, fit_di_contact
 from han_compose.web_export import decode_part
 
 
@@ -58,3 +58,47 @@ def test_unverified_or_foreign_donor(glyphs):
     assert not fitted({**glyphs, "滴": glyphs["古"]}, "ct")[0].origin
     glyphs["古"].contours[0].foreign = True
     assert not fitted(glyphs, "c0")[0].origin
+
+
+def test_detached_projection(glyphs):
+    stem = fitted(glyphs, "c0")[3].part.contours[0]
+    for points in (stem.light, stem.heavy):
+        y = points[:, 1]
+        assert y.max() - y[0] > y[12] - y[13] > 35
+
+
+@pytest.mark.parametrize("prefix,count", [("", 2), ("⿱刀", 2), ("⿰氵⿳亠丷", 4)])
+def test_nested_donors(glyphs, prefix, count):
+    font = SimpleNamespace(own=glyphs.__contains__, glyph=glyphs.get)
+    composer = SimpleNamespace(font=font, exclude=set(), ink=lambda *_: 0)
+    glyph = glyphs["古"]
+    for flag in ("ct", "c0", "c:1000", "c:0000"):
+        tree = C.parse(f"{prefix}⿵[@{flag}]冂古")
+        parts = [C.Placed(glyph, glyph.box, glyph.box) for _ in range(count + bool(prefix))]
+        sibling = parts[0]
+        fit_contact_donors(composer, tree, parts)
+        if prefix:
+            assert parts[0] is sibling
+        assert [p.origin for p in parts[-count:]] == ["cut 滴"] * count
+        fused = [sibling]
+        fit_contact_donors(composer, tree, fused)
+        assert fused == [sibling]
+
+
+@pytest.mark.parametrize("op", ["⿾", "⿿"])
+def test_transformed_enclosure_retains_its_orientation(glyphs, op):
+    font = SimpleNamespace(own=glyphs.__contains__, glyph=glyphs.get)
+    composer = SimpleNamespace(font=font, exclude=set(), ink=lambda *_: 0)
+    glyph = glyphs["古"]
+    parts = [C.Placed(glyph, glyph.box, glyph.box) for _ in range(2)]
+    fit_contact_donors(composer, C.parse(f"{op}⿵[@c0]冂古"), parts)
+    assert all(not part.origin for part in parts)
+
+
+def test_narrow_opening_preserves_uprights(glyphs):
+    font = SimpleNamespace(own=glyphs.__contains__, glyph=glyphs.get)
+    composer = SimpleNamespace(font=font, exclude=set(), ink=lambda *_: 0)
+    glyph = glyphs["古"]
+    parts = [C.Placed(glyph, glyph.box, (0, 0, 400, 870)) for _ in range(2)]
+    fit_di_contact(composer, "⿵[@ct]冂古", parts)
+    assert all(not part.origin for part in parts)

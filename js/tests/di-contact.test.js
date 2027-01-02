@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { designedSources, parseTree } from '../src/compose.js'
-import { fitDiContact } from '../src/di-contact.js'
+import { designedSources, keyOf, parseTree } from '../src/compose.js'
+import { fitContactDonors, fitDiContact } from '../src/di-contact.js'
 import { fill, groupRings, partOf, placed, pointsBox, union } from '../src/geometry.js'
 import records from './fixtures/di-fangsong.json' with { type: 'json' }
 
@@ -16,7 +16,7 @@ const fit = (flag, data = records) => {
 }
 const mask = parts => fill(groupRings(parts, 32), 320, bounds(parts))
 
-test('Zhuque 啇 keeps the same four layers and changes only the tip of 古', () => {
+test('Zhuque 啇 keeps the same four layers and preserves the frame and 口', () => {
   const ct = fit('ct'), c0 = fit('c0')
   for (const flag of ['ct', 'c0']) {
     expect([...designedSources(parseTree(`⿳亠丷⿵[@${flag}]冂古`, op => op === '⿳' ? 3 : op === '⿵' ? 2 : 0), 'fangsong')]).toContain('滴')
@@ -53,4 +53,50 @@ test('an unverified 滴 or foreign 古 cannot supply Zhuque strokes', () => {
     expect(fit('c0', data)).toEqual(layers())
   }
   expect(fit('cl')).toEqual(layers())
+})
+
+test('the detached brush tip projects above 一 at least as far as the shaft below it', () => {
+  const stem = fit('c0')[3].part.contours[0]
+  for (const points of [stem.light, stem.heavy]) {
+    const y = i => points[2 * i + 1]
+    const tip = Math.max(...points.filter((_, i) => i % 2))
+    expect(tip - y(0)).toBeGreaterThan(y(12) - y(13))
+    expect(y(12) - y(13)).toBeGreaterThan(35)
+  }
+})
+
+test('冂古 uses the same verified donor under other crowns and in larger characters', () => {
+  const composer = { exclude: new Set(), glyphRecord: ch => records[ch] }
+  for (const [prefix, count] of [['', 2], ['⿱刀', 2], ['⿰氵⿳亠丷', 4]]) {
+    for (const flag of ['ct', 'c0', 'c:1000', 'c:0000']) {
+      const tree = parseTree(prefix + '⿵[@' + flag + ']冂古', op => op === '⿳' ? 3 : ['⿵', '⿱', '⿰'].includes(op) ? 2 : 0)
+      const parts = layers().slice(0, count), sibling = layers()[0]
+      if (prefix) parts.unshift(sibling)
+      parts.forEach((p, i) => { p.leaf = i })
+      fitContactDonors(composer, tree, parts, keyOf)
+      if (prefix) expect(parts[0]).toBe(sibling)
+      expect(parts.slice(-count).every(p => p.origin === 'cut 滴')).toBe(true)
+      expect(parts.every((p, i) => p.leaf === i)).toBe(true)
+      const fused = [sibling]
+      fitContactDonors(composer, tree, fused, keyOf)
+      expect(fused).toEqual([sibling])
+    }
+  }
+})
+
+test('a donor cannot undo the reflection or rotation of an enclosure', () => {
+  const composer = { exclude: new Set(), glyphRecord: ch => records[ch] }
+  for (const op of ['⿾', '⿿']) {
+    const tree = parseTree(op + '⿵[@c0]冂古', ch => ch === op ? 1 : ch === '⿵' ? 2 : 0)
+    const parts = layers().slice(0, 2)
+    fitContactDonors(composer, tree, parts, keyOf)
+    expect(parts.map(p => p.origin)).toEqual(['original', 'original'])
+  }
+})
+
+test('a narrow opening cannot squeeze the uprights past the shortest stretchable span', () => {
+  const parts = layers().slice(0, 2)
+  for (const part of parts) part.target = [0, 0, 400, 870]
+  fitDiContact({ exclude: new Set(), glyphRecord: ch => records[ch] }, '⿵[@ct]冂古', parts)
+  expect(parts.map(p => p.origin)).toEqual(['original', 'original'])
 })

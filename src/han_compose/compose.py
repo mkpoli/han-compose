@@ -5351,9 +5351,9 @@ class Composer:
             _settle_columns(self._columns, placed, COLUMN_CLEARANCE[self.font.style.name], least)
         if self._shared_frames:
             self._keep_shared_extent(sequence, placed)
-        if sequence.startswith("⿳亠丷⿵[@") and getattr(getattr(self.font, "style", None), "name", None) == "fangsong":
-            from .di_contact import fit_di_contact
-            fit_di_contact(self, sequence, placed)
+        if "⿵[@" in sequence and getattr(getattr(self.font, "style", None), "name", None) == "fangsong":
+            from .di_contact import fit_contact_donors
+            fit_contact_donors(self, tree, placed)
         if not marks and any(p.origin.endswith(", pen") for p in placed):
             self._keep_bent_extent(sequence, placed)
         return placed
@@ -9791,7 +9791,7 @@ class Composer:
             self._apply_contact(op, groups, region, contact)
         return [p for group in groups for p in group]
 
-    def _collect_ga_nodes(self, node: Node, box: Box, out: list[tuple[str, ContactSpec, Box]] | None = None) -> list[tuple[str, ContactSpec, Box]]:
+    def _collect_ga_nodes(self, node: Node, box: Box, out: list[tuple[str, ContactSpec, Box, Node]] | None = None) -> list[tuple[str, ContactSpec, Box, Node]]:
         if out is None:
             out = []
         if not isinstance(node, tuple):
@@ -9800,7 +9800,7 @@ class Composer:
         if isinstance(node, Noted) and node.ga:
             contact = parse_contact_modifier(node.ga)
             if contact is not None:
-                out.append((op, contact, box))
+                out.append((op, contact, box, node))
         x0, y0, x1, y1 = box
         w, h = x1 - x0, y1 - y0
         for i, child in enumerate(kids):
@@ -9814,7 +9814,7 @@ class Composer:
                 cbox = (x0, y0, x0 + 0.38 * w, y1) if i == 0 else (x0 + 0.30 * w, y0, x0 + 0.70 * w, y1) if i == 1 else (x0 + 0.62 * w, y0, x1, y1)
             elif op in ENCLOSE and len(kids) == 2:
                 if has_ga(child):
-                    out.append(("nested-enclose", parse_contact_modifier("c"), box))
+                    out.append(("nested-enclose", parse_contact_modifier("c"), box, child))
                 continue
             else:
                 cbox = box
@@ -9830,7 +9830,7 @@ class Composer:
         touch_tol = detach_tol = 0.25 * stem
         placed_g = Placed(glyph, glyph.box, glyph.box, native=1.0, origin="")
         rings = _rings(glyph.contours, placed_g.contours())
-        for op, contact, sub in items:
+        for op, contact, sub, _ in items:
             if op not in ENCLOSE:
                 return False
             if contact.pairs:
@@ -10031,7 +10031,7 @@ class Composer:
         changed = False
         placed_g = Placed(glyph, glyph.box, glyph.box, native=1.0, origin="")
         rings = _rings(glyph.contours, placed_g.contours())
-        for op, contact, sub in items:
+        for op, contact, sub, local in items:
             if op not in ENCLOSE or contact.pairs:
                 return None
             if contact.vector and not (len(contact.boundaries) == 1 and len(contact.vector) == 4):
@@ -10185,7 +10185,7 @@ class Composer:
                 return None
             hook_rise = 0.0
             if (op == "⿵" and sides.top is False and ny1 < ib[3] and (nx0, ny0, nx1) == ib[:3]
-                    and key(strip_ga(node)) == "⿳亠丷⿵冂古"):
+                    and key(strip_ga(local)) == "⿵冂古"):
                 drop = ib[3] - wall_top_inner_y + 0.55 * stem
                 if style_name == "sans" and self._detach_sans_gu([contours[i] for i in inner_idx], drop):
                     changed = True

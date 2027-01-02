@@ -1,5 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
-import { diContact, fitDiContact } from './di-contact.js'
+import { diContact, fitContactDonors } from './di-contact.js'
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
@@ -4508,7 +4508,7 @@ export class Composer {
       balancePenCanopy(this, out)
       this.preserveEnclosureInk(tree, rendered, out)
       if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
-      if (this.fontStyle === 'fangsong' && !this.partial) fitDiContact(this, sequence, out)
+      if (this.fontStyle === 'fangsong' && !this.partial && sequence.includes('⿵[@')) fitContactDonors(this, tree, out, keyOf)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)
       clearHookContacts(this, out)
@@ -12204,7 +12204,7 @@ export class Composer {
     let contours = glyph.contours.map(c => ({ ...c, light: c.light.slice(), heavy: c.heavy.slice() }))
     let changed = false
     const glyphRings = groupRings([placed(glyph, glyph.box, glyph.box, 1, '')])
-    for (const { op, contact, box: sub } of items) {
+    for (const { node: local, op, contact, box: sub } of items) {
       if (!(op in this.ENCLOSE)) return null
       if (contact.pairs?.length) return null
       if (contact.vector && !(contact.boundaries?.length === 1 && contact.vector.length === 4)) return null
@@ -12363,7 +12363,7 @@ export class Composer {
       if (!(nx1 - nx0 > 0.15 * openW && ny1 - ny0 > 0.15 * openH)) return null
       let hookRise = 0
       if (op === '⿵' && sides.top === false && ny1 < ib[3] && nx0 === ix0 && nx1 === ix1 && ny0 === iy0 &&
-          keyOf(stripGA(node)) === '⿳亠丷⿵冂古') {
+          keyOf(stripGA(local)) === '⿵冂古') {
         const drop = ib[3] - wallTopInnerY + 0.55 * stem
         if (this.fontStyle === 'sans' && this.detachSansGu(innerIdx.map(i => contours[i]), drop)) {
           changed = true
