@@ -14568,7 +14568,8 @@ export class Composer {
       // For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
       // host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
       if ((found.host === '𫜹' || found.host === '彐' || found.host === '⺕') &&
-          ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) || !this.own(found.host))) {
+          typeof this.host === 'function' &&
+          ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) || (typeof this.own === 'function' && !this.own(found.host)))) {
         const cands = [
           this.host('⿱', 1, found.host, ['雨'], box, false),
           this.host('⿱', 0, found.host, ['兀'], box, false),

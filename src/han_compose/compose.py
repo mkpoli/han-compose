@@ -7936,7 +7936,9 @@ class Composer:
             body = None
             # For flat 𫜹/彐/⺕ (such as the top of 𭵄) or faces lacking native 𫜹, prefer a native flat Han
             # host cut (e.g. 雪, 寻) over katakana コ+一 or a vertically squashed tall glyph.
-            if name in ("𫜹", "彐", "⺕") and ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) or not self.font.own(name)):
+            own_fn = getattr(self.font, "own", None)
+            if (name in ("𫜹", "彐", "⺕") and self.hosted
+                    and ((box[2] - box[0]) > 1.35 * (box[3] - box[1]) or (callable(own_fn) and not own_fn(name)))):
                 cands = [
                     c for c in (
                         self._host("⿱", 1, name, ["雨"], box, placed=False),
