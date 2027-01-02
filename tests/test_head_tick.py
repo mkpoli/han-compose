@@ -72,3 +72,13 @@ def test_paired_stems_stand_between_the_legs(style: str) -> None:
     assert left[3] > frame[3]
     _, last, _, second, third = ((p.target[0] + p.target[2]) / 2 for p in _compose(style, "⿰⿻廾⿰丨丨戈")[:5])
     assert abs((third - second) - (last - third)) < 6
+
+
+@pytest.mark.parametrize("style", ["woodblock", "fangsong", "pen-writing"])
+@pytest.mark.parametrize("seq,skip", [("⿰木⿻𫜹⿰丨丨", 1), ("⿰木⿻⺕⿰丨丨", 1), ("⿰木⿻口⿰丨丨", 1), ("⿰木⿻三⿰丨丨", 1), ("⿳木木⿳木木⿻口⿰丨丨", 4)])
+def test_paired_stems_stand_between_the_sides_of_a_body_of_bars(style: str, seq: str, skip: int) -> None:
+    *own, left, right = (p.target for p in _compose(style, seq)[skip:])
+    x0, x1 = min(b[0] for b in own), max(b[2] for b in own)
+    first, second = ((b[0] + b[2]) / 2 for b in (left, right))
+    assert x0 + 0.2 * (x1 - x0) < first < second - 0.2 * (x1 - x0)
+    assert second < x1 - 0.2 * (x1 - x0)

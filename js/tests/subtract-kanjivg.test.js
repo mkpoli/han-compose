@@ -225,7 +225,7 @@ describe('a subtraction KanjiVG names', () => {
     const bars = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]])
     const lo = Object.fromEntries([0, 1, 2].map(k => [`㇐@${k + 1}`, { u: [0, 1, 2].filter(i => i !== k) }]))
     const drawn = await compose(sourceOver(null, { ...bars, G: { ...bars.G, lo } }), '㇯兵二')
-    expect(drawn.subtractions).toEqual([{ sequence: '㇯兵二', how: 'similar', took: '㇐[3]㇐[2]' }])
+    expect(drawn.subtractions).toEqual([{ sequence: '㇯兵二', how: 'similar', took: '㇐[2]㇐[1]' }])
     expect(drawn.d.match(/M/g)).toHaveLength(1)
   })
 
@@ -335,14 +335,67 @@ describe('a subtraction KanjiVG names', () => {
     expect(cut.d).toBeTruthy()
 
     // 1-based indexed lookup via alias (`一@1` -> `㇐@1`) uses contour-only `u: [1, 2]`.
-    const indexed = await compose(source, '㇯[1]兵一')
+    const indexed = await compose(source, '㇯[0]兵一')
     expect(indexed.origins).toEqual(['glyph 兵'])
     expect(indexed.approximate ?? []).not.toContain('㇯')
     expect(indexed.d).toBeTruthy()
 
     // An index with no such stroke leaves the character whole.
-    const missing = await compose(source, '㇯[2]兵一')
+    const missing = await compose(source, '㇯[1]兵一')
     expect(missing.approximate).toContain('㇯')
+  })
+
+  it('counts only matching strokes and takes the last one before consulting the IDS', async () => {
+    const lo = { '㇐@1': { u: [1, 2] }, '㇐@2': { u: [0, 1] } }
+    const source = sourceOver(null, { ...soldier, s: '⿱一十', G: { ...soldier.G, lo } })
+    const first = (await compose(sourceOver({ 一: [0] }), '㇯兵一')).d
+    const last = (await compose(sourceOver({ 一: [2] }), '㇯兵一')).d
+    expect(first).not.toBe(last)
+    for (const note of ['[0]', '[首]']) expect((await compose(source, `㇯${note}兵一`)).d).toBe(first)
+    for (const note of ['', '[1]', '[末]']) expect((await compose(source, `㇯${note}兵一`)).d).toBe(last)
+  })
+
+  it('preserves gaps in the numbered cuts even when a default cut exists', async () => {
+    const lo = { '一@2': { u: [0, 1] }, '一': '一@2' }
+    const source = sourceOver(null, { ...soldier, s: '⿱一十', G: { ...soldier.G, lo } })
+    const whole = await compose(source, '兵')
+    for (const note of ['[0]', '[首]', '[2]', '[-1]']) {
+      const sequence = `㇯${note}兵一`
+      const drawn = await compose(source, sequence)
+      expect(drawn.d).toBe(whole.d)
+      expect(drawn.subtractions).toEqual([{ sequence, how: 'none', took: '' }])
+    }
+    expect((await compose(source, '㇯[1]兵一')).d).not.toBe(whole.d)
+  })
+
+  it('retains an explicit zero as selection descends into a component', async () => {
+    const bars = [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]]
+    const day = character('日', bars)
+    const lo = { '一@1': { u: [0, 2] }, '一@2': { u: [0, 1] } }
+    const input = { ...files, ...shards('g', Object.entries({
+      ...records, 一: character('一', [bars[1]]), 兵: { ...soldier, s: '⿱日一' }, 日: { ...day, s: '⿴囗一', G: { ...day.G, lo } },
+    })) }
+    const source = createSource(async name => input[name] === undefined ? null : new Uint8Array(Buffer.from(input[name])).buffer)
+    const draw = async key => (await compose(source, key, { layout: 'composed' })).d
+    expect(await draw('㇯[0]兵一')).toBe(await draw('⿱㇯[0]日一一'))
+    expect(await draw('㇯[0]兵一')).not.toBe(await draw('⿱㇯日一一'))
+  })
+
+  it('never promotes an earlier stroke when the final cut failed', async () => {
+    const lo = { '一@1': { u: [1, 2] }, '一@2': null }
+    const source = sourceOver(null, { ...soldier, G: { ...soldier.G, lo } })
+    const whole = (await compose(source, '兵')).d
+    expect((await compose(source, '㇯[0]兵一')).d).not.toBe(whole)
+    for (const note of ['', '[1]', '[末]']) expect((await compose(source, `㇯${note}兵一`)).d).toBe(whole)
+  })
+
+  it('numbers the strokes that remain after each subtraction', async () => {
+    const bars = character('兵', [[100, 700, 900, 760], [100, 400, 900, 460], [100, 100, 900, 160]])
+    const lo = Object.fromEntries([0, 1, 2].map(k => [`一@${k + 1}`, { u: [0, 1, 2].filter(i => i !== k) }]))
+    const source = sourceOver(null, { ...bars, G: { ...bars.G, lo } })
+    for (const [sequence, gone] of [['㇯㇯兵一一', [1, 2]], ['㇯[0]㇯兵一一', [0, 2]], ['㇯[0]㇯[0]兵一一', [0, 1]]]) {
+      expect((await compose(source, sequence)).d).toBe((await compose(sourceOver({ 一: gone }, bars), '㇯兵一')).d)
+    }
   })
 
   it('resolves 乀 through canonical ㇏ in G.ls even when an export aliased 乀 to 丿', async () => {

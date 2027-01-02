@@ -3,11 +3,23 @@ import { pathRings, pointsBox } from '../src/geometry.js'
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
-import { compose } from '../src/loader.js'
+import { compose, createSource } from '../src/loader.js'
 import { unicodeSource } from '../src/unicode.js'
 
+import { files, shards } from './fixtures/small-export.js'
+// Vowel outlines from the Sans, Serif, Fangsong and Regular exports c66fb03, bdfd736 and bb67056.
+import vowels from './fixtures/jamo-vowels.json' with { type: 'json' }
+
 const read = path => JSON.parse(gunzipSync(readFileSync(new URL(`../data/${path}`, import.meta.url))))
-const source = () => unicodeSource({ load: async name => read(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`) })
+const source = fallback => unicodeSource({ fallback, load: async name => read(`unicode/outlines/${name.slice('unicode/'.length)}.json.gz`) })
+// Real Fangsong exports supply Hangul jamo from their non-bundled Jujak Batang companion
+// (bundled Sans Hangul is rejected in Fangsong per #1082).
+const fangsongJamo = () => {
+  const jamo = read('unicode/outlines/011.json.gz')
+  const marks = read('unicode/outlines/030.json.gz')
+  const raw = { ...jamo, '〮': marks['〮'], '〯': marks['〯'] }
+  return Object.fromEntries(Object.entries(raw).map(([k, r]) => [k, { ...r, G: r?.G ? { ...r.G, v: 0 } : r?.G }]))
+}
 // Boxes are [x, y, width, height], y down in the drawing's 1000-unit box.
 const right = part => part.box[0] + part.box[2]
 const bottom = part => part.box[1] + part.box[3]
@@ -47,4 +59,57 @@ describe('a run of jamo', () => {
     const drawn = await compose(source(), '\u1100')
     expect(drawn.origins).toEqual(['glyph \u1100'])
   })
+})
+
+it('leaves the dot vowel and horizontal bar clear of their neighbours in a column (#213)', async () => {
+  const jamo = fangsongJamo()
+  for (const fontStyle of ['sans', 'serif', 'woodblock', 'fangsong', 'regular', 'pen-writing']) {
+    const records = fontStyle === 'fangsong' ? { ...jamo, ...(vowels[fontStyle] ?? {}) } : (vowels[fontStyle] ?? {})
+    const data = { ...files, ...shards('g', Object.entries(records)) }
+    const src = source(createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null))
+    const drawn = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
+    expect(drawn.origins).toEqual(['glyph ᄃ', 'glyph ᆞ', 'glyph ᄅ', 'glyph ᅳ', 'glyph ᆨ', 'mark 〮'])
+    const { parts } = drawn
+    for (const i of [1, 3]) {
+      const [x, y, width, height] = parts[i].box
+      const prev = parts[i - 1].box
+      expect(y - prev[1] - prev[3]).toBeGreaterThan(10)
+      expect(parts[i + 1].box[1] - y - height).toBeGreaterThan(10)
+      expect(x).toBeGreaterThan(right(parts[5]))
+      if (i === 1) expect(width).toBeCloseTo(height, 0)
+      if (i === 3) expect(height).toBeLessThan(95)
+    }
+    const decomposed = await compose(src, '⿱ᄃᆞ륵〮', { fontStyle })
+    expect(decomposed.d).toBe(drawn.d)
+  }
+})
+
+it('keeps the compound vowel ᆟ wider than the single dot in a column', async () => {
+  const src = source()
+  const compound = await compose(src, '⿱ᄃᆟ륵')
+  const dot = await compose(src, '⿱ᄃᆞ륵')
+  expect(compound.parts[1].box[2]).toBeGreaterThan(2 * dot.parts[1].box[2])
+})
+
+it('balances stacked consonant weights without fixing compound vowels', async () => {
+  const { Composer } = await import('../src/compose.js')
+  const data = { ...files, ...shards('g', Object.entries({ ...fangsongJamo(), ...(vowels.fangsong ?? {}) })) }
+  const src = source(createSource(async name => data[name] ? new Blob([data[name]]).arrayBuffer() : null))
+  await compose(src, '⿱ᄃᆟ륵', { fontStyle: 'fangsong' })
+  const c = new Composer(src.store(), { fontStyle: 'fangsong' })
+  const parts = c.compose('⿱ᄃᆟ륵')
+  expect(parts[0].fixed).toBe(true)         // ᄃ consonant balanced directly
+  expect(parts[1].fixed).toBeFalsy()        // ᆟ compound vowel left unconstrained
+  expect(parts[2].fixed).toBe(true)         // ᄅ consonant balanced directly
+})
+
+it('keeps below-vowel ㅜ bar weight balanced in stacked columns like ⿱구르', async () => {
+  const { Composer } = await import('../src/compose.js')
+  const src = source()
+  await compose(src, '⿱구르')
+  for (const fontStyle of ['sans', 'woodblock', 'pen-writing']) {
+    const c = new Composer(src.store(), { fontStyle })
+    const [, vowel] = c.compose('⿱구르')
+    expect(vowel.weight[1]).toBeLessThanOrEqual(0.1)
+  }
 })

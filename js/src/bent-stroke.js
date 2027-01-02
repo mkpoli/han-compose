@@ -56,12 +56,20 @@ function reading(text) {
   return { kind: /** @type {any} */ (turn[0]), wave: false, first: turn[1], bends: legs.length - 1 }
 }
 
+/** A round horizontal chain, distinct from a sharp zigzag. @param {Bent | null} bent */
+export const lyingWave = bent => bent?.kind === 'lie' && bent.wave
+
 /** The ends and bends in a unit square, y down. @param {Bent} bent @returns {Point[]} */
-function stations({ kind, first, bends }) {
+function stations(bent, lands = false) {
+  const { kind, first, bends } = bent
   const legs = bends + 1
   if (kind !== 'step') {
     return Array.from({ length: legs + 1 }, (_, i) => {
       const side = (i + first) % 2, along = i / legs
+      // Open ends leave the wave near its midline, half a turn from the first and last extrema.
+      if (lyingWave(bent) && bends === 3) {
+        return i === 0 || i === legs ? [along, 0.5] : [(i - 0.5) / (bends + (lands ? 0.5 : 0)), side]
+      }
       return kind === 'up' ? [1 - side, along] : [along, side]
     })
   }
@@ -183,11 +191,28 @@ function crossing([a, b], [c, d], at, most) {
 
 /** The outline of a round stroke along `line`, `widths` across at each point.
  *  @param {Point[]} line @param {number[]} widths @param {number} cap */
-function round(line, widths, cap) {
+function round(line, widths, cap, horizontal = false) {
   const last = line.length - 1
   const at = line.map((p, i) => ({ p, v: towards(line[Math.max(i - 1, 0)], line[Math.min(i + 1, last)]), own: widths[i] }))
   const kept = at.filter((_, i) => i % 3 === 0 || i === last)
-  const left = kept.map(({ p, v, own }) => beside(p, v, own / 2)), right = kept.map(({ p, v, own }) => beside(p, v, -own / 2))
+  // Keep the inner edge on its side of the turn when the pen is wider than the bend.
+  const edge = (/** @type {number} */ sign) => kept.map(({ p, v, own }, j) => {
+    const r = sign * own / 2, dx = -v[1] * r
+    if (horizontal && dx && j > 0 && j < kept.length - 1) {
+      const i = j * 3
+      const turn = (dx > 0 ? Math.ceil(i / STEPS) : Math.floor(i / STEPS)) * STEPS
+      if (turn > 0 && turn < last) {
+        const gap = line[turn][0] - p[0]
+        // Ease the offset from 40% to at most 70% of the gap, preserving the pen radius.
+        if (dx * gap >= 0 && Math.abs(dx) > 0.4 * Math.abs(gap)) {
+          const reach = gap ? gap * (0.7 - 0.3 * Math.exp((0.4 - dx / gap) / 0.3)) : 0
+          return /** @type {Point} */ ([p[0] + reach, p[1] + sign * Math.sqrt(r * r - reach * reach)])
+        }
+      }
+    }
+    return beside(p, v, r)
+  })
+  const left = edge(1), right = edge(-1)
   const start = at[0], end = at[last]
   return closed([
     ['C', left],
@@ -241,10 +266,12 @@ function closed(runs) {
 
 /** A bent stroke filling `box` (y up), `width` a stem at the light and at the heavy weight. `fall` draws
  *  the last leg out to a point under the box.
- *  @param {Bent} bent @param {string} style @param {number[]} box @param {number[]} width @param {number[]} [fall] */
-export function bentPart(bent, style, box, width, fall) {
+ *  @param {Bent} bent @param {string} style @param {number[]} box @param {number[]} width @param {number[]} [fall] @param {number[]} [upright] */
+export function bentPart(bent, style, box, width, fall, upright = width) {
   const pen = /** @type {Record<string, Pen>} */ (table.styles)[style] ?? table.styles.sans
-  const edge = Math.min(width[0] * Math.max(pen.N[1], 1) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) / 4)
+  const horizontal = lyingWave(bent)
+  const contrast = horizontal && (style === 'serif' || style === 'woodblock')
+  const edge = Math.min(width[0] * (horizontal ? 1 : Math.max(pen.N[1], 1)) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) * (horizontal ? 0.35 : 0.25))
   const x = (/** @type {number} */ v) => box[0] + edge + (box[2] - box[0] - 2 * edge) * v
   const y = (/** @type {number} */ v) => -(box[3] - edge) + (box[3] - box[1] - 2 * edge) * v
   const seat = (/** @type {Point[]} */ points) => points.map(p => /** @type {Point} */ ([x(p[0]), y(p[1])]))
@@ -255,7 +282,7 @@ export function bentPart(bent, style, box, width, fall) {
     const body = [sharp(head, [[bar, bar, corner], [leg, leg, waist], [from, from, from]], pen.cap, pen.shoulder ? 0.75 : 2), round(bowl, across, pen.cap)]
     return pen.shoulder ? [...body, shoulder(head[1], w * pen.shoulder * 0.95)] : body
   }
-  const ends = seat(stations(bent))
+  const ends = seat(stations(bent, Boolean(fall)))
   if (fall) {
     // A short bar can end before the last bend. Share the shorter run
     // among the legs, so the tip never doubles back over the bend.
@@ -265,14 +292,35 @@ export function bentPart(bent, style, box, width, fall) {
     }
     ends[ends.length - 1] = [fall[0], -fall[1]]
   }
-  /** @param {number} w */
-  const row = w => {
-    const legs = pressed(ends, pen).map(leg => leg.map(v => v * w))
+  const limit = Math.min(0.7 * (box[3] - box[1]), (box[2] - box[0] - 2 * edge) / (bent.bends + 1))
+  /** @param {number} w @param {number} stem */
+  const row = (w, stem) => {
+    // Interpolate the face's pressure profile between 一 and 丨 at each master.
+    const legs = pressed(ends, pen).map(leg => leg.map(v => {
+      if (!horizontal) return v * w
+      if (!contrast) return (1 + 0.25 * (v - 1)) * w
+      const pressure = Math.min(1, Math.max(0, (v - pen.H) / (1 - pen.H)))
+      return Math.min(w + pressure * (stem - w), limit)
+    }))
+    // The short open legs have only half a turn to change pressure.
+    if (contrast && bent.bends === 3) {
+      const last = legs[legs.length - 1]
+      legs[0][0] = last[2] = w
+      legs[0][1] = (w + legs[0][2]) / 2
+      last[1] = (w + last[0]) / 2
+    }
     if (!bent.wave) return [sharp(ends, legs, pen.cap)]
-    const line = waveLine(ends, bent.kind === 'lie')
-    return [round(line, line.map((_, i) => profile([0, 0.55, 1], legs[Math.min(Math.floor(i / STEPS), legs.length - 1)], i === line.length - 1 ? 1 : i % STEPS / STEPS)), pen.cap)]
+    // Give each master room for its own turns. A landing may reach below the band.
+    const centers = horizontal ? ends.map(([x, y], i) => {
+      if (fall && i === legs.length) return ends[i]
+      const radius = (legs[i]?.[0] ?? legs[i - 1][2]) / 2
+      return /** @type {Point} */ ([x, Math.max(radius - box[3], Math.min(-box[1] - radius, y))])
+    }) : ends
+    const line = waveLine(centers, bent.kind === 'lie')
+    return [round(line, line.map((_, i) => profile([0, 0.55, 1], legs[Math.min(Math.floor(i / STEPS), legs.length - 1)], i === line.length - 1 ? 1 : i % STEPS / STEPS)), pen.cap, horizontal)]
   }
-  const [light, heavy] = width.map(own => (bent.kind === 'three' ? three : row)(own * pen.weight))
+  const [light, heavy] = width.map((own, i) => bent.kind === 'three' ? three(own * pen.weight)
+    : row(horizontal ? Math.min(own, limit) : own * pen.weight, upright[i]))
   const flat = (/** @type {Point[]} */ points) => Float64Array.from(points.flatMap(p => [p[0], -p[1]]))
   // A landing stroke and the bar below it must add ink under nonzero fill.
   return wound(makePart(light.map((run, i) => ({ ops: run.ops, light: flat(run.points), heavy: flat(heavy[i].points), width: null }))))
@@ -291,7 +339,11 @@ export const endsLow = bent => bent.kind === 'lie' && (bent.bends + 1 + bent.fir
 /** The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than a
  *  written one does. @param {Bent} bent @param {number[]} region */
 export function bentRoom(bent, region) {
-  const w = region[2] - region[0], h = region[3] - region[1], swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.26 + 0.025 * bent.bends)
+  const w = region[2] - region[0], h = region[3] - region[1]
+  let swing = bent.bends === 1 ? 0.45 : Math.min(0.4, 0.26 + 0.025 * bent.bends)
+  // R+1E38 starts falling. The opposite three bends form two crests, and 平 has four bends.
+  if (lyingWave(bent) && bent.bends === 3) swing = bent.first ? 0.24 : 1 / 6
+  if (lyingWave(bent) && bent.bends === 4 && !bent.first) swing = 0.26
   const wide = bent.kind === 'up' ? Math.min(w, h * swing) : bent.kind === 'three' ? Math.min(w, h * 0.7) : w
   const high = bent.kind === 'lie' ? Math.min(h, w * swing) : h
   const cx = (region[0] + region[2]) / 2, cy = (region[1] + region[3]) / 2
@@ -313,7 +365,7 @@ export function bentStrokeParts(composer, key, region, written = key) {
   if (!bent || composer.excluded(key) || strokes.some(char => composer.excluded(char))) return null
   // In a stack the 3 stands clear of the bar over or under it.
   const clear = bent.kind === 'three' && region[3] - region[1] < 0.85 * (region[2] - region[0]) ? Math.min(0.45 * composer.stem0[0][0], 0.12 * (region[3] - region[1])) : 0
-  const part = bentPart(bent, composer.fontStyle, bentRoom(bent, [region[0], region[1] + clear, region[2], region[3] - clear]), composer.stem0[0])
+  const part = bentPart(bent, composer.fontStyle, bentRoom(bent, [region[0], region[1] + clear, region[2], region[3] - clear]), composer.stem0[lyingWave(bent) ? 1 : 0], undefined, composer.stem0[0])
   return [placed(part, part.box, part.box, partInk(part), `chain ${written}, pen`)]
 }
 

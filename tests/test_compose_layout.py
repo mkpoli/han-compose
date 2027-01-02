@@ -149,7 +149,8 @@ def test_rejected_learned_pair_uses_geometric_path_once(monkeypatch, at_root):
     def template(*args, **kwargs):
         calls.append("template")
 
-    def shares(*args):
+    def shares(*args, contact=None, omit=None):
+        assert contact is None and omit is None
         calls.append("shares")
         return fallback
 
