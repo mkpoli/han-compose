@@ -5564,6 +5564,9 @@ class Composer:
         if marks:
             from .marks import marked
             return marked(self, key(tree), marks)
+        if re.fullmatch("⿱畾⿱[㇒丿]⿻[一㇐]止", sequence) and not self.exclude.intersection(sequence):
+            sequence = "⿱畾⿱㇒⿻一止"
+            tree, _ = described(sequence)
         if (extension := self._extension_layout(sequence)) is not None:
             return extension
         if contains_rate_form(sequence):
@@ -5576,7 +5579,8 @@ class Composer:
                 and self._style_name in ("sans", "serif")):
             from .dot_pairs import prepare_pairs
             tree, dot_pairs = prepare_pairs(tree, self)
-        placed = self._node(tree, self.face, at_root=True)
+        crossed = self._yi_zhi_crossing(sequence[1], self.face) if sequence in ("⿻一止", "⿻㇐止") else None
+        placed = crossed or self._node(tree, self.face, at_root=True)
         if self.rerank:
             options = self._reranked(tree, placed)
             if options:
@@ -5646,6 +5650,9 @@ class Composer:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
         if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
             _keep_wave_inside(placed)
+        if sequence == "⿱畾⿱㇒⿻一止":
+            from .lei_crossing import fit_lei_crossing
+            fit_lei_crossing(self, placed)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed], tree: Node) -> None:
@@ -8050,6 +8057,104 @@ class Composer:
                 return len(glyph.contours)
         counts = [self._outlines(n, seen) for n in node[1:]]
         return sum(counts) if all(counts) else 0
+
+    def _yi_zhi_crossing(self, bar_char: str, region: Box) -> list[Placed] | None:
+        """Draw the standalone crossing of 𡋨 and 𢓩. 一 spans the region a third of the
+        way down 止's stem, with 止's right bar 46% down the gap below 一 and left stroke starting
+        28.5% down that gap (matching JS `COMPONENT_FIXES['⿻一止']`)."""
+        if self.exclude.intersection(("一", "㇐", "止", "⿻一止", "⿻㇐止")):
+            return None
+        rx0, ry0, rx1, ry1 = region
+        rw, rh = rx1 - rx0, ry1 - ry0
+        if rw <= 0 or rh <= 0:
+            return None
+        from .lei_crossing import matches
+
+        bar_glyph = self._own_glyph("一")
+        stop_glyph = self._own_glyph("止")
+        if bar_glyph is None or stop_glyph is None:
+            return None
+        if not matches(self._style_name, stop_glyph, 1):
+            return None
+        stop = self._place(stop_glyph, region, self.ink("止"), "glyph 止")
+        _, ty0, _, ty1 = stop.target
+        th = ty1 - ty0
+        if th <= 0:
+            return None
+        pts = np.vstack([c.light for c in stop.part.contours])
+        x0, y0 = float(pts[:, 0].min()), float(pts[:, 1].min())
+        x1, y1 = float(pts[:, 0].max()), float(pts[:, 1].max())
+        width, height = x1 - x0, y1 - y0
+        if width <= 0 or height <= 0:
+            return None
+        head = pts[pts[:, 1] > y0 + 0.85 * height]
+        if len(head) == 0:
+            return None
+        head_x = float(head[:, 0].mean())
+        # Rasterize 止 in its own units to find the stem span at 80% height and base top below 20% height.
+        size = 256
+        rings = _rings(stop.part.contours, [c.light for c in stop.part.contours])
+        mask = fill(rings, size, (x0, y0, x1, y1))
+        row_80 = int(np.clip(round((1.0 - 0.8) * (size - 1)), 0, size - 1))
+        cols = np.flatnonzero(mask[row_80])
+        if len(cols) == 0:
+            return None
+        splits = np.where(np.diff(cols) > 1)[0] + 1
+        spans = [(x0 + float(seg[0]) / (size - 1) * width, x0 + float(seg[-1]) / (size - 1) * width)
+                 for seg in np.split(cols, splits)]
+        span = min(spans, key=lambda s: max(s[0] - head_x, head_x - s[1], 0.0))
+        stem = (span[0] + span[1]) / 2.0
+        right = pts[(pts[:, 0] > stem + 0.1 * width) & (pts[:, 1] > y0 + 0.2 * height) & (pts[:, 1] < y0 + 0.8 * height)]
+        left = pts[(pts[:, 0] < stem - 0.1 * width) & (pts[:, 1] > y0 + 0.3 * height)]
+        if len(right) == 0 or len(left) == 0:
+            return None
+        between_x = (float(left[:, 0].max()) + span[0]) / 2.0
+        col_b = int(np.clip(round((between_x - x0) / width * (size - 1)), 0, size - 1))
+        row_20 = int(np.clip(round((1.0 - 0.2) * (size - 1)), 0, size - 1))
+        below = np.flatnonzero(mask[row_20:, col_b])
+        if len(below) == 0:
+            return None
+        base_top = y0 + (1.0 - float(row_20 + below[0]) / (size - 1)) * height
+        low, high = float(right[:, 1].min()), float(right[:, 1].max())
+        left_top = float(left[:, 1].max())
+        band = (high - low) / 2.0
+
+        bar_l, _, bar_r, _ = stop.target
+        # Preserve 一's natural stroke thickness scaled to the crossing height.
+        bx0, by0, bx1, by1 = bar_glyph.box
+        bar_aspect = (by1 - by0) / max(bx1 - bx0, 1.0)
+        thickness = min(max((bar_r - bar_l) * bar_aspect, 0.07 * th), 0.16 * th)
+        cy = ty1 - 0.33 * th
+        bar_target = (bar_l, cy - thickness / 2.0, bar_r, cy + thickness / 2.0)
+        bar_placed = Placed(bar_glyph, bar_glyph.box, bar_target, native=self.ink(bar_char), origin=f"glyph {bar_char}")
+
+        sy = th / height
+        under = stop.source[1] + (bar_target[1] - ty0) / sy
+        gap = under - base_top
+        if gap <= 0:
+            return None
+        drop = (low + high) / 2.0 - (under - 0.46 * gap)
+        rise = under - 0.285 * gap - left_top
+        neck = left_top - 0.15 * (left_top - base_top)
+        stretch = (neck + rise - base_top) / max(neck - base_top, 1e-6) - 1.0
+
+        new_contours = []
+        for c in stop.part.contours:
+            light = c.light.copy()
+            heavy = c.heavy.copy()
+            cb = c.box
+            for idx in range(len(light)):
+                px, py = float(light[idx, 0]), float(light[idx, 1])
+                dy = 0.0
+                if low - band < py < high + band and (px > stem or (cb[1] > low - band and cb[3] < high + band)):
+                    dy = -drop
+                elif py > base_top and (px < stem - 0.1 * width or cb[2] < stem):
+                    dy = rise if py >= neck else (py - base_top) * stretch
+                light[idx, 1] += dy
+                heavy[idx, 1] += dy
+            new_contours.append(replace(c, light=light, heavy=heavy))
+        body = replace(stop, part=Part(new_contours))
+        return [bar_placed, body]
 
     def _overlay(self, children: list[Node], region: Box, plain: bool = True) -> list[Placed]:
         """Operands drawn across each other (⿻), where characters that overlay like operands put

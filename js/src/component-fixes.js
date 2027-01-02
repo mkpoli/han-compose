@@ -2514,7 +2514,7 @@ export const COMPONENT_FIXES = {
   '⿻一止': {
     glyphs: { '止': ['0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44', '90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b',
       '9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e', '54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2',
-      '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4'] },
+      '1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4', 'cc19fd50d92b79a72d0e2a51b1e8a9279bb8d4627dea82dd38e16d48618deb9d'] },
     apply(parts) {
       const stop = partFrom(parts, 'glyph 止'), bar = parts.find(part => part !== stop)
       if (!stop || !bar || heightOf(bar.target) > 0.2 * widthOf(bar.target)) return parts
@@ -2894,8 +2894,10 @@ function matches(fix, composer) {
 
 /** `parts`, with the correction a description carries applied where the outlines are the ones it
  *  was read against. */
-export function componentFix(sequence, parts, composer, region = composer.face) {
-  const fix = COMPONENT_FIXES[sequence]
+export function componentFix(sequence, parts, composer, region = composer.face, atRoot = true) {
+  // Preserve the measured opening of a nested crossing before the whole stack is fitted.
+  if (!atRoot && (sequence === '⿻㇐止' || (sequence === '⿻一止' && composer.fontStyle === 'regular'))) return parts
+  const fix = COMPONENT_FIXES[sequence === '⿻㇐止' ? '⿻一止' : sequence]
   if (!fix || !matches(fix, composer)) return parts
   if (composer.ruleOn && !composer.ruleOn('component-fixes', `component-fixes:${sequence}`)) return parts
   return fix.apply(parts, composer, region)

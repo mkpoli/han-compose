@@ -53,6 +53,7 @@ import { isPua } from './pua.js'
 import { indexedEnclose, indexedEnclosureRooms, parseEnclosureIndex, isTrivialOverlayModifier, parameterizedOverlay, parseOverlayModifier, settleStemOverlays } from './parameterized.js'
 import { relaxEnclosureProtrusion } from './enclosure-protrusion.js'
 import { holds, passed, sweptFoot } from './swept-foot.js'
+import { LEI_CROSSING, fitLeiCrossing } from './lei-crossing.js'
 import { FALLING_TOP, fallingTop, seatFallingTop } from './falling-top.js'
 import { DOT_HELD_PARTS, SEAT_GRID, SHAPE_GRID, TIGHT_REACH, TRIES, WIDTHS, dotSeat, holdsDot, narrowed, onSide, seatLegacyLoneDot, seatLoneDot, squeezed, touching, wellSeated } from './lone-dot.js'
 import { ONE_DOT_WALK, TWO_DOT_WALK, seatOneDot, seatTwoDots, wholeGlyph } from './one-dot-walk.js'
@@ -2255,6 +2256,7 @@ function siblingGroupCandidates(node, sites, group) {
 /** Characters whose glyphs the tree's designed cuts are read from; the loader preloads them. */
 export const designedSources = (tree, style = 'sans') => {
   const out = new Set()
+  if (LEI_CROSSING.test(keyOf(tree))) for (const ch of '疊采一止') out.add(ch)
   const visit = node => {
     if (typeof node === 'string') {
       for (const ch of yuDonors(node, style)) out.add(ch)
@@ -4842,6 +4844,7 @@ export class Composer {
   compose(sequence, marks = '') {
     this.resetDrawing()
     this.writtenKey = keyOf(this.parse(sequence))
+    if (LEI_CROSSING.test(sequence) && ![...sequence].some(ch => this.excluded(ch) || this.forced(ch))) sequence = '⿱畾⿱㇒⿻一止'
     let slots = 0
     const number = node => node === EMPTY ? `${EMPTY}${slots++}` : Array.isArray(node) ? mapOperands(node, number) : node
     const tree = this.normalizeMianTu(this.normalizeYan(number(this.cancelTransforms(this.parse(sequence)))))
@@ -4972,6 +4975,7 @@ export class Composer {
       this.preserveEnclosureInk(tree, rendered, out)
       if (this.separate && !this.partial && sequence === '⿱十口' && out.length === 2) this.joinGu(out)
       if (this.fontStyle === 'fangsong' && !this.partial && sequence.includes('⿵[@')) fitContactDonors(this, tree, out, keyOf)
+      if (!this.partial && LEI_CROSSING.test(sequence)) fitLeiCrossing(this, out)
       const beside = marks ? markParts(this, marks, frame, face) : []
       out.push(...beside)
       clearHookContacts(this, out)
@@ -6076,7 +6080,7 @@ export class Composer {
     const counted = Array.isArray(node) && node[0] === '⿺' && node[1] === TWO_DOT_WALK
     const walk = counted ? Object.assign([...node], { note: node.note, 1: '辶' }) : node
     const pair = dotted ? fangsongDottedHe(this, region, atRoot) : null
-    let parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(walk, region, atRoot, sideBySide), this, region)
+    let parts = pair ?? geFrameParts(this, keyOf(node), region) ?? this.constructed(node, region, atRoot) ?? componentFix(keyOf(node), this.drawNode(walk, region, atRoot, sideBySide), this, region, atRoot)
     if (Array.isArray(node) && hasGA(node) && !this.separate && parts.length > 1) {
       const bare = stripGA(node)
       const bareEncoded = this.bySequence(keyOf(bare)) ?? this.bySequence(keyOf(this.joined(bare)))

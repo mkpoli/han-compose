@@ -1031,8 +1031,8 @@ describe('C080 ⿻一止', () => {
     const parts = [line(), three]
     expect(fix.apply(parts)).toBe(parts)
   })
-  it('lists the five faces’ 止 and leaves any other outline alone', () => {
-    expect(fix.glyphs['止']).toHaveLength(5)
+  it('lists all six faces’ 止 and leaves any other outline alone', () => {
+    expect(fix.glyphs['止']).toHaveLength(6)
     const other = [[0, 0]]
     expect(fix.glyphs['止']).not.toContain(outlineDigest(other))
     const parts = [line(), stop(ORDERS.serif)]
