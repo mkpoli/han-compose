@@ -38,3 +38,19 @@ def test_fangsong_never_falls_back_to_jigmo_and_composes_in_zhuque(fangsong: com
     drawn = fangsong.compose(sequence)
     assert drawn
     assert all(fangsong.font.own(part.origin.split()[-1]) for part in drawn)
+
+
+@pytest.mark.parametrize("sequence", ["𰺿", "⿺𰺿口", "⿺𰺿刂"])
+def test_woodblock_cart(sequence: str) -> None:
+    if not (cache_root() / "fonts" / compose.STYLES["woodblock"].font.file).exists():
+        pytest.skip("Nôm Na Tống is not cached.")
+    font = compose.Font.of("woodblock")
+    walk, head, base, *side = compose.Composer(font, {}).compose(sequence)
+    assert all(font.own(p.origin.split()[-1]) and p.fixed for p in [walk, head, base, *side])
+    assert len(head.part.contours) == 5
+    assert (compose.raster([head], 512) & compose.raster([base], 512)).any()
+    assert not (compose.raster([walk], 512) & compose.raster([head, base, *side], 512)).any()
+    if sequence != "𰺿":
+        assert side[0].target[0] - max(head.target[2], base.target[2]) > 30
+    with pytest.raises(LookupError, match="Missing native Woodblock cuts"):
+        compose.Composer(font, {}, exclude={"牟"}).compose(sequence)

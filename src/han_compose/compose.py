@@ -6198,6 +6198,12 @@ class Composer:
         ⿰⿰氵木目) unless `regroup` is off, and the drawing that scales its parts most evenly is kept."""
         text = key(node)
         style = getattr(getattr(self.font, "style", None), "name", None)
+        if style == "woodblock" and text in ("𰺿", "⿺𰺿口", "⿺𰺿刂") and not self.font.own("𰺿"):
+            from .woodblock_cart import cart_parts
+
+            if (cart := cart_parts(self, text, region, at_root)) is None:
+                raise LookupError(f"Missing native Woodblock cuts for {text}.")
+            return cart
         lid = jiong_lid(node)
         if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
                 and all(self._leaf_glyph(ch) is not None for ch in ("円", "一", "丶") if ch in key(lid))):

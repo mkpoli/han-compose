@@ -98,7 +98,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { cartParts, cartSources, baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
 import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
@@ -2144,6 +2144,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const char of riPieSources(key, style)) out.add(char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
+    for (const char of cartSources(key, style)) out.add(char)
     for (const char of woodblockGeSources(key, style)) out.add(char)
     for (const char of kuEnclosureDonors(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
@@ -5055,6 +5056,12 @@ export class Composer {
     if (partitioned) return partitioned
     const out = []
     const walk = (node, region, atRoot) => {
+      const cart = this.woodblockCart(node, region, atRoot)
+      if (cart) {
+        out.push({ index: out.length, box: union(cart.slice(0, 3).map(p => p.target)), empty: false })
+        if (cart[3]) out.push({ index: out.length, box: cart[3].target, empty: false })
+        return
+      }
       if (Array.isArray(node) && node[0] === '⿸' && keyOf(node) === KU_ENCLOSURE_IDS &&
           kuEnclosureDonors(KU_ENCLOSURE_IDS, this.fontStyle).length) {
         const [cover, car, foot] = kuRows(region, this.fontStyle)
@@ -5566,6 +5573,18 @@ export class Composer {
     return { record: h, get piece() { return self.pieceOf(h) } }
   }
 
+  // A partial or mismatched export can still offer a foreign glyph for 𰺿.
+  // Keep the native cut and the preview subject to the same availability check.
+  woodblockCart(node, region, atRoot) {
+    if (this.fontStyle !== 'woodblock') return null
+    const text = keyOf(node)
+    const donors = cartSources(text, this.fontStyle)
+    if (!donors.length || this.own('𰺿')) return null
+    const parts = cartParts(this, text, region, atRoot, donors)
+    if (!parts) throw new LookupError(`Missing native Woodblock cuts for ${text}.`)
+    return parts
+  }
+
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
@@ -5589,6 +5608,8 @@ export class Composer {
     }
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
     if (reviewed) return reviewed
+    const cart = this.woodblockCart(node, region, atRoot)
+    if (cart) return cart
     const ge = woodblockGeParts(this, keyOf(node), region)
     if (ge) return ge
     const dotted = isDottedHe(node)
@@ -8619,6 +8640,8 @@ export class Composer {
         const owners = node.slice(1).flatMap(walk)
         return grid.order.map(i => owners[i])
       }
+      if (node[0] === '⿺' && node[1] === '𰺿' && cartSources(keyOf(node), this.fontStyle).length && !this.own('𰺿'))
+        return node.slice(1).flatMap(walk)
       const enclosure = this.splitEnclosure(node)
       if (enclosure) {
         split = true

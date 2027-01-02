@@ -10,6 +10,8 @@ import { constants, files, layout, records, shards } from './fixtures/small-expo
 import keDonor from './fixtures/sans-ke.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 克 contours [0, 1] from 尅, plus 兆.
 import woodblockKe from './fixtures/woodblock-ke.json' with { type: 'json' }
+// Nôm Na Tống 5.20 (SIL OFL 1.1). Native 連, 牟, 和 and 副 for 𰺿.
+import cartDonors from './fixtures/woodblock-cart.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Enclosing 尺 contours [0, 2] from 咫, plus 日.
 import woodblockChi from './fixtures/woodblock-chi.json' with { type: 'json' }
 // Nôm Na Tống (Woodblock), SIL OFL 1.1. Upper 米 strokes from 丷 [1, 0], plus 罒.
@@ -789,4 +791,51 @@ it.if(existsSync(join(f7FangsongDir, 'manifest.json')))('composes 𰺿, ⿺𰺿�
   const wu = await compose(f7Src, '㐅', { fontStyle: 'fangsong', separate: true })
   expect(wu.parts.map(p => p.origin)).toEqual(['glyph 㐅'])
   expect(wu.parts[0].d).toBe((await compose(f7Src, '乂', { fontStyle: 'fangsong' })).d)
+})
+
+describe('Woodblock 𰺿 (#1003)', () => {
+  const options = { fontStyle: 'woodblock', separate: true }
+  it('fits a smaller face and places the cart inside a nested cell', async () => {
+    const src = source(cartDonors)
+    await compose(src, '⿺𰺿口', options)
+    const c = new Composer(src.store(), { ...options, face: [0, 0, 500, 500] })
+    const cart = c.compose('𰺿')
+    expect(cart[0].target[2]).toBeLessThan(500)
+    expect(cart[0].target[2]).toBeGreaterThan(475)
+    const nested = c.node(['⿺', '𰺿', '口'], [100, 120, 375, 450])
+    expect(nested[0].target[0]).toBeCloseTo(100)
+    expect(nested[0].target[2]).toBeCloseTo(375)
+    expect(nested[1].target[3]).toBeCloseTo(450)
+  })
+
+  it('rejects excluded, foreign or mismatched cuts', async () => {
+    for (const [donor, exclude] of [[cartDonors.連.G, ['牟']], [{ ...cartDonors.連.G, v: 0 }, []], [cartDonors.牟.G, []]]) {
+      const src = source({ ...cartDonors, 連: { G: donor }, 𰺿: { G: { ...cartDonors.連.G, v: 0 } } })
+      await expect(compose(src, '𰺿', { ...options, exclude })).rejects.toThrow('Missing native Woodblock cuts')
+    }
+  })
+
+  for (const sequence of ['𰺿', '⿺𰺿口', '⿺𰺿刂']) {
+    it(`keeps the four counters together and the foot clear in ${sequence}`, async () => {
+      const src = source(cartDonors)
+      const preview = await sketch(src, sequence, options)
+      const { d, parts } = await compose(src, sequence, options)
+      expect((await compose(source(cartDonors), sequence, { fontStyle: 'woodblock' })).d).toBe(d)
+      const [walk, top, base, side] = parts
+      expect(parts.map(p => p.leaf)).toEqual(sequence === '𰺿' ? [0, 0, 0] : [0, 0, 0, 1])
+      expect(preview.length).toBe(side ? 2 : 1)
+      expect(pathRings(top.d)).toHaveLength(5)
+      const overlap = (a, b) => {
+        const mask = pathMask(a, 512)
+        return pathMask(b, 512).some((ink, i) => ink && mask[i])
+      }
+      expect(overlap(top.d, base.d)).toBe(true)
+      expect(overlap(walk.d, top.d + base.d)).toBe(false)
+      if (side) {
+        expect(side.box).toEqual(preview[1].box)
+        expect(side.box[0] - Math.max(right(top), right(base))).toBeGreaterThan(30)
+        expect(overlap(walk.d, side.d)).toBe(false)
+      }
+    })
+  }
 })
