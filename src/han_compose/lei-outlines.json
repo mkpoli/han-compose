@@ -1,26 +1,104 @@
 {
-  "sans": [
-    "504491e28406b8949a8e792c3390e6a47674382a113d48f6c4c6d884abc99acc",
-    "0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44"
-  ],
-  "serif": [
-    "977d2adf6219d129d58e03ab2c497a3c83c828b94dcaa7e6cc7045d273373db0",
-    "54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2"
-  ],
-  "woodblock": [
-    "6b9fb589bce6530167039ff0b8804c2fc1c4c5e65e273ba4f67476369580e22e",
-    "1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4"
-  ],
-  "fangsong": [
-    "913d7f651fa50575d0023b0c2a20e1c8f486e593d704d7a99167204e7cc4079b",
-    "9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e"
-  ],
-  "regular": [
-    "01f63e595328c5e4cd0b92d987905fc691571c82d4dc79c9ac2ae567008eb629",
-    "cc19fd50d92b79a72d0e2a51b1e8a9279bb8d4627dea82dd38e16d48618deb9d"
-  ],
-  "pen-writing": [
-    "d0e87c25d4cf0b0c9273ef0323f8ff94de7d4a80a18a88fb16c09cd27191a483",
-    "90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b"
-  ]
+  "sans": {
+    "digests": [
+      "504491e28406b8949a8e792c3390e6a47674382a113d48f6c4c6d884abc99acc",
+      "0d3d26de2a9bd9423621f57705ec70df8ce7303127acac9faeeac34b49fcfa44"
+    ],
+    "fieldWidth": 790,
+    "stemShift": 0.031,
+    "barHeight": 53,
+    "stopWeight": 1.2,
+    "shaft": null,
+    "shoulder": 0.05,
+    "slashStart": 263,
+    "slashHeight": 100,
+    "headTaper": 0
+  },
+  "serif": {
+    "digests": [
+      "977d2adf6219d129d58e03ab2c497a3c83c828b94dcaa7e6cc7045d273373db0",
+      "54d090da66f61e521a099983575b5f284ea84c4fc65ad831e45d99533b0d01e2"
+    ],
+    "fieldWidth": 810,
+    "stemShift": 0.014,
+    "barHeight": 88,
+    "stopWeight": 2,
+    "shaft": [
+      0.486,
+      0.56
+    ],
+    "shoulder": 0.05,
+    "slashStart": 250,
+    "slashHeight": 114,
+    "headTaper": 0
+  },
+  "woodblock": {
+    "digests": [
+      "6b9fb589bce6530167039ff0b8804c2fc1c4c5e65e273ba4f67476369580e22e",
+      "1953170869d35bd83a520c16c467a7907bd1ff8bf3ac177f9e68a623d2d35aa4"
+    ],
+    "fieldWidth": 784,
+    "stemShift": 0.114,
+    "barHeight": 80,
+    "stopWeight": 2.5,
+    "shaft": [
+      0.6,
+      0.66
+    ],
+    "shoulder": 0.14,
+    "slashStart": 263,
+    "slashHeight": 114,
+    "headTaper": 0
+  },
+  "fangsong": {
+    "digests": [
+      "913d7f651fa50575d0023b0c2a20e1c8f486e593d704d7a99167204e7cc4079b",
+      "9c6b3bba749dfc06e3360368e322ec005401dd512b3d8031bced05337f006c7e"
+    ],
+    "fieldWidth": 814,
+    "stemShift": 0.061,
+    "barHeight": 85,
+    "stopWeight": 1.8,
+    "shaft": [
+      0.532,
+      0.612
+    ],
+    "shoulder": 0.14,
+    "slashStart": 263,
+    "slashHeight": 114,
+    "headTaper": 0.8
+  },
+  "regular": {
+    "digests": [
+      "01f63e595328c5e4cd0b92d987905fc691571c82d4dc79c9ac2ae567008eb629",
+      "cc19fd50d92b79a72d0e2a51b1e8a9279bb8d4627dea82dd38e16d48618deb9d"
+    ],
+    "fieldWidth": 820,
+    "stemShift": 0.022,
+    "barHeight": 89,
+    "stopWeight": 1.25,
+    "shaft": [
+      0.493,
+      0.572
+    ],
+    "shoulder": 0.14,
+    "slashStart": 263,
+    "slashHeight": 114,
+    "headTaper": 0
+  },
+  "pen-writing": {
+    "digests": [
+      "d0e87c25d4cf0b0c9273ef0323f8ff94de7d4a80a18a88fb16c09cd27191a483",
+      "90a47251afbd8e295b3d723bfbd081169cec25f7da962390c2b6cc687639646b"
+    ],
+    "fieldWidth": 804,
+    "stemShift": 0.022,
+    "barHeight": 76,
+    "stopWeight": 1.8,
+    "shaft": null,
+    "shoulder": 0.14,
+    "slashStart": 263,
+    "slashHeight": 114,
+    "headTaper": 0
+  }
 }

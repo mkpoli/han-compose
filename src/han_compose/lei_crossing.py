@@ -19,7 +19,7 @@ def _outlines() -> dict:
 def matches(style: str, part: Part, index: int) -> bool:
     from .web_export import outline_digest, part_record
 
-    return style in _outlines() and outline_digest(part_record(part)["p"]) == _outlines()[style][index]
+    return style in _outlines() and outline_digest(part_record(part)["p"]) == _outlines()[style]["digests"][index]
 
 
 def _ink(parts: list[Placed]) -> Box:
@@ -43,25 +43,37 @@ def fit_lei_crossing(composer: Composer, parts: list[Placed]) -> None:
     fields = [c for c in host.contours if c.box[1] > floor]
     if not fields:
         return
-    # Lengthen only the central upright. The left stem and right arm must clear 一.
+    # Centre the upright under ㇒. Taper the shift along the foot of 止
+    # to keep its terminals and carry the short arm with the stem.
+    style = composer._style_name
+    fit = _outlines()[style]
     x0, y0, x1, y1 = stop.box
     body = []
     for c in stop.contours:
-        lift = np.zeros_like(c.light)
-        head = c.light[:, 0] > x0 + 0.4 * (x1 - x0)
-        lift[head, 1] = np.clip((c.light[head, 1] - y0 - 0.65 * (y1 - y0)) * 3.5, 0, 0.52 * (y1 - y0))
-        body.append(replace(c, light=c.light + lift, heavy=c.heavy + lift))
+        x, y = ((c.light - (x0, y0)) / (x1 - x0, y1 - y0)).T
+        delta = np.zeros_like(c.light)
+        foot = np.minimum((x - fit["shoulder"]) / 0.08, (0.84 - x) / 0.16)
+        inset = np.clip(np.maximum(foot, (y - 0.18) / 0.22), 0, 1)
+        dx = -fit["stemShift"] * inset
+        if fit["shaft"]:
+            trim = np.clip(x, *fit["shaft"]) - x
+            dx += trim * np.clip((y - 0.75) / 0.1, 0, 1)
+        delta[:, 0] = dx * (x1 - x0)
+        limit = 0.52 + fit["headTaper"] * (1 - y)
+        lift = np.clip((y - 0.65) * 3.5, 0, limit)
+        delta[:, 1] = np.where(x > 0.4, lift, 0) * (y1 - y0)
+        body.append(replace(c, light=c.light + delta, heavy=c.heavy + delta))
     glyphs = (Part(fields), slash, bar, Part(body))
     if any(c.foreign or c.kindred for g in glyphs for c in g.contours):
         return
     frame = _ink(parts)
-    x = 355 if composer._style_name == "woodblock" else 302
-    h = 55 if composer._style_name == "sans" else 74
-    seats = [(87, 460, 913, 1000), (x, 337, x + 323, 439),
-             (0, 258 - h / 2, 1000, 258 + h / 2), (135, 0, 865, 387)]
+    width, h = fit["fieldWidth"], fit["barHeight"]
+    start, depth = fit["slashStart"], fit["slashHeight"]
+    seats = [(500 - width / 2, 449, 500 + width / 2, 1000), (start, 431 - depth, start + 306, 431),
+             (0, 266 - h / 2, 1000, 266 + h / 2), (135, 0, 865, 382)]
     origins = ("host 疊", "host 采", "glyph 一", "glyph 止")
     drawn = []
-    for g, seat, origin, wy in zip(glyphs, seats, origins, (0, 0.22, 0, 1.15)):
+    for g, seat, origin, wy in zip(glyphs, seats, origins, (0, 0.35, 0, fit["stopWeight"])):
         p = Placed(g, g.box, g.box, weight=(0, wy if composer.weighted else 0), native=composer.ink(origin[-1], g), origin=origin)
         p.target = mapped(p.target, _ink([p]), mapped(seat, (0, 0, 1000, 1000), frame))
         drawn.append(p)

@@ -18,11 +18,29 @@ const faces = {
 
 for (const [fontStyle, dir] of Object.entries(faces)) {
   it.skipIf(!existsSync(join(root, dir)))(`seats the four parts of 《篇海》 row 70 in ${fontStyle}`, async () => {
-    const result = await compose(exportSource(join(root, dir)), '⿱畾⿱㇒⿻一止', { fontStyle, separate: true })
+    const src = exportSource(join(root, dir))
+    const result = await compose(src, '⿱畾⿱㇒⿻一止', { fontStyle, separate: true })
     expect(result.parts.map(p => p.origin)).toEqual(['host 疊', 'host 采', 'glyph 一', 'glyph 止'])
     expect(result.parts.map(p => p.leaf)).toEqual([0, 1, 2, 3])
     const box = union(pathRings(result.d, 32).map(pointsBox))
     const [fields, slash, bar, stop] = result.parts.map(p => fill(pathRings(p.d, 32), 384, box))
+    // Sample the upright below ㇒ and above 一, then the foot beyond it.
+    const stem = stop.slice(263 * 384, 264 * 384)
+    const left = stem.indexOf(1), right = stem.lastIndexOf(1)
+    expect(left).toBeGreaterThan(0)
+    expect(Math.abs((left + right) / 2 - 192)).toBeLessThan(7)
+    expect(stop.filter((v, i) => v && i % 384 === 261 && i >= 350 * 384).length).toBeGreaterThanOrEqual(6)
+    const plain = await compose(src, '⿱畾⿱㇒⿻一止', { fontStyle, separate: true, plain: true })
+    const plainBox = union(pathRings(plain.d, 32).map(pointsBox))
+    const [, tip, , upright] = plain.parts.map(p => fill(pathRings(p.d, 32), 384, plainBox))
+    expect(tip.some((v, i) => v && upright[i])).toBe(true)
+    for (const ink of [stop, upright]) {
+      for (let y = 260; y < 306; y++) {
+        const row = ink.slice(y * 384 + 165, y * 384 + 220)
+        expect(row.indexOf(1)).toBeGreaterThanOrEqual(0)
+        expect(row.lastIndexOf(1) - row.indexOf(1) + 1).toBe(row.filter(Boolean).length)
+      }
+    }
     expect(slash.some((v, i) => v && fields[i])).toBe(false)
     expect(slash.some((v, i) => v && stop[i])).toBe(true)
     expect(bar.some((v, i) => v && stop[i])).toBe(true)
