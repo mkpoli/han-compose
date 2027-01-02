@@ -424,6 +424,7 @@ const FIT_FLOOR = 0.45
 /** The raster a part held over a swept foot is refitted on once the drawing is weighted. It covers
  *  the part and the margin round it, so a cell is a few font units and the margin several cells. */
 const SETTLE_SIZE = 96
+const DOORS = new Set('戸戶户')
 /** The parts that hold another at their lower right, also as the right half of a pair (广 of 𫩕). */
 const CORNER_FRAMES = new Set('厂广尸户戶戸疒麻厤厭产歹𠃜屵庚')
 /** Spelled-out halves that have a named cut-bearing component even in faces without a standalone glyph (Regular 龹). */
@@ -7977,11 +7978,13 @@ export class Composer {
       && children[1][0] === '⿱' && children[1][1] === '口' && keyOf(children[1][2]) === '⿵𦉪十' && !this.partial && this.ruleOn('gao-mouth')
     const ownTian = hasRepetition && onlyTianForms(key, this.fontStyle) ? this.tianCharacter(op, children, region, atRoot) : null
     if (ownTian) return ownTian
-    // 門 round 天 inside a larger character is laid out at full size and set into its cell whole, and so is
-    // a part held by a frame that only a cut leaves room in (是 of 匙 round 扌).
-    if (!atRoot && this.hosted && this.layout?.ops.includes(op) && (this.gateSeat(op, children) || this.opensInCuts(op, children))) {
-      const gate = this.learned(op, children, null, true, crown, contact)?.flat()
-      if (gate) return setInto(gate, region)
+    // Lay out the pair at full size before fitting it into a cell. The standalone 戸 has a
+    // deeper counter than the frame in 戻, and fitting 犬 under it a second time pinches the foot.
+    const door = op === '⿸' && DOORS.has(children[0]) && !this.partial
+    if (!atRoot && this.hosted && this.layout?.ops.includes(op)
+      && (door || this.gateSeat(op, children) || this.opensInCuts(op, children))) {
+      const pair = this.learned(op, children, null, true, crown, contact)?.flat()
+      if (pair?.length) return setInto(pair, region, door)
     }
     if (!binaryGaoMouth && this.hosted && this.layout && (!hasRepetition || ownFormsOnly(this.fontStyle) || onlyTianForms(key, this.fontStyle)) && !unreadableRow && children.length === 2 && this.hasHosts(op, children) && (atRoot ? this.layout.ops.includes(op) : op === '⿰' || op === '⿱')) {
       // A description nothing in the export spells as one character has nothing to integrate a host
@@ -8493,7 +8496,7 @@ export class Composer {
     return { record: { h: '米' }, piece: this.clearLowerLeftRoom(piece, '米') }
   }
 
-  /** 戶 or 户 raised over the part it frames, in a face whose cuts draw another door. */
+  /** A door raised over the part it frames, in a face whose cuts draw another door. */
   doorForm(op, node) {
     const frame = op === '⿸' ? doorFrame(this.fontStyle, node) : null
     const glyph = frame && !this.excluded(node) && this.own(node) ? this.glyph(node) : null
@@ -10035,7 +10038,7 @@ export class Composer {
       const handled = this.yuHostCut(op, index, node, siblings, box, isPlaced)
       if (handled) return handled.cut
     }
-    // 戶 and 户 frame a part as themselves: a face's cuts of one can draw the other's top.
+    // Doors frame a part as themselves: a face's cuts of one can draw the other's top.
     const door = this.hosted && index === 0 ? this.doorForm(op, node) : null
     if (door) return door
     // Redraw native positional 又 host cuts with the rising-entry hook instead of squeezing standalone 又.
@@ -11388,6 +11391,11 @@ export class Composer {
       this.joinUnderCover(op, children, groups)
     }
     this.clearOfLegs(op, children, groups)
+    // In Sans the six strokes of the bamboo cut crowd the three bars below.
+    if (this.fontStyle === 'sans' && op === '⿱' && (children[0] === '𥫗' || children[0] === '⺮')
+      && children[1]?.[0] === '⿸' && DOORS.has(children[1][1])) {
+      for (const p of groups[0]) p.lighter = Math.min(p.lighter ?? 1, 0.9)
+    }
     this.seatInDesignedFrame(op, children, groups)
     if (contact) this.applyContact(op, groups, frameOf, contact)
     this.recordJoints(op, groups)
@@ -18565,12 +18573,17 @@ export function narrowMiddleBand(child, groups, region) {
   for (const part of group) part.target = targetFor(part, mapped(drawnBox(part), box, to))
 }
 
-/** Parts drawn at full size, set into `region` whole; the points they are mirrored about go with them.
+/** Fit full-size parts and their mirror points together. For nested doors the sweep and
+ *  joint adjustments still refer to these placements when the whole glyph is weighted.
  *  @param {any[]} parts @param {number[]} region @returns {any[]} */
-export function setInto(parts, region) {
+export function setInto(parts, region, inPlace = false) {
   const whole = union(parts.map(p => p.target))
-  return parts.map(p => ({ ...p, target: mapped(p.target, whole, region),
-    ...(p.flips ? { flips: p.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], whole, region).slice(0, 2) })) } : {}) }))
+  return parts.map(p => {
+    const part = inPlace ? p : { ...p }
+    part.target = mapped(p.target, whole, region)
+    if (p.flips) part.flips = p.flips.map(flip => ({ ...flip, about: mapped([...flip.about, ...flip.about], whole, region).slice(0, 2) }))
+    return part
+  })
 }
 
 /** The leading central stroke's axis, measured above the shoulders rather than by the ink box. */

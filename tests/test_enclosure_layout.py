@@ -1006,3 +1006,37 @@ def test_a_dot_standing_inside_a_split_frame_keeps_its_cell(monkeypatch, layout,
     monkeypatch.setattr(c, "_respelled", lambda _: layout)
     monkeypatch.setattr(c, "_dot_seated", lambda *_: "seated")
     assert c._dot_held(("⿹", "休", "丶"), parts, (0, 0, 900, 900), False) == ("seated" if last else parts)
+
+
+@pytest.mark.parametrize("door", "戸戶户")
+def test_nested_door_scales_both_parts_together(monkeypatch, door):
+    c, outer, inner, _ = compound_corner_fixture(monkeypatch)
+    c.layout.ops = ["⿸"]
+    c.__dict__["_index"] = ({}, {})
+    c.font.glyph = lambda _: None
+
+    def learned(op, children, region=None, **kwargs):
+        assert region is None
+        return [compose.Placed(outer, outer.box, (0, 0, 900, 1000)),
+                compose.Placed(inner, inner.box, (200, 0, 1000, 550))]
+
+    monkeypatch.setattr(c, "_learned", learned)
+    pair = c._node_parts(("⿸", door, "犬"), (50, 0, 950, 600))
+    assert [p.target for p in pair] == [(50, 0, 860, 600), (230, 0, 950, 330)]
+    assert c._normalize_requested_enclosures(compose.parse(f"⿱⺮⿸{door}犬")) == compose.parse(f"⿱𥫗⿸{door}犬")
+    noted = c._normalize_requested_enclosures(compose.parse(f"⿱[@c]⺮⿸{door}犬"))
+    assert compose.key(noted) == f"⿱[@c]𥫗⿸{door}犬"
+
+
+def test_woodblock_door_keeps_its_leg_and_bar_thickness():
+    glyph = compose.Part([rectangle(box) for box in (
+        (200, -120, 260, 661), (260, 443, 847, 465), (189, 796, 873, 879))])
+    font = SimpleNamespace(style=SimpleNamespace(name="woodblock"), own=lambda _: True, glyph=lambda _: glyph)
+    c = compose.Composer(font, {})
+    door = c._door_form("⿸", "戸")
+    bar = door.contours[1].light[:, 1]
+    assert min(bar) > 500
+    assert max(bar) - min(bar) == 22
+    assert door.box[1] == -120
+    assert c._door_form("⿸", "尸") is None
+    assert c._door_form("⿰", "戸") is None
