@@ -2203,6 +2203,17 @@ export declare class Composer {
         cut: boolean;
         operandOnly?: boolean | undefined;
     })[] | null;
+    /** A series of one or more ㇯ operations on a stroke the export numbers.
+     *  Null means there is no series. An empty list means a requested cut
+     *  is missing, so neither another occurrence nor an ink estimate will do. */
+    numberedStrokes(node: any, region: any): {
+        part: any;
+        source: any;
+        target: any;
+        weight: number[];
+        native: any;
+        origin: any;
+    }[] | null;
     /** ㇯ the first operand less the second: its own outlines where the export cut them, else the
      *  glyph without what KanjiVG names so (`less`, including precomputed overlapping cuts `G.lo`
      *  and 1-based indexed occurrences), else what is left of its description, else the glyph

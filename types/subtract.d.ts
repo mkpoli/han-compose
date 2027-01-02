@@ -52,12 +52,11 @@ export declare function listing(record: any, count: number, outlines: (cut: any)
  * that name, else the last of several, else a near one. Null where one of them is not named.
  * Of several strokes, the later ones are those nearest the one found first: a part stands together.
  * @param {ReturnType<typeof listing>} names @param {string[]} wanted @param {any[]} contours The glyph's.
- * @param {{ allowed?: (touches: number[]) => boolean, first?: boolean, index?: number }} [options] `first` takes the first of several, `index` the one so numbered or none.
+ * @param {{ allowed?: (touches: number[]) => boolean, first?: boolean }} [options] `first` takes the first of several.
  */
-export declare function namedStrokes(names: ReturnType<typeof listing>, wanted: string[], contours: any[], { allowed, first, index }?: {
+export declare function namedStrokes(names: ReturnType<typeof listing>, wanted: string[], contours: any[], { allowed, first }?: {
     allowed?: (touches: number[]) => boolean;
     first?: boolean;
-    index?: number;
 }): {
     name: string;
     touches: number[];
