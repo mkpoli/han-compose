@@ -51,7 +51,9 @@ def _regular_spine(cs: list[list[Op]]) -> list[Op]:
 
 def _pen_writing_spine(cs: list[list[Op]]) -> list[Op]:
     body, _, _ = cs
-    return [("moveTo", (body[0][1][-1],)), _to(body[14]), *body[15:46], _to(body[68]), *body[69:91], ("closePath", ())]
+    # Bridge directly from body[89] (right stem wall, x=523) to body[14] (x=518), skipping the
+    # 4-unit rightward fillet at body[90]/body[0] (x=527) that turned into 口's top bar.
+    return [("moveTo", (body[89][1][-1],)), _to(body[14]), *body[15:46], _to(body[68]), *body[69:90], ("closePath", ())]
 
 
 def _signed_area(points: list[tuple[float, float]]) -> float:
@@ -62,12 +64,14 @@ def _signed_area(points: list[tuple[float, float]]) -> float:
 
 def _thinned(contour: list[Any], by: tuple[float, float]) -> list[Any]:
     """Offset `[ops, points]` into the ink by `by` (positive thins inward, negative thickens outward),
-    normalizing for either clockwise or counter-clockwise contour winding."""
+    normalizing for either clockwise or counter-clockwise contour winding and preventing concave
+    inner-corner bevels from folding past each other into self-intersecting spikes."""
     ops, flat = contour
     points = list(zip(flat[::2], flat[1::2]))
     # Clockwise in y-up has negative signed area; flip normal sign for counter-clockwise contours.
     wind = 1.0 if _signed_area(points) < 0 else -1.0
-    n, out = len(points), []
+    n = len(points)
+    deltas: list[list[float]] = []
     for i, (x, y) in enumerate(points):
         # The nearest points that differ, so that a doubled point has a direction too.
         px, py = next(points[(i - k) % n] for k in range(1, n) if points[(i - k) % n] != (x, y))
@@ -76,7 +80,31 @@ def _thinned(contour: list[Any], by: tuple[float, float]) -> list[Any]:
         ax, ay, bx, by_ = (y - py) / a, (px - x) / a, (qy - y) / b, (x - qx) / b
         # Both edges move by the full amount where they meet at a corner; a sharp tip moves by twice it at most.
         share = wind / max(0.5, 1 + ax * bx + ay * by_)
-        out += [round(x + by[0] * (ax + bx) * share, 2), round(y + by[1] * (ay + by_) * share, 2)]
+        deltas.append([by[0] * (ax + bx) * share, by[1] * (ay + by_) * share])
+
+    # Clamp any short concave-corner edge whose offset would invert its direction and create a loop.
+    for _ in range(8):
+        changed = False
+        for i in range(n):
+            j = (i + 1) % n
+            ex, ey = points[j][0] - points[i][0], points[j][1] - points[i][1]
+            e2 = ex * ex + ey * ey
+            if e2 < 1e-6:
+                continue
+            nex = ex + deltas[j][0] - deltas[i][0]
+            ney = ey + deltas[j][1] - deltas[i][1]
+            if ex * nex + ey * ney < 0.25 * e2:
+                mx = 0.5 * (deltas[i][0] + deltas[j][0])
+                my = 0.5 * (deltas[i][1] + deltas[j][1])
+                deltas[i][0], deltas[i][1] = mx, my
+                deltas[j][0], deltas[j][1] = mx, my
+                changed = True
+        if not changed:
+            break
+
+    out: list[float] = []
+    for (x, y), (dx, dy) in zip(points, deltas):
+        out += [round(x + dx, 2), round(y + dy, 2)]
     return [ops, out]
 
 
@@ -98,9 +126,9 @@ def _fit_contour(contour: list[Any], target: tuple[float, float, float, float]) 
 # Negative kan_offset thickens scaled 凵 back to match 䖝's stem weight.
 FACES: dict[str, tuple[str, Any, tuple[float, float, float, float], tuple[float, float], tuple[float, float] | None]] = {
     "woodblock": ("䖝", _woodblock_spine, (232.0, 235.0, 768.0, 580.0), (-9.0, -5.0), None),
-    "fangsong": ("虱", _fangsong_spine, (204.0, 162.0, 622.0, 430.0), (-9.0, -5.0), (6.0, 1.5)),
-    "regular": ("䖝", _regular_spine, (235.0, 180.0, 748.0, 468.0), (-7.0, -6.0), None),
-    "pen-writing": ("䖝", _pen_writing_spine, (204.0, 225.0, 792.0, 535.0), (-7.0, -5.0), None),
+    "fangsong": ("虱", _fangsong_spine, (204.0, 196.0, 622.0, 438.0), (-9.0, -5.0), (6.0, 1.5)),
+    "regular": ("䖝", _regular_spine, (235.0, 232.0, 748.0, 480.0), (-7.0, -5.0), None),
+    "pen-writing": ("䖝", _pen_writing_spine, (204.0, 232.0, 792.0, 538.0), (-7.0, -5.0), None),
 }
 
 
