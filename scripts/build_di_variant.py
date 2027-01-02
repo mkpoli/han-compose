@@ -32,19 +32,31 @@ def drawing(face, style):
         lower = read("啇")
         # Bridge the stem/dot along the top edge of the long bar without horizontal
         # wings that would notch into the rising bar edge or leave dot-root hooks.
+        # For Regular Kai, first fill the 2.5-unit concave hollow at the dot root
+        # (525.4, 713.0) up to the smooth chord (525.4, 716.0) so the bar has no 凹陷.
         seams = {
             "woodblock":   [(469.0, 744.0), (524.0, 744.0)],
-            "regular":     [(440.4, 707.1), (525.4, 712.8), (575.0, 720.6)],
+            "regular":     [(440.4, 707.1), (525.4, 716.0), (575.0, 720.6)],
             "pen-writing": [(468.0, 691.0), (522.0, 694.0), (535.0, 695.5)],
         }
         pts = seams[style]
+        base_shape = outline(lower)
+        if style == "regular":
+            bridge = pathops.Path()
+            bridge.moveTo(440.4, 685.0)
+            bridge.lineTo(440.4, 707.1)
+            bridge.lineTo(525.4, 716.0)
+            bridge.lineTo(571.3, 719.8)
+            bridge.lineTo(571.3, 685.0)
+            bridge.close()
+            base_shape = pathops.op(base_shape, bridge, pathops.PathOp.UNION)
         cut = pathops.Path()
         cut.moveTo(pts[0][0] - 60, 950)
         for x, y in pts:
             cut.lineTo(x, y)
         cut.lineTo(pts[-1][0] + 60, 950)
         cut.close()
-        body = pathops.op(outline(lower), cut, pathops.PathOp.DIFFERENCE)
+        body = pathops.op(base_shape, cut, pathops.PathOp.DIFFERENCE)
         body_pen = RecordingPen()
         body.draw(body_pen)
         lower = [body_pen]
