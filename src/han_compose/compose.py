@@ -230,6 +230,7 @@ _JUJAK_BATANG = Source(
     "fac62d0fe3fa7c71b87f175b3d426754e901a2d11e3dbf4a0eb179557943f47f",
     OFL,
     bundled="data/sources/jujak-batang/JujakBatang-Regular.otf",
+    kindred=True,
 )
 #: TW-Kai, the CNS 11643 Kai: the BMP face and the Extension B and G faces that draw what it lacks.
 #: The open data set offers either Taiwan's Open Government Data License 1.0 or the OFL 1.1; the
@@ -303,7 +304,8 @@ STYLES = {
         facing_least=(24.0, 21.0),
     ),
     # Zhuque Fangsong 0.212 (technical preview), recut from the 1932 南宋 type. It is a static font, so
-    # 400 is also the heavy master; Jigmo draws the ideographs it lacks, in the nearest pinned design.
+    # 400 is also the heavy master; Jujak Batang supplies its Fangsong-styled Hangul companion, and
+    # missing ideographs are composed from native Zhuque Fangsong components and strokes (no foreign CJK fallback).
     "fangsong": Style(
         "fangsong",
         Source("ZhuqueFangsong-v0.212-Regular.ttf",
@@ -312,7 +314,7 @@ STYLES = {
                member="ZhuqueFangsong-Regular.ttf",
                archive_sha256="bb8b661a7643d2296a72d9d10530a00949419c4e527fb61783f73c2ba1a8c062",
                also="Its Latin, Cyrillic and Greek glyphs: Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)"),
-        (_JUJAK_BATANG, *_JIGMO),
+        (_JUJAK_BATANG,),
         # Fitted on 1,500 of its ideographs (`calibrate`).
         ((57.51, 0.271), (39.61, -1.297)),
         heavy=400,
@@ -672,6 +674,23 @@ CHAIN_CORRECTIONS = {
     "#(丨㇎一丨一^v>^,0v4)": "#(-丨一-丨㇎-一z)",
     "#(PHPHwg)": "#(丿乙)",
 }
+
+
+@cache
+def _open_chong(style: str) -> tuple[tuple[str, ...], Part] | None:
+    """The open 䖝 cut from each face that lacks 𭕿, shared with the JS composer."""
+    from .decompose_cuts import _decode_ops
+
+    path = ROOT / "js" / "src" / "open-kou-chong-forms.json"
+    form = json.loads(path.read_text(encoding="utf-8")).get(style)
+    if not form:
+        return None
+    contours = []
+    for ops, coords in form["contours"]:
+        points = np.asarray(coords, dtype=float).reshape(-1, 2)
+        contours.append(Contour(_decode_ops(ops), points, points))
+    donors = tuple(form.get("donors") or (form["donor"], "凵"))
+    return donors, Part(contours)
 
 
 @cache
@@ -1603,7 +1622,10 @@ class Font:
                  and (not fallback.family_name or f.family_name == fallback.family_name)
                  and ord("丨") in f.cmap and ord("一") in f.cmap),
                 None,
-            ) or next(f for f in self.fallbacks if not f.kindred and ord("丨") in f.cmap and ord("一") in f.cmap)
+            ) or next((f for f in self.fallbacks if not f.kindred and ord("丨") in f.cmap and ord("一") in f.cmap), None)
+            if sample is None:
+                self._families[key] = None
+                return None
             widths = []
             for char, axis in (("丨", 0), ("一", 1)):
                 pen = DecomposingRecordingPen(sample.glyphs)
@@ -6035,6 +6057,10 @@ class Composer:
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
+        if glyph is None and char == "㐅" and "㐅" not in self.exclude and "乂" not in self.exclude:
+            return self._leaf_glyph("乂")
+        if glyph is None and char == "夊" and "夊" not in self.exclude and "夂" not in self.exclude:
+            return self._leaf_glyph("夂")
         if stroke_donor(char, self._style_name) is None or char in self.exclude or (glyph is not None and self.font.own(char)):
             return glyph
         return self._cut_stroke(char) or glyph
@@ -6303,6 +6329,12 @@ class Composer:
                 layers.append(Placed(part, part.box, target, native=self.ink("", part),
                                      origin=f"components {record['donors']}", fixed=True))
             return layers
+        if style == "woodblock" and text in ("𰺿", "⿺𰺿口", "⿺𰺿刂") and not self.font.own("𰺿"):
+            from .woodblock_cart import cart_parts
+
+            if (cart := cart_parts(self, text, region, at_root)) is None:
+                raise LookupError(f"Missing native Woodblock cuts for {text}.")
+            return cart
         lid = jiong_lid(node)
         if (lid is not None and not self.exclude & {"冂", "𰀃", "亠", "丄", "円", "一", "丶"}
                 and all(self._leaf_glyph(ch) is not None for ch in ("円", "一", "丶") if ch in key(lid))):
@@ -6311,6 +6343,14 @@ class Composer:
             return on_foot
         if (part := rate_part(text, style, self.exclude)) is not None:
             return [Placed(part, part.box, part.box if at_root else region, origin=f"率 {text}", fixed=True)]
+        # 𭕿 lacks the first segment of 𠃍. Removing a whole 一 takes the base of 䖝.
+        if text == "㇯䖝一" and "𭕿" not in self.exclude and not self._excludes_leaf(node):
+            cut = _open_chong(style) if style else None
+            if cut and not any(d in self.exclude for d in cut[0]):
+                part = cut[1]
+                return [Placed(part, part.box, region, origin=f"{cut[0][0]} → 𭕿", fixed=True)]
+            if (glyph := self.font.glyph("𭕿")) is not None:
+                return [self._place(glyph, region, self.ink("𭕿"), "glyph 𭕿")]
         recorded = recorded_chain_char(text)
         if (recorded == "㠯" and style == "regular" and isinstance(node, str) and node.startswith("#(")
                 and recorded not in self.exclude and (cut := self._host_chain(node, region, at_root))):

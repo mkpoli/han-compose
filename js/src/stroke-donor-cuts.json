@@ -20,6 +20,15 @@
   },
   "styles": {
     "fangsong": {
+      "⺵": {
+        "host": "而",
+        "digest": "76d87c98272f5d23b595e094eb9c29935d2995389b71326c010e5b45d6979bce",
+        "contours": [],
+        "ranges": {
+          "index": 0,
+          "segments": [[0, 67], [99, 122]]
+        }
+      },
       "乀": {
         "host": "八",
         "digest": "5bae05e82097ea3d6992f1747819452941f100be7154358acd7e77edcee93a31",

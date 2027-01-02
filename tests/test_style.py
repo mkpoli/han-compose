@@ -338,12 +338,13 @@ def test_a_composite_glyph_is_read_through_its_components() -> None:
     assert accented is not None and len(accented.contours) > len(plain.contours)
 
 
-def test_fangsong_keeps_its_hosts_in_zhuque_and_takes_the_rest_from_jigmo() -> None:
+def test_fangsong_keeps_its_hosts_in_zhuque_and_uses_no_jigmo_fallback() -> None:
     style = compose.STYLES["fangsong"]
     assert style.heavy == 400 and style.own_hosts and not style.kindred
-    assert style.fallbacks == (compose._JUJAK_BATANG, *compose._JIGMO)
+    assert style.fallbacks == (compose._JUJAK_BATANG,)
     assert compose_layout.layout_file("fangsong") == "compose-layout-v4-fangsong.npz"
     assert "fangsong" in web_export.OUTLINE_NOTES
+    assert "Jigmo" not in web_export.OUTLINE_NOTES["fangsong"]
     assert "Alegreya Project Authors" in style.font.also
 
 
