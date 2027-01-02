@@ -754,6 +754,12 @@ def _pig_branches() -> dict:
 
 
 @cache
+def _bar_cuts() -> dict:
+    """Native 右 and 看 contours split at the joint with 口 and 目."""
+    return json.loads((ROOT / "js" / "src" / "bar-cuts.json").read_text(encoding="utf-8"))
+
+
+@cache
 def _host_chain_cuts() -> dict:
     """`js/`'s host chain cuts: per chain, per style, its host, the host's outline digest and the
     contours, or runs of segments, that draw the chain."""
@@ -4656,66 +4662,53 @@ class Composer:
                     return None
         return best_host, best_i
 
+    def _bar_plan(self, hand: Node, child: Node, parts: list[Placed]) -> tuple[str, dict, Part, Part | None] | None:
+        """Leave ordinary clearance available when the native cut no longer matches."""
+        if hand not in ("𠂇", "龵") or child not in ("口", "日", "田", "目") or self.exclude:
+            return None
+        if (len(parts) != 2 or not parts[0].origin.startswith(("learned ", "host "))
+                or any(p.fixed or p.cut or not p.part.contours for p in parts)):
+            return None
+        from .web_export import outline_digest, part_record
+
+        host, sibling = ("右", "口") if hand == "𠂇" else ("看", "目")
+        cut = _bar_cuts().get(self.font.style.name, {}).get(host)
+        whole = self.font.glyph(host) if cut and self.font.own(host) else None
+        if whole is None or outline_digest(part_record(whole)["p"]) != cut["digest"]:
+            return None
+        donor = None
+        if child != sibling:
+            donor = self.font.glyph(child) if self.font.own(child) else None
+            if donor is None:
+                return None
+        return host, cut, whole, donor
+
     def _fit_bar_box(self, tree: Node, parts: list[Placed]) -> None:
         """Fit the box to the space under the bar in this face's 右 or 看."""
         _, hand, child = tree
-        if (hand not in ("𠂇", "龵") or child not in ("口", "日", "田", "目") or self.exclude
-                or not parts[0].origin.startswith(("learned ", "host "))
-                or any(p.fixed or p.cut or not p.part.contours for p in parts)):
+        plan = self._bar_plan(hand, child, parts)
+        if plan is None:
             return
-        host, sibling = ("右", "口") if hand == "𠂇" else ("看", "目")
-        whole = self.font.glyph(host)
-        if whole is None:
-            return
-        frame = next((c.pieces[k] for _, c, k in self._ranked("⿸", 0, hand, [sibling], self.face, True)
-                      if c.char == host), None)
-        if frame is None:
-            return
-        size = BAR_SIZE
-        ink, kept = (fill(_rings(p.contours, [c.light for c in p.contours]), size, whole.box).astype(bool)
-                     for p in (whole, frame))
-        held = ink & ~kept
-        rows, cols = (np.flatnonzero(held.sum(axis=axis) >= size / 32) for axis in (1, 0))
-        if len(rows) < 2 or len(cols) < 2:
-            return
-        top, bottom, left, right = rows[0], rows[-1] + 1, cols[0], cols[-1] + 1
-        if top < size / 4 or left < size / 6 or right - left < size / 4 or bottom - top < size / 5:
-            return
-
-        # Read the bar over the right half, away from the falling stroke.
-        ends = [np.flatnonzero(kept[:top, x]) for x in range((left + right) // 2, right)]
-        stops = sorted(int(e[-1]) + 1 for e in ends if len(e))
-        if not stops:
-            return
-        bar = stops[int(len(stops) * 0.9)]
-        gap = max(size / 20, top - bar)
-        # More of a tall gap goes to the crossbars of 日 and 田.
-        clear = gap
-        if child == "口":
-            clear = max(gap, (bottom - bar) / 5)
-        elif child in ("日", "田"):
-            clear = min(gap, (bottom - bar) / 6)
-        top = math.ceil(bar + clear)
-        if bottom - top < size / 5:
-            return
-        sweep = np.flatnonzero(kept[top, left:(left + right + 1) // 2])
-        if len(sweep):
-            left += min(int(sweep[-1]), (right - left) / 12)
+        host, cut, whole, donor = plan
 
         def visible(group: list[Placed]) -> Box:
             points = np.concatenate([r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)])
             return (*points.min(axis=0), *points.max(axis=0))
 
+        def layer(part: Part, source: str) -> Placed:
+            return Placed(part, part.box, part.box, native=self.ink(source, part), origin=f"learned {source}")
+
+        outer = layer(host_chain_piece(whole, cut["frame"]), host)
+        inner = layer(host_chain_piece(whole, cut["box"]), host)
+        if donor is not None:
+            seat = visible([inner])
+            inner = layer(donor, child)
+            left, top, right, wx, wy = cut["fit"][child]
+            seat = (seat[0] + left, seat[1], seat[2] + right, seat[3] + top)
+            inner.weight = (wx, wy)
+            inner.target = mapped(inner.target, visible([inner]), seat)
         before = visible(parts)
-        seat = mapped((left, size - bottom, right, size - top), (0, 0, size, size), whole.box)
-        parts[0] = Placed(frame, frame.box, frame.box, weight=parts[0].weight,
-                          native=self.ink(hand, frame), origin=f"learned {host}")
-        weighted = fill(_rings(frame.contours, parts[0].contours()), size, whole.box)
-        distance = _bar_gap(weighted, held)
-        if distance is not None:
-            ceiling = whole.box[3] - (np.nonzero(held)[0].min() - distance + size / 20) * (whole.box[3] - whole.box[1]) / size
-            seat = (*seat[:3], min(seat[3], ceiling))
-        parts[1].target = mapped(parts[1].target, visible(parts[1:]), seat)
+        parts[:] = [outer, inner]
         after = visible(parts)
         for p in parts:
             p.target = mapped(p.target, after, before)
@@ -7226,8 +7219,9 @@ class Composer:
                 _fit_inside(groups[0], groups[1], region or self.face, self.font.stem[0][0], room=limit)
         if (op == "⿸" and self._rank_pick == 0 and isinstance(children[0], str)
                 and (children[0] in CORNER_FRAMES or children[0] in ("𠂇", "龵"))
-                and not (region is None and not self.exclude and self.guide is None
-                         and children[0] in ("𠂇", "龵") and children[1] in ("口", "日", "田", "目"))):
+                and not (region is None and self.weighted and self.guide is None
+                         and self._beside is None and all(len(g) == 1 for g in groups)
+                         and self._bar_plan(children[0], children[1], groups[0] + groups[1]) is not None)):
             self._clear_of_bar(children, groups, boxes[0], region or self.face, region is None)
         if op == "⿰" and len(children) == 2 and children[0] != children[1] and self._rank_pick == 0:
             self._pair_horizontal_donors(children, boxes, groups, region)

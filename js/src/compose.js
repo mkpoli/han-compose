@@ -120,7 +120,8 @@ import { THREE, bentPart, bentRoom, bentSeat, bentStroke, bentStrokeParts, bentT
 import { recordedChainNative } from './recorded-chains.js'
 import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
-import { nativeStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
+import barCuts from './bar-cuts.json' with { type: 'json' }
+import { nativeStroke, reconnectStroke, reconstructStroke, strokeDonor } from './stroke-donors.js'
 import { chainForm, chainRoom, isChain, parseChain, STROKE_ALIASES } from './stroke-chain.js'
 import { ENCODED_CUSTOM_COMPONENTS, STROKE_CHAINS, customAt, gaModifierAt, isSpace, modifierAt, parseContactModifier, splitToneMarks, takesModifier, toneMarksAt, turnAngle } from './tree.js'
 import { balanceUpright, boxOf, isWeighted, slotOf, turnInto, turnParts, turnedRoom, turnedSpacing } from './turned-parts.js'
@@ -10569,7 +10570,8 @@ export class Composer {
       }
     }
     if (op === '⿸' && !this.partial && (CORNER_FRAMES.has(children[0]) || ['𠂇', '龵'].includes(children[0]))
-        && !(region === null && !this.exclude.size && barExample(children[0], children[1]))) {
+        && !(region === null && this.weighted && groups.every(g => g.length === 1)
+          && barPlan(this, children[0], children[1], groups.flat()))) {
       this.clearOfBar(children, groups, boxes[0], frameOf, region === null)
     }
     if (op === '⿰' && children.length === 2 && !even && !wangLeft && !this.partial) {
@@ -12373,43 +12375,38 @@ export class Composer {
     return movedInto(box, mapped(share, [0, 0, 1, 1], union(drawn.map(p => p.target))))
   }
 
-  /** Use the frame and the opening from the same face. 右 and 看 show where
-   *  a rectangular part meets the sweep without reaching the horizontal. */
+  /** Split the hand and box where they meet in the native 右 or 看. The
+   *  matching pair keeps both sides of that seam at the original weight. */
   fitBarBox(tree, parts) {
-    if (!Array.isArray(tree) || tree[0] !== '⿸' || parts.length !== 2 || this.exclude.size ||
-        !/^(?:learned|host) /.test(parts[0].origin) || parts.some(p => p.fixed || p.flips || p.empty !== undefined || p.cut || !p.part.contours.length)) return
+    if (!Array.isArray(tree) || tree[0] !== '⿸') return
     const [, hand, box] = tree
-    const reference = barExample(hand, box)
-    if (!reference) return
-    const [host, child] = reference
-    const whole = this.glyph(host)
-    if (!whole) return
-    const found = this.ranked('⿸', 0, hand, [child], this.face, true).find(([, c]) => c.record.h === host)
-    if (!found) return
-    const frame = found[1].piece
-    const mask = part => fill(groupRings([placed(part, part.box, part.box, 0, '')]), BAR_SIZE, whole.box)
-    const kept = mask(frame), held = mask(whole).map((v, i) => v && !kept[i] ? 1 : 0)
-    const opening = barOpening(kept, held, BAR_SIZE, box)
-    if (!opening) return
+    const plan = barPlan(this, hand, box, parts)
+    if (!plan) return
+    const { host, record, cut, donor } = plan
+    const whole = partOf(record)
+    const piece = spans => derived(whole, spans.map(c => Array.isArray(c) ? reconnectStroke(whole.contours, c) : whole.contours[c]))
+    const frame = piece(cut.frame), native = piece(cut.box)
     const visible = group => union(groupRings(group, 32).map(pointsBox))
-    const before = visible(parts)
-    const outer = placed(frame, frame.box, frame.box, partInk(frame), 'learned ' + host)
-    outer.weight = parts[0].weight.slice()
-    outer.leaf = parts[0].leaf
-    const inner = { ...parts[1] }
-    const seat = mapped(opening, [0, 0, BAR_SIZE, BAR_SIZE], whole.box)
-    // A thickened bar may grow down into the reference opening.
-    const bar = barGap(fill(groupRings([outer]), BAR_SIZE, whole.box), held, BAR_SIZE)
-    if (bar !== null) {
-      const unit = (whole.box[3] - whole.box[1]) / BAR_SIZE
-      const ceiling = whole.box[1] + (BAR_SIZE - Math.floor(held.findIndex(Boolean) / BAR_SIZE) + bar - BAR_SIZE / 20) * unit
-      seat[3] = Math.min(seat[3], ceiling)
+    const layer = (part, source) => placed(part, part.box, part.box, partInk(part), 'learned ' + source)
+    const outer = layer(frame, host)
+    let inner = layer(native, host)
+    if (donor) {
+      const seat = visible([inner])
+      inner = layer(partOf(donor), box)
+      // Offsets from the native seam and roof in font units, then heavy-master shares.
+      const [left, top, right, wx, wy] = cut.fit[box]
+      seat[0] += left
+      seat[3] += top
+      seat[2] += right
+      inner.weight = [wx, wy]
+      inner.target = mapped(inner.target, visible([inner]), seat)
     }
-    inner.target = mapped(inner.target, visible([inner]), seat)
-    const after = visible([outer, inner])
-    for (const p of [outer, inner]) p.target = mapped(p.target, after, before)
-    parts[0] = outer
-    parts[1].target = inner.target
+    const before = visible(parts), after = visible([outer, inner])
+    for (const [i, p] of [outer, inner].entries()) {
+      p.target = mapped(p.target, after, before)
+      for (const key of ['leaf', 'leafSpan', 'owner']) if (key in parts[i]) p[key] = parts[i][key]
+      parts[i] = p
+    }
   }
 
   /** A part that stands against the bar of a corner, lowered at its top to the gap in the character
@@ -17151,41 +17148,18 @@ function inkCounterSpan(group, box) {
   return counter > size * size * 0.015 ? { w: (x1 - x0 + 1) / size, h: (y1 - y0 + 1) / size } : null
 }
 
-function barExample(hand, box) {
-  if (!['口', '日', '田', '目'].includes(box)) return null
-  return hand === '𠂇' ? ['右', '口'] : hand === '龵' ? ['看', '目'] : null
-}
-
-/** Ignore isolated pixels along the edge of a donor cut. */
-function barOpening(frame, held, size, box) {
-  const rows = new Uint16Array(size), cols = new Uint16Array(size)
-  for (let i = 0; i < held.length; i++) if (held[i]) { rows[Math.floor(i / size)]++; cols[i % size]++ }
-  const solid = n => n >= size / 32
-  const top = rows.findIndex(solid), bottom = rows.findLastIndex(solid) + 1
-  const left = cols.findIndex(solid), right = cols.findLastIndex(solid) + 1
-  if (top < size / 4 || left < size / 6 || right - left < size / 4 || bottom - top < size / 5) return null
-  // Across the right half only the bar hangs above the box. Keep the gap
-  // of the face, sharing some of a tall gap with 日 and 田 for their crossbars.
-  const ends = []
-  for (let x = (left + right) >> 1; x < right; x++) {
-    let y = top
-    while (y && !frame[(y - 1) * size + x]) y--
-    if (y) ends.push(y)
-  }
-  if (!ends.length) return null
-  const bar = ends.sort((a, b) => a - b)[Math.floor(ends.length * 0.9)]
-  const gap = Math.max(size / 20, top - bar)
-  const room = bottom - bar
-  const clear = box === '口' ? Math.max(gap, room / 5) : box === '目' ? gap : Math.min(gap, room / 6)
-  const start = Math.ceil(bar + clear)
-  if (bottom - start < size / 5) return null
-  // Seat the upper left corner against the falling stroke, never across it.
-  let edge = left
-  for (let x = left; x < (left + right) / 2; x++) if (frame[start * size + x]) edge = x
-  // The corner can touch the sweep, but the box needs space for its counters.
-  const width = right - left
-  edge = Math.min(edge, left + width / 12)
-  return [edge, size - bottom, right, size - start]
+// Keep ordinary bar clearance available when the export has changed.
+function barPlan(composer, hand, box, parts) {
+  if (!['𠂇', '龵'].includes(hand) || !['口', '日', '田', '目'].includes(box) || composer.exclude.size) return null
+  if (parts.length !== 2 || !/^(?:learned|host) /.test(parts[0].origin) ||
+      parts.some(p => p.fixed || p.leafParts || p.rccGroup || p.flips || p.empty !== undefined || p.cut || !p.part.contours.length)) return null
+  const [host, child] = hand === '𠂇' ? ['右', '口'] : ['看', '目']
+  const primary = r => r?.v === 1 && !r.f && !r.k && !r.bundled
+  const record = composer.glyphRecord(host), cut = barCuts[composer.fontStyle]?.[host]
+  if (!cut || !primary(record) || outlineDigest(record.p) !== cut.digest) return null
+  const donor = box === child ? null : composer.glyphRecord(box)
+  if (box !== child && !primary(donor)) return null
+  return { host, record, cut, donor }
 }
 
 /** Whether a part begins with a level stroke: two fifths of its columns begin within a few rows of its top.

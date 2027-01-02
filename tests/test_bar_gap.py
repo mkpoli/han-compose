@@ -1,5 +1,6 @@
 """A part against the bar of a corner is lowered to the gap the font has there."""
 
+import json
 from types import SimpleNamespace
 
 import numpy as np
@@ -67,17 +68,37 @@ def test_tells_a_level_top_from_a_tip():
     assert not C._level_top(np.zeros((256, 256), bool))
 
 
-@pytest.mark.parametrize(("hand", "box"), [("𠂇", "口"), ("龵", "目"), ("𠂇", "日"), ("龵", "田")])
-def test_reference_preserves_weight_and_only_shares_the_gap_with_crossbars(hand, box):
-    host = SimpleNamespace(char="右" if hand == "𠂇" else "看", pieces=[CORNER])
-    composer = SimpleNamespace(font=SimpleNamespace(glyph=lambda _: WHOLE), exclude=set(),
-                               _ranked=lambda *_: [((), host, 0)], face=EM, ink=lambda *_: 12)
-    parts = [C.Placed(CORNER, EM, EM, weight=(0.5, 0.6), origin="learned 友"),
-             C.Placed(SQUARE, EM, (350, 0, 880, 690), origin="glyph")]
-    C.Composer._fit_bar_box(composer, ("⿸", hand, box), parts)
-    assert parts[0].origin == f"learned {host.char}"
-    assert parts[0].weight == (0.5, 0.6)
-    if box in ("日", "田"):
-        assert 550 < parts[1].target[3] < 650
-    else:
-        assert parts[1].target[3] == pytest.approx(500, abs=5)
+@pytest.mark.parametrize("style", C.STYLES)
+def test_native_hand_clearance_and_size(style):
+    records = json.loads((C.ROOT / "js/tests/fixtures/bar-cuts.json").read_text())[style]
+    glyphs = {char: C._decode_packed_part(record) for char, record in records.items()}
+    font = SimpleNamespace(style=SimpleNamespace(name=style), own=glyphs.__contains__, glyph=glyphs.get)
+    composer = C.Composer(font, {})
+    composer.ink = lambda *_: 12
+
+    def rings(p):
+        return C._rings(p.part.contours, p.contours(), steps=32)
+
+    for hand, host, native in [("𠂇", "右", "口"), ("龵", "看", "目")]:
+        for box in "口日田目":
+            parts = [C.Placed(CORNER, EM, EM, weight=(0.5, 0.6), origin="learned 友"),
+                     C.Placed(SQUARE, EM, (350, 0, 880, 690), origin="glyph")]
+            C.Composer._fit_bar_box(composer, ("⿸", hand, box), parts)
+            assert parts[0].origin == f"learned {host}"
+            points = np.concatenate([r for p in parts for r in rings(p)])
+            assert (*points.min(axis=0), *points.max(axis=0)) == pytest.approx(EM)
+            frame, held = (C.fill(rings(p), 128, EM).astype(bool) for p in parts)
+            assert C._bar_gap(frame, held) >= 3
+            if box == native:
+                glyph = glyphs[host]
+                original = rings(C.Placed(glyph, glyph.box, glyph.box))
+                points = np.concatenate(original)
+                bounds = (*points.min(axis=0), *points.max(axis=0))
+                reference = C.fill(original, 128, bounds)
+                assert np.count_nonzero(reference != (frame | held)) < 100
+
+
+def test_changed_outline_leaves_ordinary_clearance_available():
+    font = SimpleNamespace(style=SimpleNamespace(name="regular"), own=lambda _: True, glyph=lambda _: WHOLE)
+    parts = [C.Placed(CORNER, EM, EM, origin="learned 右"), C.Placed(SQUARE, EM, EM)]
+    assert C.Composer(font, {})._bar_plan("𠂇", "口", parts) is None

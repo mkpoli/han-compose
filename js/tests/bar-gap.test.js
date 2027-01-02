@@ -1,6 +1,7 @@
+import faces from './fixtures/bar-cuts.json' with { type: 'json' }
 import { expect, test } from 'bun:test'
 import { Composer } from '../src/compose.js'
-import { mapped, placed } from '../src/geometry.js'
+import { fill, groupRings, mapped, partOf, placed, pointsBox, union } from '../src/geometry.js'
 
 const ring = (x0, y0, x1, y1) => ({ ops: [['M', 1, false], ['L', 1, false], ['L', 1, false], ['L', 1, false]],
   light: Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1), heavy: Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1) })
@@ -70,26 +71,47 @@ test('sets a level top as low as another level top, a tip as near as the nearest
   expect(under([ring(400, 0, 600, 1000), ring(0, 0, 1000, 500)])).toBeGreaterThan(660)
 })
 
-test('seats a box in the matching hand without resetting weight or squeezing 目', () => {
-  function seat(hand, box) {
-    const host = hand === '龵' ? '看' : '右'
-    const font = { ...composer, exclude: new Set(), ranked: () => [[0, { record: { h: host }, piece: corner }]] }
-    const outer = placed(corner, EM, EM, 0, 'learned 友')
-    outer.weight = [0.5, 0.6]
-    outer.hostPlacement = { source: EM, target: EM }
-    const inner = placed(part(ring(...EM)), EM, [350, 0, 880, 690], 0, 'glyph')
-    const parts = [outer, inner]
-    Composer.prototype.fitBarBox.call(font, ['⿸', hand, box], parts)
-    expect(parts[0].origin).toBe('learned ' + host)
-    expect(parts[0].weight).toEqual([0.5, 0.6])
-    expect(parts[0].hostPlacement).toBeUndefined()
-    return inner.target[3]
-  }
-  expect(seat('龵', '目')).toBeCloseTo(500, -1)
-  expect(seat('𠂇', '口')).toBeCloseTo(500, -1)
-  for (const child of ['日', '田']) {
-    const high = seat('𠂇', child)
-    expect(high).toBeGreaterThan(550)
-    expect(high).toBeLessThan(650)
+// Primary glyph records from the six web exports, shared with test_bar_gap.py.
+function fit(fontStyle, records, hand, child) {
+  const font = { fontStyle, exclude: new Set(), glyphRecord: ch => records[ch] }
+  const outer = placed(corner, EM, EM, 0, 'learned 友', [0.5, 0.6])
+  const inner = placed(part(ring(...EM)), EM, [350, 0, 880, 690], 0, 'glyph')
+  Object.assign(inner, { leaf: 1, owner: 1 })
+  const parts = [outer, inner]
+  Composer.prototype.fitBarBox.call(font, ['⿸', hand, child], parts)
+  return parts
+}
+
+for (const [style, records] of Object.entries(faces)) {
+  test(style + ' keeps the native hand clear of the box at the original ink size', () => {
+    const bounds = parts => union(groupRings(parts, 32).map(pointsBox))
+    for (const [hand, host, native] of [['𠂇', '右', '口'], ['龵', '看', '目']]) {
+      for (const child of '口日田目') {
+        const parts = fit(style, records, hand, child)
+        expect(parts[0].origin).toBe('learned ' + host)
+        expect(parts[1]).toMatchObject({ leaf: 1, owner: 1 })
+        bounds(parts).forEach((v, i) => expect(v).toBeCloseTo(EM[i], 5))
+        const [frame, box] = parts.map(p => fill(groupRings([p]), 128, EM))
+        for (let x = 64; x < 96; x++) {
+          const column = Array.from({ length: 128 }, (_, y) => y * 128 + x)
+          const top = column.findIndex(i => box[i])
+          if (top < 0) continue
+          expect(top - column.findLastIndex(i => frame[i])).toBeGreaterThan(3)
+        }
+        if (child !== native) continue
+        const glyph = partOf(records[host])
+        const original = placed(glyph, glyph.box, glyph.box, 0, '')
+        const reference = fill(groupRings([original], 32), 128, bounds([original]))
+        const mismatch = reference.reduce((n, ink, i) => n + (ink !== (frame[i] || box[i]) ? 1 : 0), 0)
+        expect(mismatch).toBeLessThan(100)
+      }
+    }
+  })
+}
+
+test('rejects substituted or changed native cuts', () => {
+  const records = faces.regular
+  for (const source of [{ ...records.右, v: 0 }, records.看]) {
+    expect(fit('regular', { ...records, 右: source }, '𠂇', '口')[0].origin).toBe('learned 友')
   }
 })
