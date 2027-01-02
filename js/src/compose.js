@@ -100,7 +100,7 @@ import { fangsongJianBirang } from './fangsong-jian-birang.js'
 import { tileHost } from './fangsong-tile.js'
 import { brushSweepRoom, brushSweepParts } from './brush-sweep-rooms.js'
 import { isShrineJade, shrineJadeSources, shrineJadeParts } from './shrine-jade.js'
-import { baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
+import { cartParts, cartSources, baMiWuSources, geFrameDonors, geFrameParts, eulSources, nativeEulParts, riPieSources, woodblockGeParts, woodblockGeSources, componentFix, enclosedZeroTarget, growthDirection, INCOME_IDS, incomeBoxes, KU_ENCLOSURE_IDS, kuEnclosureDonors, kuEnclosureParts, kuRows, moOverlayBoxes, WATER_XING_DONORS, WEALTH_IDS, wealthBoxes } from './component-fixes.js'
 import { isOutbound, markFace, markParts } from './marks.js'
 import { fuVariant } from './fu-variant.js'
 import { formToSwap, glyphForm, hasUcvForms, insideDonors, namedForms, partnerKey, spelledCharacter, swappedInside } from './ucv-glyph-forms.js'
@@ -2106,6 +2106,8 @@ export const designedSources = (tree, style = 'sans') => {
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
     if (node === '𫜹') out.add('彐')
     if (node === '𧰧') out.add('豕')
+    if (node === '夊') out.add('夂')
+    if (node === '㐅') out.add('乂')
     if (node === '𠁊') { for (const ch of ['𠁊', '夫', '奕', '夾', '从', '大', '一']) out.add(ch) }
     if (Array.isArray(node) && !node.note && node[0] === '⿻' && node.length === 3) {
       const hasFrame = node.slice(1).some(c => c === '人' || c === '大' || c === '夫')
@@ -2146,6 +2148,7 @@ export const designedSources = (tree, style = 'sans') => {
     for (const char of riPieSources(key, style)) out.add(char)
     if (key === '⿱艹堀' && style === 'pen-writing') { out.add('䕋'); out.add('䓛') }
     for (const char of eulSources(key, style)) out.add(char)
+    for (const char of cartSources(key, style)) out.add(char)
     for (const char of woodblockGeSources(key, style)) out.add(char)
     for (const char of kuEnclosureDonors(key, style)) out.add(char)
     for (const char of rccDonors(key, style)) out.add(char)
@@ -2338,8 +2341,13 @@ const FOOTLESS = { '𲎰': { host: '五' }, '𲐬': { host: '巫', doubled: true
 /** The sequences of the CJK Extension J ideographs whose parts a face can cut from its own
  *  characters (`scripts/build_extension_j_ids.py`). */
 const EXTENSION_J = /** @type {Record<string, string>} */ (extensionJ.sequences)
-/** Fallback decompositions for rare Ext-B components absent from brush exports. */
+/** Fallback decompositions for rare components absent from brush/Fangsong exports. */
 const FALLBACK_IDS = { '𢀛': '⿱工口' }
+const fallbackSequence = ch => Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null
+// Leave 𰺿 intact until enclosure layout can place its neighbour beside 叀.
+const CART_IDS = { '𰺿': '⿺辶叀', '叀': '⿱𤰔厶', '𤰔': '⿻[:-1]十日' }
+/** Hangul syllables and jamo (supplied natively for Fangsong by its Jujak Batang companion). */
+const HANGUL_CHAR = /^[\u1100-\u11FF\u3130-\u318F\uA960-\uA97F\uAC00-\uD7FF]$/u
 // As many frames are taken from what hosts leave (`leftFrames`), and no more than `FRAMES_READ` hosts
 // are read for them, as each loads its record.
 const FRAMES_ENOUGH = 3, FRAMES_READ = 8
@@ -3351,6 +3359,7 @@ export class Composer {
   }
   /** A stroke the face's own data or one of its characters supplies whole. */
   cutStroke(ch) {
+    if (this.excluded(ch)) return null
     const host = strokeDonor(ch, this.fontStyle)
     return !host || !this.excluded(host) ? nativeStroke(ch, this.fontStyle, key => this.glyphRecord(key)) : null
   }
@@ -3375,12 +3384,10 @@ export class Composer {
       const cut = Object.hasOwn(fangsongComponents, ch) && fangsongComponents[ch]
       if (cut && !this.excluded(ch) && !this.excluded(cut.host)) return cut.glyph
     }
-    // A Fangsong drawing takes no outline another face drew where its own font can draw the
-    // character from a sequence, a host or a designed cut: the record its font lacks (v 0) stays
-    // missing rather than standing in as a Mincho. A character nothing else draws keeps it (an
-    // Extension J character only Jigmo draws).
-    if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 &&
-        (record.s || record.P?.length || Object.hasOwn(DESIGNED_CUTS, ch))) return null
+    // Fangsong never falls back to a foreign font (Jigmo/Mincho, v === 0) or the bundled Sans
+    // Unicode fallback: missing ideographs compose strictly from native Zhuque Fangsong components
+    // and strokes. Non-bundled Jujak Batang Hangul companion glyphs remain available.
+    if (glyph && this.fontStyle === 'fangsong' && glyph.v === 0 && !(HANGUL_CHAR.test(ch) && !glyph.bundled)) return null
     // Nor does a drawing in the other written styles take the package's bundled outline, a sans, for
     // a character a sequence describes. The style's own fallback fonts keep theirs.
     if (glyph?.bundled && record.s && BRUSH_STYLES.has(this.fontStyle)) return null
@@ -3830,7 +3837,7 @@ export class Composer {
       const yen = this.yenGlyph()
       if (yen) return yen
     }
-    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.footless(ch) ?? this.fangsongLao(ch))
+    return this.joinedStroke(ch, g) ?? (g ? partOf(g) : this.cutStroke(ch) ?? this.footless(ch) ?? this.fangsongLao(ch))
   }
   /** Fangsong lacks a native standalone 耂 glyph; cut 耂 cleanly from its native 考 outline. */
   fangsongLao(ch) {
@@ -3969,7 +3976,7 @@ export class Composer {
         const native = this.native2e77e()
         if (native) return native
       }
-      const cut = this.footless(ch) ?? this.fangsongLao(ch)
+      const cut = this.cutStroke(ch) ?? this.footless(ch) ?? this.fangsongLao(ch)
       if (cut) return cut
       if ((ch === '&X-00070;' || ch === '&CDP-8CAC;') && !this.excluded(ch) && !this.excluded('印')) {
         const yin = this.glyph('印')
@@ -3984,6 +3991,14 @@ export class Composer {
       }
       if (ch === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐')) {
         const fallback = this.drawnGlyph('彐', contain)
+        if (fallback) return fallback
+      }
+      if (ch === '夊' && !this.excluded('夊') && !this.excluded('夂')) {
+        const fallback = this.drawnGlyph('夂', contain)
+        if (fallback) return fallback
+      }
+      if (ch === '㐅' && !this.excluded('㐅') && !this.excluded('乂')) {
+        const fallback = this.drawnGlyph('乂', contain)
         if (fallback) return fallback
       }
       // A stroke the export has no record of may be bundled under its own name (Sans ㇍), with no
@@ -4010,6 +4025,7 @@ export class Composer {
   /** The outline another face's font drew for a character this face lacks, which `glyphRecord`
    *  withholds: what draws the character when its sequence, hosts and designed cut all fail. */
   borrowedGlyph(ch, contain = false) {
+    if (this.fontStyle === 'fangsong') return null
     const record = this.rec(ch)?.G
     if (!record || record.v !== 0 || this.excluded(ch) || this.glyphRecord(ch)) return null
     const piece = partOf(record)
@@ -4053,7 +4069,9 @@ export class Composer {
   }
   /** A character's sequence: the export's, else the bundled one of an Extension J ideograph, which
    *  the exports' source table does not reach. */
-  sequenceOf(ch) { return this.rec(ch, false)?.s ?? (Object.hasOwn(EXTENSION_J, ch) ? EXTENSION_J[ch] : Object.hasOwn(FALLBACK_IDS, ch) ? FALLBACK_IDS[ch] : null) }
+  sequenceOf(ch) {
+    return this.rec(ch, false)?.s ?? (Object.hasOwn(CART_IDS, ch) ? CART_IDS[ch] : fallbackSequence(ch))
+  }
 
   missingDescription(ch) {
     const sequence = MISSING_DESCRIPTIONS.get(ch)
@@ -4104,7 +4122,7 @@ export class Composer {
     }
     if (Object.hasOwn(HOOKED_BASES, node)) return this.ink(HOOKED_BASES[node], seen)
     const key = this.faceStroke(this.renderKey(node)), r = this.rec(key)
-    if (!this.excluded(key) && r?.G) return r.ink
+    if (!this.excluded(key) && this.glyphRecord(key) && r?.ink !== undefined) return r.ink
     if (key === '𮝾' && !this.excluded(key)) {
       const native = this.native2e77e()
       if (native) return partInk(native)
@@ -4115,6 +4133,12 @@ export class Composer {
     }
     if (key === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐') && !seen.has('彐')) {
       return this.ink('彐', new Set([...seen, key]))
+    }
+    if (key === '夊' && !this.excluded('夊') && !this.excluded('夂') && !seen.has('夂')) {
+      return this.ink('夂', new Set([...seen, key]))
+    }
+    if (key === '㐅' && !this.excluded('㐅') && !this.excluded('乂') && !seen.has('乂')) {
+      return this.ink('乂', new Set([...seen, key]))
     }
     if (r?.s && !seen.has(key)) {
       try { return this.ink(this.parse(r.s), new Set([...seen, key])) } catch { /* unreadable: as unknown */ }
@@ -4410,8 +4434,7 @@ export class Composer {
    *  sequence, so its parts are laid out as the same sequence written by hand is. */
   writtenOut(node, seen = new Set()) {
     if (Array.isArray(node)) return mapOperands(node, operand => this.writtenOut(operand, seen))
-    const seq = typeof node === 'string' && !seen.has(node)
-      ? (Object.hasOwn(EXTENSION_J, node) ? EXTENSION_J[node] : Object.hasOwn(FALLBACK_IDS, node) ? FALLBACK_IDS[node] : null) : null
+    const seq = typeof node === 'string' && !seen.has(node) ? fallbackSequence(node) : null
     if (!seq) return node
     if (this.rec(node)?.s || this.glyphRecord(node)) return node
     return this.writtenOut(this.parse(seq), new Set([...seen, node]))
@@ -5084,6 +5107,12 @@ export class Composer {
     if (partitioned) return partitioned
     const out = []
     const walk = (node, region, atRoot) => {
+      const cart = this.woodblockCart(node, region, atRoot)
+      if (cart) {
+        out.push({ index: out.length, box: union(cart.slice(0, 3).map(p => p.target)), empty: false })
+        if (cart[3]) out.push({ index: out.length, box: cart[3].target, empty: false })
+        return
+      }
       if (Array.isArray(node) && node[0] === '⿸' && keyOf(node) === KU_ENCLOSURE_IDS &&
           kuEnclosureDonors(KU_ENCLOSURE_IDS, this.fontStyle).length) {
         const [cover, car, foot] = kuRows(region, this.fontStyle)
@@ -5536,6 +5565,7 @@ export class Composer {
    *  count; null for an entry the composer could not cut. An entry carries its piece's outlines
    *  (`p`), or the indices of the host glyph's contours it keeps (`k`). */
   cutOf(h) {
+    if (this.fontStyle === 'fangsong' && (h.v === 0 || (h.h && this.data.rec(h.h)?.G?.v === 0))) return null
     // What a host leaves is read from its own glyph, whatever the export cut from it.
     if (h.left) return { box: h.b, count: h.left.contours.length }
     // A cut only a parity drawing made, under its exclusion, is no cut for a sequence typed whole.
@@ -5556,7 +5586,7 @@ export class Composer {
       let glyph = this.glyph(h.h)
       if (!glyph) {
         const own = h.h === '卽\u{E0102}' ? null : this.data.rec(h.h)?.G
-        if (own) glyph = partOf(own)
+        if (own && !(this.fontStyle === 'fangsong' && own.v === 0)) glyph = partOf(own)
       }
       if (!glyph) return makePart([], h.b.slice())
       const dots = h._dots ? strayDots(glyph, h, h._dots) : [], beside = dots.length ? null : dottedBeside(h)
@@ -5594,6 +5624,18 @@ export class Composer {
     return { record: h, get piece() { return self.pieceOf(h) } }
   }
 
+  // A partial or mismatched export can still offer a foreign glyph for 𰺿.
+  // Keep the native cut and the preview subject to the same availability check.
+  woodblockCart(node, region, atRoot) {
+    if (this.fontStyle !== 'woodblock') return null
+    const text = keyOf(node)
+    const donors = cartSources(text, this.fontStyle)
+    if (!donors.length || this.own('𰺿')) return null
+    const parts = cartParts(this, text, region, atRoot, donors)
+    if (!parts) throw new LookupError(`Missing native Woodblock cuts for ${text}.`)
+    return parts
+  }
+
   /** The parts drawing `node` in `region`, with the correction its description carries, where the
    *  component is one the font cuts wrong (`COMPONENT_FIXES`). */
   node(node, region, atRoot = false, sideBySide = false) {
@@ -5617,6 +5659,8 @@ export class Composer {
     }
     const reviewed = this.reviewedParts(keyOf(node), region, atRoot)
     if (reviewed) return reviewed
+    const cart = this.woodblockCart(node, region, atRoot)
+    if (cart) return cart
     const ge = woodblockGeParts(this, keyOf(node), region)
     if (ge) return ge
     const dotted = isDottedHe(node)
@@ -8816,6 +8860,8 @@ export class Composer {
         const owners = node.slice(1).flatMap(walk)
         return grid.order.map(i => owners[i])
       }
+      if (node[0] === '⿺' && node[1] === '𰺿' && cartSources(keyOf(node), this.fontStyle).length && !this.own('𰺿'))
+        return node.slice(1).flatMap(walk)
       const enclosure = this.splitEnclosure(node)
       if (enclosure) {
         split = true
@@ -9787,7 +9833,10 @@ export class Composer {
           return kept.slice(0, count)
         }
       }
-      const mineAll = agreeing(ordered.filter(r => r[4].v === 1)), foreignAll = agreeing(ordered.filter(r => r[4].v !== 1))
+      const mineAll = agreeing(ordered.filter(r => r[4].v === 1))
+      const foreignAll = this.fontStyle === 'fangsong'
+        ? agreeing(ordered.filter(r => r[4].v !== 1 && r[4].v !== 0 && this.data.rec(r[4].h)?.G?.v !== 0))
+        : agreeing(ordered.filter(r => r[4].v !== 1))
       const found = []
       const scoreCandidate = ([notExact, alien, ratio, depth, h]) => {
         // An entry the composer could not cut takes its place among those weighed, and is passed over.
@@ -15760,6 +15809,9 @@ export class Composer {
     if (!run || this.excluded(run.base) || this.forced(run.base)) return null
     // A frame that its own strokes fill has no openings to share: `filledFrame` makes the room.
     if (FILLED_FRAMES.has(run.base) && run.slots[0].op === '⿵' && run.slots[0].index === null) return null
+    // 辶 has only one true ⿺ room (its other gap is the tiny nook under its dot); nested unnumbered ⿺ on 辶
+    // belongs to `respelled` (`⿺辶⿰AB`), not `sharedRooms`.
+    if (run.base === '辶' && run.slots.every(s => s.op === '⿺' && s.index === null)) return null
     const lower = yuLowerCorner(run)
     if (lower && this.ruleOn('yu-stroke-frame')) {
       const joined = jyuCorners(this, run, region, lower)
