@@ -108,6 +108,7 @@ export declare class Composer {
     separate: boolean;
     carSlots: any[];
     fontStyle: string;
+    extensions: any;
     keepBars: boolean;
     hosted: boolean;
     plain: boolean;
@@ -588,6 +589,8 @@ export declare class Composer {
     writtenOut(node: any, seen?: Set<any>): any;
     /** What one drawing gathers as it goes, emptied before it starts. */
     resetDrawing(): void;
+    /** Ink boxes for a crown, a pair of rows or a narrow neighbour, in the primary face. */
+    extensionLayout(sequence: any): any;
     compose(sequence: any, marks?: string): any;
     /** Measure the chain in its ordinary layout, then fit the joined stroke and
      *  its neighbours together so the contact survives the change of scale. */
