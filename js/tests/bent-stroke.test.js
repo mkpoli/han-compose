@@ -99,3 +99,44 @@ test('the bends stay behind the landing on a short left bar', () => {
   const part = bentPart(bentStroke(WAVE), 'sans', [100, 650, 804, 900], [67, 135], [456, 580])
   expect(part.box[2]).toBeLessThan(510)
 })
+
+const FOOT = '#(-◟-◞◜◝-◟-◞)'
+
+test('round lying waves use the width of 一 and leave three quarters of a stack above them', () => {
+  const region = [50, 0, 950, 900], face = { ...composer, stem0: [[86, 130], [32, 52]] }
+  const box = [50, 390, 950, 900], points = Float64Array.of(50, 390, 950, 390, 950, 900, 50, 900)
+  const part = { box, contours: [{ ops: [['M', 1, false], ...Array(3).fill(['L', 1, false])], light: points, heavy: points }] }
+  const upper = { part, source: box, target: box, weight: [0, 0], origin: 'glyph 劜' }
+  for (const text of [FOOT, WAVE, '#(◜◝-◟-◞)']) {
+    const groups = [[{ ...upper }], bentStrokeParts(face, text, [50, 0, 950, 390])]
+    Composer.prototype.fitUnderCover.call({ ...face, fitAboveWave: Composer.prototype.fitAboveWave },
+      '⿱', [['⿰', '力', '乚'], text], groups, region)
+    const [x0, y0, x1, y1] = drawnBox(groups[1][0])
+    expect(Math.abs((y1 - y0) / (x1 - x0) - 1 / 6)).toBeLessThan(0.02)
+    const top = drawnBox(groups[0][0])
+    expect(top[1]).toBeGreaterThan(y1)
+    expect(top[3] - top[1]).toBeGreaterThan(0.75 * 900)
+    const own = bentPart(bentStroke(text), 'sans', [81.5, 0, 918.5, 139.5], face.stem0[1])
+    expect(groups[1][0].part.contours).toEqual(own.contours)
+  }
+})
+
+test('a sharp zigzag keeps its swing and the upright pen', () => {
+  const region = [0, 0, 900, 900], bent = bentStroke('#(DTDT)')
+  const [zig] = bentStrokeParts(composer, '#(DTDT)', region)
+  const expected = bentPart(bent, 'sans', [0, 299.25, 900, 600.75], composer.stem0[0])
+  expect(zig.part.contours).toEqual(expected.contours)
+})
+
+test('two waves stay low after the ordinary chain measurement', () => {
+  const mock = { ...composer, fitAboveWave: Composer.prototype.fitAboveWave }
+  const region = [50, 0, 950, 900]
+  const groups = [bentStrokeParts(mock, WAVE, [50, 450, 950, 900]), bentStrokeParts(mock, FOOT, [50, 0, 950, 450])]
+  Composer.prototype.fitUnderCover.call(mock, '⿱', [WAVE, FOOT], groups, region)
+  const parts = groups.flat()
+  Composer.prototype.keepBentExtent.call(mock, '⿱' + WAVE + FOOT, parts, ['⿱', WAVE, FOOT])
+  const [top, bottom] = parts.map(p => drawnBox(p))
+  for (const [x, y, right, high] of [top, bottom]) expect((high - y) / (right - x)).toBeCloseTo(1 / 6, 1)
+  expect(top[1]).toBeGreaterThan(bottom[3])
+  expect(top[1] - bottom[3]).toBeLessThan(100)
+})

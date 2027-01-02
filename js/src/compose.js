@@ -118,7 +118,7 @@ import { booklet, bookletParts } from './rcc-booklet.js'
 import { rccParts, rccDonors, rccLeafBoxes, numberRccLeaves, editableRccParts } from './rcc-forms.js'
 import { recordedNativeGlyph } from './recorded-native.js'
 import { recordedArcParts, recordedArcDonors } from './recorded-arcs.js'
-import { THREE, bentPart, bentRoom, bentSeat, bentStroke, bentStrokeParts, bentThreeParts, endsLow } from './bent-stroke.js'
+import { THREE, bentPart, bentRoom, bentSeat, bentStroke, bentStrokeParts, bentThreeParts, endsLow, lyingWave } from './bent-stroke.js'
 import { recordedChainNative } from './recorded-chains.js'
 import { excludedShiContext } from './shi-context.js'
 import { BOAT_VERTICAL_KEY, needsBoatVertical } from './boat-vertical.js'
@@ -4965,7 +4965,7 @@ export class Composer {
         }
       }
       if (!this.measuringBends && !this.partial && !marks && out.some(p => p.origin?.endsWith(', pen'))) {
-        this.keepBentExtent(sequence, out)
+        this.keepBentExtent(sequence, out, tree)
       }
       if (!this.partial) keepInside(out.filter(part => !beside.includes(part)), mapped(union([EM_BOX, frame]), frame, face))
       this.nameUcvOrigins(out)
@@ -4975,8 +4975,11 @@ export class Composer {
 
   /** Measure the chain in its ordinary layout, then fit the joined stroke and
    *  its neighbours together so the contact survives the change of scale. */
-  keepBentExtent(sequence, parts) {
+  keepBentExtent(sequence, parts, tree) {
     if (parts.some(p => p.flips || p.cut || p.empty !== undefined)) return
+    // Two isolated strokes take their own compact height, like a wave on its own.
+    if (tree[0] === '⿱' && parts.length === 2 && parts[1].fixed && lyingWave(bentStroke(tree[2])) &&
+        (isStroke(tree[1]) || lyingWave(bentStroke(tree[1])))) return
     const ordinary = new Composer(this.data, {
       face: this.face, fontStyle: this.fontStyle, separate: this.separate, keepBars: this.keepBars, exclude: this.exclude,
       plain: this.plain, carSlots: this.carSlots, disableRules: this.disabledRules && [...this.disabledRules],
@@ -4990,15 +4993,34 @@ export class Composer {
       return
     }
     const ink = group => union(groupRings(group, 32).map(pointsBox))
-    const to = ink(before)
+    const solo = bentStroke(sequence)
+    const to = lyingWave(solo) ? bentRoom(solo, ink(before)) : ink(before)
     if (sequence === THREE && parts.length === 1 && area(to) > 0) {
       // Draw the bowl with the face's pen at the final width. Squeezing the
       // wide draft into a narrow cell would thin only its upright stroke.
       const part = bentPart(bentStroke(THREE), this.fontStyle, to, this.stem0[0])
       Object.assign(parts[0], { part, source: part.box, target: part.box, native: partInk(part) })
     }
-    const from = ink(parts)
-    if (area(from) > 0 && area(to) > 0) for (const p of parts) p.target = mapped(p.target, from, to)
+    const fit = () => {
+      const from = ink(parts)
+      if (area(from) > 0 && area(to) > 0) for (const p of parts) p.target = mapped(p.target, from, to)
+    }
+    fit()
+    // The ordinary chain can be much taller than the draft. Set the horizontal pen at
+    // the final span, then absorb only the overshoot of its round ends.
+    if (tree[0] !== '⿱' || tree.ga || parts.length < 2) return
+    const foot = bentStroke(tree[2])
+    if (lyingWave(foot) && parts.at(-1).origin.endsWith(', pen')) {
+      const groups = [parts.slice(0, -1), [parts.at(-1)]]
+      this.fitAboveWave(groups, foot, to, tree[1])
+      parts[0] = groups[0][0]
+      parts[parts.length - 1] = groups[1][0]
+    } else if (lyingWave(bentStroke(tree[1])) && parts[0].origin.endsWith(', pen')) {
+      const groups = [[parts[0]], parts.slice(1)]
+      this.fitUnderWave(groups, tree[1])
+      parts[0] = groups[0][0]
+    } else return
+    fit()
   }
 
   /** Whether `tree` is drawn in cells (`compose`'s `layout: 'auto'`): no character spells it as a
@@ -16975,6 +16997,44 @@ export class Composer {
     }
   }
 
+  /** A low wave below a group leaves the rest of the column for the upper ink. */
+  fitAboveWave(groups, bent, region, head) {
+    const [upper, [wave]] = groups
+    const base = inkBounds(upper), frame = union([base, inkBounds([wave])])
+    if (!frame.every(Number.isFinite) || area(base) <= 0) return
+    const [left, low, right, high] = frame
+    const bottom = region?.[1] ?? low, top = region?.[3] ?? high
+    const stem = this.stem0[1], other = bentStroke(head)
+    const pair = lyingWave(other) && upper.length === 1 && upper[0].origin.endsWith(', pen')
+    const stroke = isStroke(head)
+    const inset = pair || stroke ? 0 : (right - left) * 0.035
+    const room = bentRoom(bent, [left + inset, bottom, right - inset, top])
+    const height = Math.min(room[3] - room[1], (top - bottom) * 0.4)
+    const gap = Math.max(0.055 * (top - bottom), WAVE_GAP * stem[0])
+    const spare = top - bottom - height - gap
+    if (spare <= 0) return
+    const pad = pair || stroke ? Math.max(0, (spare - (pair ? height : base[3] - base[1])) / 2) : 0
+    const foot = bottom + pad + height + gap
+    const draw = (p, shape, y) => {
+      const part = bentPart(shape, this.fontStyle, [room[0], y, room[2], y + height], stem)
+      return { ...p, part, source: part.box, target: part.box, native: partInk(part), fixed: true }
+    }
+    groups[1][0] = draw(wave, bent, bottom + pad)
+    if (pair) {
+      upper[0] = draw(upper[0], other, top - pad - height)
+      return
+    }
+    // Keep a single dot or bar at its own size.
+    const growth = stroke ? 1 : WAVE_GROWTH
+    const width = Math.min(right - left, growth * (base[2] - base[0]))
+    const mid = (left + right) / 2
+    const goal = [mid - width / 2, Math.max(foot, top - pad - growth * (base[3] - base[1])), mid + width / 2, top - pad]
+    for (const p of upper) {
+      p.target = mapped(p.target, base, goal)
+      if (p.flips) p.flips = p.flips.map(f => ({ ...f, about: mapped([...f.about, ...f.about], base, goal).slice(0, 2) }))
+    }
+  }
+
   /** A lying bent stroke over `groups[1]`: as wide as the top bar under it and no higher than a
    *  written one, the part below growing into the room it leaves. Its last leg, where it falls, comes
    *  down on the right end of that bar, as the wave over 平 is printed (吳德壽 1997, p. 111). */
@@ -16982,12 +17042,20 @@ export class Composer {
     const bent = bentStroke(head), wave = groups[0][0], lower = groups[1]
     const base = inkBounds(lower), frame = union([inkBounds(groups[0]), base])
     if (!bent || !frame.every(Number.isFinite) || base[3] <= base[1]) return
-    let bar = topBar(lower) ?? base
+    // Thickening can close the slit below a short sloping bar in the mask (Regular 平).
+    let bar = topBar(lower)
+    if (!bar && lyingWave(bent) && lower.some(p => p.weight.some(Boolean))) {
+      bar = topBar(lower.map(p => ({ ...p, weight: [0, 0] })))
+    }
+    bar ??= base
     // As wide as the bar, or as a bar of common length where a brush writes it short.
     const spread = Math.min(1.35, (frame[2] - frame[0]) / (base[2] - base[0]))
     let wide = spread * Math.max(bar[2] - bar[0], WAVE_WIDTH * (base[2] - base[0]))
+    const stem = this.stem0[lyingWave(bent) ? 1 : 0]
     const room = bentRoom(bent, [0, frame[1], wide, frame[3]])
-    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1])), gap = this.stem0[0][0] * WAVE_GAP
+    const landing = endsLow(bent) && bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
+    const high = Math.min(room[3] - room[1], 0.3 * (frame[3] - frame[1]))
+    const gap = lyingWave(bent) && landing ? 0.45 * stem[0] : this.stem0[0][0] * WAVE_GAP
     const top = frame[3] - high - gap
     if (top <= base[1]) return
     const share = Math.min((top - base[1]) / (base[3] - base[1]), WAVE_GROWTH)
@@ -17001,7 +17069,10 @@ export class Composer {
       p.target = [spreadX(x0), raised(y0), spreadX(x1), raised(y1)]
       if (p.flips) p.flips = p.flips.map(flip => ({ ...flip, about: [spreadX(flip.about[0]), raised(flip.about[1])] }))
     }
-    bar = topBar(lower) ?? inkBounds(lower)
+    // Carry the same bar and landing through the change of scale.
+    if (lyingWave(bent)) {
+      bar = [spreadX(bar[0]), raised(bar[1]), spreadX(bar[2]), raised(bar[3]), raised(bar[4] ?? bar[3])]
+    } else bar = topBar(lower) ?? inkBounds(lower)
     const grown = inkBounds(lower), foot = grown[3] + gap
     wide = Math.max(bar[2] - bar[0], WAVE_WIDTH * (grown[2] - grown[0]))
     // Its right end stays over the end of the bar, for the last leg to come down there.
@@ -17011,10 +17082,10 @@ export class Composer {
     const start = Math.max(grown[0], left)
     const box = [start, foot, start + wide, foot + high]
     // The fall lands on a bar that is the top of its part. Over a dot or a stem (康, 華) the wave stands clear.
-    const clear = bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
-    const lands = endsLow(bent) && clear
-    const part = bentPart(bent, this.fontStyle, box, this.stem0[0], lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * this.stem0[0][0]] : undefined)
+    const lands = lyingWave(bent) ? landing : endsLow(bent) && bar.length > 4 && bar[5] < WAVE_LEVEL * this.stem0[1][0]
+    const part = bentPart(bent, this.fontStyle, box, stem, lands ? [bar[2] - 0.65 * this.stem0[0][0], bar[4] - WAVE_REACH * stem[0]] : undefined)
     groups[0][0] = { ...wave, part, source: part.box, target: part.box, native: partInk(part) }
+    if (lyingWave(bent)) groups[0][0].fixed = true
     // The two are written touching, so `clear` keeps no gap between them.
     const kept = lands ? this.spaced?.findIndex(([, a, b]) => a === groups[0] && b === lower) ?? -1 : -1
     if (kept >= 0) this.spaced.splice(kept, 1)
@@ -17035,9 +17106,16 @@ export class Composer {
     if (!this.measuringBends && op === '⿰' && children.length === 2) this.fitBesideBent(children, groups)
     // A sparse marked cover still needs a diagonal, even after its parent allocates the stack.
     const head = children[0]
-    if (op === '⿱' && groups.length === 2 && groups[0]?.length === 1 && groups[1]?.length && !this.measuringBends && bentStroke(head)?.kind === 'lie') {
-      this.fitUnderWave(groups, head)
-      return
+    if (op === '⿱' && groups.length === 2 && groups[0]?.length && groups[1]?.length && !this.measuringBends) {
+      const foot = bentStroke(children[1])
+      if (groups[1].length === 1 && groups[1][0].origin?.endsWith(', pen') && lyingWave(foot)) {
+        this.fitAboveWave(groups, foot, region, head)
+        return
+      }
+      if (groups[0].length === 1 && bentStroke(head)?.kind === 'lie') {
+        this.fitUnderWave(groups, head)
+        return
+      }
     }
     if (op === '⿱' && Array.isArray(head) && ['⿱', '⿸'].includes(head[0])
       && typeof head[1] === 'string' && partKey(head[1]) === '耂' && groups[0]?.length === 2

@@ -81,3 +81,46 @@ def test_short_left_bar_keeps_bends_behind_landing():
     bent = bent_stroke("#(-◟-◞◜◝-◟-◞◜◝)")
     part = bent_part(bent, "sans", (100, 650, 804, 900), (67, 135), (456, 580))
     assert part.box[2] < 510
+
+
+@pytest.mark.parametrize("text", ["#(-◟-◞◜◝-◟-◞)", "#(-◟-◞◜◝-◟-◞◜◝)", "#(◜◝-◟-◞)"])
+def test_wave_foot_uses_horizontal_pen_and_leaves_height_above(text):
+    stem = ((86, 130), (32, 52))
+    composer = SimpleNamespace(font=SimpleNamespace(stem=stem, style=SimpleNamespace(name="sans")),
+                               _measuring_bends=False)
+    composer._fit_above_wave = C.Composer._fit_above_wave.__get__(composer)
+    upper = lower((50, 390, 950, 900))
+    wave = lower((50, 0, 950, 390))
+    wave.origin = "chain, pen"
+    groups = [[upper], [wave]]
+    C.Composer._under_cover(composer, "⿱", [("⿰", "力", "乚"), text], groups, (50, 0, 950, 900))
+    x0, y0, x1, y1 = C._ink_box(groups[1])
+    assert (y1 - y0) / (x1 - x0) == pytest.approx(1 / 6, abs=0.02)
+    top = C._ink_box(groups[0])
+    assert top[1] > y1 and top[3] - top[1] > 0.75 * 900
+    expected = bent_part(bent_stroke(text), "sans", (81.5, 0, 918.5, 139.5), stem[1])
+    np.testing.assert_allclose(groups[1][0].part.contours[0].light, expected.contours[0].light)
+    np.testing.assert_allclose(groups[1][0].part.contours[0].heavy, expected.contours[0].heavy)
+
+
+def test_sharp_zigzag_keeps_its_swing():
+    room = bent_room(bent_stroke("#(DTDT)"), (0, 0, 900, 900))
+    assert room == pytest.approx((0, 299.25, 900, 600.75))
+
+
+def test_two_waves_stay_low_after_ordinary_chain_measurement():
+    stem = ((86, 130), (32, 52))
+    composer = SimpleNamespace(font=SimpleNamespace(stem=stem, style=SimpleNamespace(name="sans")),
+                               _measuring_bends=False)
+    composer._fit_above_wave = C.Composer._fit_above_wave.__get__(composer)
+    children = ["#(-◟-◞◜◝-◟-◞◜◝)", "#(-◟-◞◜◝-◟-◞)"]
+    groups = [[lower((50, 450, 950, 900))], [lower((50, 0, 950, 450))]]
+    for group in groups:
+        group[0].origin = "chain, pen"
+    C.Composer._under_cover(composer, "⿱", children, groups, (50, 0, 950, 900))
+    parts = [g[0] for g in groups]
+    C.Composer._keep_bent_extent(composer, "⿱" + "".join(children), parts, ("⿱", *children))
+    top, bottom = (C._ink_box([p]) for p in parts)
+    for x, y, right, high in (top, bottom):
+        assert (high - y) / (right - x) == pytest.approx(1 / 6, abs=0.02)
+    assert 0 < top[1] - bottom[3] < 100

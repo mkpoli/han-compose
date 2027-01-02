@@ -41,6 +41,10 @@ class Bent:
     bends: int
 
     @property
+    def lying_wave(self) -> bool:
+        return self.kind == "lie" and self.wave
+
+    @property
     def ends_low(self) -> bool:
         """Whether a lying stroke's last leg falls."""
         return self.kind == "lie" and (self.bends + 1 + self.first) % 2 == 1
@@ -85,13 +89,17 @@ def bent_stroke(text) -> Bent | None:
     return Bent(turn[0], False, turn[1], len(legs) - 1)
 
 
-def _stations(bent: Bent) -> list[Point]:
+def _stations(bent: Bent, lands: bool = False) -> list[Point]:
     """The ends and bends in a unit square, y down."""
     legs = bent.bends + 1
     if bent.kind != "step":
         out = []
         for i in range(legs + 1):
             side, along = (i + bent.first) % 2, i / legs
+            # Open ends lie half a turn from the first and last extrema.
+            if bent.lying_wave and bent.bends > 1:
+                out.append((along, 0.5) if i in (0, legs) else ((i - 0.5) / (bent.bends + (0.5 if lands else 0)), side))
+                continue
             out.append((1 - side, along) if bent.kind == "up" else (along, side))
         return out
     x = y = 0
@@ -281,7 +289,9 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
 
     pen = _pens().get(style) or _pens()["sans"]
     cap = pen["cap"]
-    edge = min(width[0] * max(pen["N"][1], 1) / 2, (box[2] - box[0]) / 4, (box[3] - box[1]) / 4)
+    flat = bent.lying_wave
+    edge = min(width[0] * (1 if flat else max(pen["N"][1], 1)) / 2, (box[2] - box[0]) / 4,
+               (box[3] - box[1]) * (0.35 if flat else 0.25))
 
     def seat(points) -> list[Point]:
         return [(box[0] + edge + (box[2] - box[0] - 2 * edge) * x, -(box[3] - edge) + (box[3] - box[1] - 2 * edge) * y)
@@ -296,7 +306,7 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
                 _round(bowl, across, cap)]
         return [*body, _shoulder(head[1], w * pen["shoulder"] * 0.95)] if pen["shoulder"] else body
 
-    ends = seat(_stations(bent)) if bent.kind != "three" else []
+    ends = seat(_stations(bent, fall is not None)) if bent.kind != "three" else []
     if fall is not None and ends:
         # Share a short bar's run among the legs so the tip never doubles back.
         first, last = ends[0][0], ends[-1][0]
@@ -306,7 +316,8 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
         ends[-1] = (fall[0], -fall[1])
 
     def row(w: float) -> list:
-        legs = [[v * w for v in leg] for leg in _pressed(ends, pen)]
+        # A low wave carries the horizontal pen through the turns, with a little brush pressure.
+        legs = [[(1 + 0.25 * (v - 1) if flat else v) * w for v in leg] for leg in _pressed(ends, pen)]
         if not bent.wave:
             return [_sharp(ends, legs, cap)]
         line = _wave_line(ends, bent.kind == "lie")
@@ -314,7 +325,7 @@ def bent_part(bent: Bent, style: str | None, box, width, fall: Point | None = No
         return [_round(line, [_profile((0, 0.55, 1), legs[min(i // STEPS, len(legs) - 1)],
                                        1 if i == last else i % STEPS / STEPS) for i in range(last + 1)], cap)]
 
-    light, heavy = ((three if bent.kind == "three" else row)(w * pen["weight"]) for w in width)
+    light, heavy = ((three if bent.kind == "three" else row)(min(w, 0.7 * (box[3] - box[1])) if flat else w * pen["weight"]) for w in width)
     flip = np.array([1.0, -1.0])
     return Part([Contour(ops, np.array(a) * flip, np.array(b) * flip) for (ops, a), (_, b) in zip(light, heavy)])
 
@@ -323,7 +334,7 @@ def bent_room(bent: Bent, region) -> tuple[float, float, float, float]:
     """The room a bent stroke takes of `region`: it runs the region's length, and swings no wider than
     a written one does."""
     w, h = region[2] - region[0], region[3] - region[1]
-    swing = 0.45 if bent.bends == 1 else min(0.4, 0.26 + 0.025 * bent.bends)
+    swing = 1 / 6 if bent.lying_wave else 0.45 if bent.bends == 1 else min(0.4, 0.26 + 0.025 * bent.bends)
     wide = min(w, h * swing) if bent.kind == "up" else min(w, h * 0.7) if bent.kind == "three" else w
     high = min(h, w * swing) if bent.kind == "lie" else h
     cx, cy = (region[0] + region[2]) / 2, (region[1] + region[3]) / 2
