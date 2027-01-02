@@ -5167,6 +5167,15 @@ class Composer:
         rebuilt = renoded(node, (self._normalize_requested_enclosures(child) for child in node[1:]))
         return self._requested_enclosure(rebuilt)
 
+    def _base_surround(self, node: Node) -> Node | None:
+        """Base-normalized surround `(op, outer_base, inner)` when an IVS or compatibility outer is split."""
+        if type(node) is not tuple or len(node) != 3 or not isinstance(node[1], str):
+            return None
+        outer_base = unicodedata.normalize("NFC", _variant_base(node[1]) or node[1])
+        if outer_base == node[1] or self._respelled(node) == node:
+            return None
+        return (node[0], outer_base, node[2])
+
     def _respelled(self, node: Node) -> Node:
         """Rendering layout for a part under a character that is itself drawn under a corner (原 in
         愿, 庚 in 賡): the character's inner part stacked above the new one, both under its corner
@@ -5190,8 +5199,6 @@ class Composer:
             op, outer, inner = node
             if op == "⿵" and key(outer) == "⿲彳⿱山一攵":
                 return ("⿲", "彳", ("⿱", ("⿱", "山", "一"), inner), "攵")
-            if op == "⿴" and (outer == "林" or key(outer) == "⿰木木"):
-                return ("⿲", "木", inner, "木")
             if op == "⿴" and key(outer) == "⿰彳亍":
                 return ('⿲', '彳', inner, '亍')
             if op == "⿴" and key(outer) == "⿰弓弓":
@@ -6294,6 +6301,10 @@ class Composer:
             # A character written with an operand spelled out (𬞑 as ⿱艹⿰口南, where its own
             # sequence is ⿱艹喃) is that character.
             encoded = self.by_sequence.get(key(self._joined(node)))
+        if encoded is None and type(node) is tuple and key(node) not in self.spelled:
+            base = self._base_surround(node)
+            if base is not None:
+                encoded = self.by_sequence.get(key(base)) or self.by_sequence.get(key(self._joined(base)))
         if at_root and not isinstance(node, str):
             # Characters sharing a sequence (申 由 甲 are all ⿻日丨): the one redrawn is the one
             # excluded, never another that happens to have the same sequence.

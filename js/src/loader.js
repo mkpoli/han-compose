@@ -10,7 +10,7 @@ import { collectYaoHosts } from './yao-surgical.js'
 // fetched once a page; a gzipped one (the export writes them so) is unpacked with DecompressionStream.
 import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
-import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
+import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree, variantBase } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
@@ -317,6 +317,16 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
   if (resolveSilkBottomForm(keyOf(tree)) || resolveShiTopForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
+  if (Array.isArray(tree) && tree.length === 3 && !tree.note && !tree.ga && typeof tree[1] === 'string') {
+    const outerBase = (variantBase(tree[1]) ?? tree[1]).normalize('NFC')
+    const splitOuter = (tree[0] === '⿴' && '林行弜玨辡雔衣𨺅㗊'.includes(outerBase))
+      || (tree[0] === '⿸' && outerBase === '𭤨')
+      || (tree[0] === '⿹' && outerBase === '頃')
+    if (outerBase !== tree[1] && splitOuter) {
+      const baseKey = keyOf([tree[0], outerBase, tree[2]])
+      if (!baseKey.includes(EMPTY)) out.push(baseKey)
+    }
+  }
   const designed = leafCutChar(keyOf(tree))
   if (designed) out.push(designed)
   const bird = !separate && birdChainChar(tree)
