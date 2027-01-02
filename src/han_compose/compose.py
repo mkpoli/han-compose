@@ -10451,10 +10451,10 @@ class Composer:
             part.target, part.lighter = mapped(part.target, box, wide), HELD_STROKE
         return outer + inner
 
-    def _ear_host(self, node: str, region: Box) -> Placed | None:
+    def _ear_hosts(self, node: str, region: Box) -> Iterator[Placed]:
         """The same face's rising left-hand forms in 職, 理 and 功."""
         if not self.hosted or node in self.exclude:
-            return None
+            return
         hosts, _ = self._index
         entries = hosts.get(("L", node), ())
         preferred = {
@@ -10477,7 +10477,8 @@ class Composer:
                 continue
             p = self._place(piece, region, self.ink(node), f"host {char}")
             if node != "耳":
-                return p
+                yield p
+                continue
             rw, rh = region[2] - region[0], region[3] - region[1]
             if rw / max(rh, 1.0) > 0.75:
                 min_w = 0.84 * rw
@@ -10485,12 +10486,11 @@ class Composer:
                 if cur_w < min_w:
                     cx = (p.target[0] + p.target[2]) / 2.0
                     p.target = (max(region[0], cx - min_w / 2.0), p.target[1], min(region[2], cx + min_w / 2.0), p.target[3])
-            return p
+            yield p
         if node == "王" and "𤣩" not in self.exclude and self.font.own("𤣩"):
             g = self.font.glyph("𤣩")
             if g is not None and g.contours and not any(c.foreign or c.kindred for c in g.contours):
-                return self._place(g, region, self.ink("王"), "glyph 𤣩")
-        return None
+                yield self._place(g, region, self.ink("王"), "glyph 𤣩")
 
     def _ear_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
         """Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native
@@ -10498,9 +10498,6 @@ class Composer:
         low, seat 王/工 from native rising-提 L-hosts, and give 一 a subtle rising tilt under 耳's 提."""
         if not isinstance(children[0], str) or children[0] != "耳" or "耳" in self.exclude:
             return None
-        host_ear = self._ear_host("耳", region)
-        outer = [host_ear] if host_ear is not None else self._node(children[0], region)
-        drawn = [part.contours() for part in outer]
         inner_node: Node = children[1]
         # Fonts without the separate radical use the same left-hand 王 cut.
         if inner_node == "𤣩" and not self.exclude.intersection(("𤣩", "王")) and not self.font.own("𤣩"):
@@ -10515,12 +10512,15 @@ class Composer:
             >= 1.5
         )
         floor = POCKET_FLOOR_FLAT if flat else POCKET_FLOOR
-        pocket = ear_pocket(
-            [ring for part, points in zip(outer, drawn) for ring in _rings(part.part.contours, points)],
-            floor=floor,
-            stretch=host_ear.scale[0] if host_ear and region[2] - region[0] > 0.75 * (region[3] - region[1]) else 1.0,
-        )
-        if pocket is None and host_ear is not None:
+        for ear in self._ear_hosts("耳", region):
+            outer, drawn = [ear], [ear.contours()]
+            pocket = ear_pocket(
+                _rings(ear.part.contours, drawn[0]), floor=floor,
+                stretch=ear.scale[0] if region[2] - region[0] > 0.75 * (region[3] - region[1]) else 1.0,
+            )
+            if pocket is not None:
+                break
+        else:
             outer = self._node(children[0], region)
             drawn = [part.contours() for part in outer]
             pocket = ear_pocket(
@@ -10537,7 +10537,7 @@ class Composer:
                     contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
                 part.part = Part(contours)
         room = pocket.room
-        host_inner = self._ear_host(inner_node, room) if radical else None
+        host_inner = next(self._ear_hosts(inner_node, room), None) if radical else None
         inner = [host_inner] if host_inner is not None else self._node(inner_node, room)
         if not inner:
             return outer

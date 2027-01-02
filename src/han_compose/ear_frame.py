@@ -94,13 +94,20 @@ def ear_pocket(rings: list[np.ndarray], floor: float = POCKET_FLOOR, stretch: fl
     lifted = ti_min < target_floor
     if lifted:
         # Move the four bars together with their terminals. Spend the lift in the
-        # three counters, reserving a quarter of each gap for the final weight pass.
+        # three counters, reserving a fifth of each gap for the final weight pass.
         lift = target_floor - ti_min
         columns = (_runs(rings, 1, x0 + w * f) for f in (0.50, 0.45, 0.55, 0.40, 0.60))
         bars = next((col for col in columns if len(col) == 4), [])
         gaps = [(a[1], b[0]) for a, b in zip(bars, bars[1:])]
+        # Protect the high end of 提, including any tip past the stem.
+        if not gaps or gaps[0][0] < ti_min:
+            return None
+        for k in range(1, 17):
+            column = _runs(rings, 1, x0 + w * min(1 - 1e-9, 0.5 + k / 32))
+            if column and column[0][0] >= ti_min and column[0][1] < gaps[0][1]:
+                gaps[0] = (max(gaps[0][0], column[0][1]), gaps[0][1])
         space = sum(b - a for a, b in gaps)
-        if not gaps or gaps[0][0] < ti_min or lift > 0.75 * space:
+        if lift > 0.80 * space:
             return None
 
         # In a widened left radical, put the extra width mainly between the walls.

@@ -98,13 +98,21 @@ export function earPocket(rings, floor = POCKET_FLOOR, stretch = 1) {
   let pocketRightTop
   if (lifted) {
     // Move the four bars together with their terminals. Spend the lift in the
-    // three counters, reserving a quarter of each gap for the final weight pass.
+    // three counters, reserving a fifth of each gap for the final weight pass.
     const lift = targetFloor - tiMin
     const bars = [0.50, 0.45, 0.55, 0.40, 0.60]
       .map(f => runs(rings, 1, x0 + w * f)).find(col => col.length === 4)
     const gaps = bars ? bars.slice(1).map(([lo], i) => [bars[i][1], lo]) : []
+    // The high end of a rising 提 can extend through the first gap at
+    // midspan. Reserve its full height, including any tip past the stem.
+    if (!gaps.length || gaps[0][0] < tiMin) return null
+    for (let k = 1; k <= 16; k++) {
+      const column = runs(rings, 1, x0 + w * Math.min(1 - 1e-9, 0.5 + k / 32))
+      if (column.length && column[0][0] >= tiMin && column[0][1] < gaps[0][1])
+        gaps[0][0] = Math.max(gaps[0][0], column[0][1])
+    }
     const space = gaps.reduce((sum, [a, b]) => sum + b - a, 0)
-    if (!gaps.length || gaps[0][0] < tiMin || lift > 0.75 * space) return null
+    if (lift > 0.80 * space) return null
     const up = (/** @type {number} */ y) => {
       // Keep the foot close to its original length as the shaft grows.
       if (y < tiMin) return lift * Math.max(0, (y - y0) / (tiMin - y0)) ** 3

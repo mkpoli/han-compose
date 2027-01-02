@@ -122,3 +122,12 @@ def test_incomplete_or_tight_counters_decline_the_lift() -> None:
     del missing[1]
     assert ear_pocket(missing) is None
     assert ear_pocket(synthetic_ear(24), floor=0.65) is None
+
+
+def test_rising_stroke_keeps_its_weight_at_both_ends() -> None:
+    rings = synthetic_ear(24)
+    rings[3] = np.array([(50, 24), (950, 144), (950, 219), (50, 99)], dtype=float)
+    pocket = ear_pocket(rings)
+    assert pocket
+    for x, y in ((50, 24), (500, 84), (950, 144)):
+        assert abs(pocket.move(x, y + 75)[1] - pocket.move(x, y)[1]) < 1e-4

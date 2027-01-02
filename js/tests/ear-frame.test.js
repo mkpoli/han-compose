@@ -198,3 +198,24 @@ it('declines a lift if the three counters cannot be measured or are too tight', 
   expect(earPocket(missing)).toBeNull()
   expect(earPocket(syntheticEar(24), 0.65)).toBeNull()
 })
+
+it('preserves the thickness at the high end of a rising stroke', () => {
+  const rings = syntheticEar(24)
+  rings[3] = [50, 24, 950, 144, 950, 219, 50, 99]
+  const { move } = earPocket(rings)
+  for (const [x, y] of [[50, 24], [500, 84], [950, 144]]) {
+    expect(move(x, y + 75)[1]).toBeCloseTo(move(x, y)[1], 4)
+  }
+})
+
+it('passes over a complete host cut with no usable opening', async () => {
+  const valid = [[65,705,938,780], [255,490,735,560], [255,270,735,340], [50,120,820,210], [220,150,300,730], [700,-80,780,730]]
+  const blocked = [...valid.slice(0, 5), [50,-80,780,730]]
+  const entry = h => ({ h, r: 0, v: 1, d: 0, c: { k: [0,1,2,3,4,5], b: [50,-80,938,780] } })
+  const glyphs = { ...records, 耳: character('耳', valid), 職: character('職', blocked), 聯: character('聯', valid),
+    一: character('一', [[50,380,950,460]]) }
+  const map = { ...files, ...shards('g', Object.entries(glyphs)), ...shards('p', [['L\t耳', [entry('職'),entry('聯')]]]) }
+  const source = createSource(async name => map[name] === undefined ? null : new Blob([map[name]]).arrayBuffer())
+  const drawn = await compose(source, '⿹耳一', { fontStyle: 'sans' })
+  expect(drawn.origins).toEqual(['host 聯', 'glyph 一'])
+})
