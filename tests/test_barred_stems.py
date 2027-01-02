@@ -127,3 +127,19 @@ def test_trim_clamps_heavy_master_and_preserves_metadata():
     assert tc.foreign is True
     assert tc.width == (4.0, 5.0)
     assert float(tc.heavy[:, 1].min()) >= 28.0 - 1e-6
+
+
+def test_snout_two_glyph_synthesizes_protruding_middle_bar_from_ji():
+    outer = strip(160, 840, 0, 680)
+    middle = strip(250, 670, 280, 360)
+    base = Part([outer, middle])
+    font = SimpleNamespace(own=lambda ch: ch == "彐", glyph=lambda ch: base if ch == "彐" else None)
+    composer = Composer(font, {}, hosted=False)
+    snout = composer._snout_two_glyph()
+    assert snout is not None and len(snout.contours) == 2
+    bar_box = snout.contours[1].box
+    assert bar_box[0] < 160.0 and bar_box[2] > 840.0
+    assert snout.contours[1].heavy.shape == snout.contours[1].light.shape
+    # Respects exclusion of 彐.
+    composer.exclude.add("彐")
+    assert composer._snout_two_glyph() is None

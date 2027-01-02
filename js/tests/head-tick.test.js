@@ -196,3 +196,31 @@ it('follows a sloping bar at each stem and shifts the pair off an inset right wa
     expect(p.part.box).toEqual([4, 0, 14, 128])
   }
 })
+
+it('synthesizes native ⺕ from 彐 with a protruding middle bar and preloads 彐', async () => {
+  const { Composer } = await import('../src/compose.js')
+  const { partInk, pointsBox } = await import('../src/geometry.js')
+  expect(designedSources(['⿰', '木', ['⿻', '⺕', ['⿰', '丨', '丨']]])).toContain('彐')
+  const rect = (x0, y0, x1, y1) => {
+    const light = Float64Array.of(x0, y0, x1, y0, x1, y1, x0, y1)
+    return { light, heavy: light.slice(), ops: [['M', 1], ['L', 1], ['L', 1], ['L', 1]] }
+  }
+  const base = { contours: [rect(160, 0, 840, 680), rect(250, 280, 670, 360)], box: [160, 0, 840, 680] }
+  const fake = Object.create(Composer.prototype)
+  fake.exclude = new Set()
+  fake.excluded = ch => fake.exclude.has(ch)
+  fake.renderKey = ch => ch
+  fake.faceStroke = ch => ch
+  fake.rec = () => null
+  fake.formRecord = () => null
+  fake.glyphRecord = () => null
+  fake.drawnGlyph = ch => (ch === '彐' ? base : null)
+  const snout = fake.snoutTwoGlyph(false)
+  expect(snout?.contours.length).toBe(2)
+  const barBox = pointsBox(snout.contours[1].light)
+  expect(barBox[0]).toBeLessThan(160)
+  expect(barBox[2]).toBeGreaterThan(840)
+  expect(snout.contours[1].heavy.length).toBe(snout.contours[1].light.length)
+  expect(fake.ink('⺕')).toBeCloseTo(partInk(snout), 6)
+  expect(fake.ink('⺕')).toBeGreaterThan(partInk(base))
+})

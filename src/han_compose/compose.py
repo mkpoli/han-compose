@@ -6138,6 +6138,47 @@ class Composer:
         return (char in self.exclude or "冒" in self.exclude
                 or (self._style_name == "pen-writing" and "二" in self.exclude))
 
+    def _snout_two_glyph(self) -> Part | None:
+        """Synthesize native ⺕ (U+2E95, protruding middle bar) from the face's own 彐 when a face
+        lacks a native ⺕ glyph (Fangsong), preserving brush terminals and both weight masters."""
+        if "彐" in self.exclude or not self.font.own("彐"):
+            return None
+        base = self.font.glyph("彐")
+        if base is None or not base.contours:
+            return None
+        x0, y0, x1, y1 = base.box
+        w, h = x1 - x0, y1 - y0
+        if not (w > 0 and h > 0):
+            return base
+        mid_idx = next(
+            (i for i, c in enumerate(base.contours)
+             if (c.box[3] - c.box[1]) < 0.35 * h
+             and y0 + 0.30 * h <= (c.box[1] + c.box[3]) / 2 <= y0 + 0.70 * h
+             and (c.box[2] - c.box[0]) < 0.90 * w),
+            -1,
+        )
+        if mid_idx < 0:
+            return base
+        mid = base.contours[mid_idx]
+        bx0, _, bx1, _ = mid.box
+        bw = max(bx1 - bx0, 1.0)
+        dx_l = (x0 - 0.06 * w) - bx0
+        dx_r = (x1 + 0.24 * w) - bx1
+
+        def _stretch(pts: np.ndarray) -> np.ndarray:
+            out = pts.copy()
+            u = np.clip((out[:, 0] - (bx0 + 0.22 * bw)) / (0.56 * bw), 0.0, 1.0)
+            dx = dx_l + u * (dx_r - dx_l)
+            out[:, 0] = out[:, 0] + dx
+            out[:, 1] = out[:, 1] + 0.08 * dx
+            return out
+
+        contours = [
+            replace(c, light=_stretch(c.light), heavy=_stretch(c.heavy), upright=None) if i == mid_idx else c
+            for i, c in enumerate(base.contours)
+        ]
+        return Part(contours)
+
     def _chuo_variant_glyph(self, char: str) -> Part | None:
         """Build native ⻌ (1-dot), ⻍ (2-dot), and ⻎ (1-dot double-bend) from the face's own 辶/⻌
         (and 廴 for ⻎) when the face lacks a native glyph (Fangsong), carries a mismatched
@@ -6306,6 +6347,9 @@ class Composer:
             return self._leaf_glyph("乂")
         if glyph is None and char == "夊" and "夊" not in self.exclude and "夂" not in self.exclude:
             return self._leaf_glyph("夂")
+        if char == "⺕" and (glyph is None or not self.font.own(char)) and "⺕" not in self.exclude and "彐" not in self.exclude:
+            if (snout := self._snout_two_glyph()) is not None:
+                return snout
         if stroke_donor(char, self._style_name) is None or char in self.exclude or (glyph is not None and self.font.own(char)):
             return glyph
         return self._cut_stroke(char) or glyph
@@ -6895,7 +6939,9 @@ class Composer:
                     return [cut]
             # No layout crosses two slanting strokes (乂, 㐅): the fallback's glyph stays.
             slanting = crossing and all(_unwrap_variant(c) in SLANTING for c in tree[1:])
-            if tree is not None and glyph is not None and self.hosted and self._foreign(encoded) and not _names_stroke(tree) and not slanting:
+            if (tree is not None and glyph is not None and self.hosted and self._foreign(encoded)
+                    and not (encoded == "⺕" and glyph is not self.font.glyph("⺕"))
+                    and not _names_stroke(tree) and not slanting):
                 # A character only a fallback of another design draws (靇 in Jigmo's Mincho, in a
                 # Fangsong drawing) is drawn from its sequence in the main font; its fallback
                 # glyph stays where the sequence names a CJK stroke or cannot be drawn. `stroked`
