@@ -1,0 +1,8 @@
+{
+  "fangsong": {"digest": "2e8d4b61d8889cede37fbe0bef05400c5a8cb558c44b335cf5ec4808da22b908", "ranges": [[17, 23], [10, 15]]},
+  "pen-writing": {"digest": "4f2e166995a6f999dd84103ce7e698d80e5fd3a0e2e6bc84ebad7ae115bd3814", "ranges": [[21, 24], [26, 29]]},
+  "regular": {"digest": "8f0596f65d2bcfc3ae019ded11f9c82857addc2904915e5f29c439c3e3149fcc", "ranges": [[102, 119], [76, 98]]},
+  "sans": {"digest": "ba874a0180da18c04516562eb6dd6398ee72dbc12f8b7065786f65de1e45106a", "contours": [1, 2]},
+  "serif": {"digest": "7a691ac4bccdc82f9e2602275f5f76926c460e1b0a07487e9a318bd74b7fecd1", "contours": [5, 6]},
+  "woodblock": {"digest": "e9f4554c4a816a4705c851b8bd6d3ad464f230a3165710fa0c527d32dc96120b", "ranges": [[18, 20], [22, 24]]}
+}

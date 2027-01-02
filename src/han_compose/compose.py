@@ -748,6 +748,12 @@ def _jian_variant_part(style: str, char: str) -> Part | None:
 
 
 @cache
+def _pig_branches() -> dict:
+    """Middle and lower branches of each face's native 豕, in writing order."""
+    return json.loads((ROOT / "js" / "src" / "pig-branches.json").read_text(encoding="utf-8"))
+
+
+@cache
 def _host_chain_cuts() -> dict:
     """`js/`'s host chain cuts: per chain, per style, its host, the host's outline digest and the
     contours, or runs of segments, that draw the chain."""
@@ -6133,6 +6139,10 @@ class Composer:
     def _node(self, node: Node, region: Box, at_root: bool = False, regroup: bool = True) -> list[Placed]:
         """`node` drawn into `region` (`_node_parts`), a dot held by ⿺ kept the size of a dot and a
         falling stroke at the head of a stack drawn as one is there."""
+        if self.hosted and (node == "𧰧" or type(node) is tuple and node == ("㇯", "𧰧", "㇒")):
+            lower = isinstance(node, tuple)
+            if drawn := self._pig_branch(region, lower):
+                return [drawn]
         if type(node) is tuple and node == ("⿱", "丆", "皿") and not self._shared_off:
             joined = self._barred_blood(region)
             if joined is not None:
@@ -9226,6 +9236,60 @@ class Composer:
         sx = (target[2] - target[0]) / max(source[2] - source[0], 1)
         sy = (target[3] - target[1]) / max(source[3] - source[1], 1)
         return max(sx / sy, sy / sx)
+
+    def _pig_branch(self, region: Box, lower: bool) -> Placed | None:
+        """Use native 豕 for both 𧰧 and the cut, even when a fallback has 𧰧."""
+        from .web_export import outline_digest, part_record
+
+        if {"𧰧", "豕", "㇒"} & self.exclude or self.font.own("𧰧"):
+            return None
+        if self.sequences.get("𧰧") not in (None, "㇯豕㇒", "⿸丆⿲丿㇁⿺乀丿"):
+            return None
+        spec = _pig_branches().get(self._style_name)
+        glyph = self._own_glyph("豕")
+        if not spec or not glyph or outline_digest(part_record(glyph)["p"]) != spec["digest"]:
+            return None
+        if "contours" in spec:
+            # The branches overlap the stem. Removing just their contours keeps it intact.
+            gone = spec["contours"][:2 if lower else 1]
+            body = Part([c for i, c in enumerate(glyph.contours) if i not in gone])
+        else:
+            contour = self._pig_stem(glyph.contours[0], spec["ranges"])
+            for first, last in sorted(spec["ranges"][:2 if lower else 1], reverse=True):
+                contour = self._close_branch(contour, first, last)
+            body = Part([contour, *glyph.contours[1:]])
+        return Placed(body, glyph.box, fitted(glyph.box, region), native=self.ink("豕"), origin="glyph 豕 minus ㇒")
+
+    @staticmethod
+    def _pig_stem(contour: Contour, ranges: list[list[int]]) -> Contour:
+        """Keep the stem moving forward at concave joints in synthetic heavy masters."""
+        light, heavy = contour.light, contour.heavy.copy()
+        ends = np.cumsum([n for _, n, _ in contour.ops]) - 1
+        for first, last in ranges:
+            for i, step in ((ends[first - 1], -1), (ends[last], 1)):
+                j = i + step
+                if (light[i] - light[j]) @ (heavy[i] - heavy[j]) < 0:
+                    for k in (i, i - step):
+                        heavy[k] = light[k] + heavy[j] - light[j]
+        return replace(contour, heavy=heavy)
+
+    @staticmethod
+    def _close_branch(contour: Contour, first: int, last: int) -> Contour:
+        """Bridge the two joints along the tangents of the surviving stem."""
+        a = sum(n for _, n, _ in contour.ops[:first]) - 1
+        b = a + sum(n for _, n, _ in contour.ops[first:last + 1])
+
+        def bridge(points):
+            radius = np.linalg.norm(points[b] - points[a]) / 3
+
+            def handle(i, j):
+                delta = points[i] - points[j]
+                return points[i] + delta * (radius / (np.linalg.norm(delta) or 1))
+
+            return np.vstack((points[:a + 1], handle(a, a - 1), handle(b, b + 1), points[b:]))
+
+        ops = [*contour.ops[:first], ("curveTo", 3, False), *contour.ops[last + 1:]]
+        return replace(contour, ops=ops, light=bridge(contour.light), heavy=bridge(contour.heavy))
 
     def _without(self, char: str, taken: Node, index: int | None = None) -> Part | None:
         """`char`'s glyph less the component `taken`: where the character's sequence names it, as
