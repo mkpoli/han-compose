@@ -11565,7 +11565,7 @@ export class Composer {
     if (!this.hosted) return null
     const entries = this.hostsOf('耳', 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
     if (!entries.length) return null
-    const preferred = ['職', '聯', '聰', '恥', '取', '聆', '聘', '聊', '耽', '耶', '耴']
+    const preferred = ['職', '耶', '恥', '取', '耽', '聯', '聰', '聆', '聘', '聊', '耴']
     const byChar = new Map()
     for (const h of entries) if (!byChar.has(h.h)) byChar.set(h.h, h)
     const order = [...preferred.filter(ch => byChar.has(ch)), ...[...byChar.keys()].filter(ch => !preferred.includes(ch))]
@@ -11577,7 +11577,16 @@ export class Composer {
         if (this.data.pending?.(ch)) return null
         continue
       }
-      return this.place(piece, region, this.ink('耳'), `host ${ch}`)
+      const p = this.place(piece, region, this.ink('耳'), `host ${ch}`)
+      const rw = region[2] - region[0], rh = region[3] - region[1]
+      if (rw / Math.max(rh, 1) > 0.75) {
+        const minW = 0.84 * rw, curW = p.target[2] - p.target[0]
+        if (curW < minW) {
+          const cx = (p.target[0] + p.target[2]) / 2
+          p.target = [Math.max(region[0], cx - minW / 2), p.target[1], Math.min(region[2], cx + minW / 2), p.target[3]]
+        }
+      }
+      return p
     }
     return null
   }
@@ -11634,10 +11643,12 @@ export class Composer {
       const rw = room[2] - room[0]
       const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
       if (rising) {
-        // Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening.
-        const topY = room[3] + 0.40 * (pocket.riseTop - room[3])
+        // Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening;
+        // allow slightly more vertical room for steep native donor cuts (e.g. Woodblock 刁 ㇀) so they stay bold.
+        const steep = sh / sw > 0.65
+        const topY = room[3] + (steep ? 0.55 : 0.40) * (pocket.riseTop - room[3])
         const availH = topY - room[1]
-        const naturalH = Math.min(0.32 * rw, Math.max(0.75 * sh * rw / sw, 0.24 * rw))
+        const naturalH = Math.min((steep ? 0.38 : 0.32) * rw, Math.max(0.75 * sh * rw / sw, 0.24 * rw))
         const wantH = Math.min(availH, naturalH)
         p.target = [room[0], topY - wantH, room[2], topY]
       } else {

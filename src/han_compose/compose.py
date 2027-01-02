@@ -9872,7 +9872,7 @@ class Composer:
         entries = hosts.get(("L", "耳"), [])
         if not entries:
             return None
-        preferred = ("職", "聯", "聰", "恥", "取", "聆", "聘", "聊", "耽", "耶", "耴")
+        preferred = ("職", "耶", "恥", "取", "耽", "聯", "聰", "聆", "聘", "聊", "耴")
         by_char: dict[str, tuple] = {}
         for char, tree, path, i in entries:
             if not path and char not in by_char and char not in self.exclude and self.font.own(char):
@@ -9886,7 +9886,15 @@ class Composer:
             piece = found.pieces[i]
             if not piece.contours:
                 continue
-            return self._place(piece, region, self.ink("耳"), f"host {char}")
+            p = self._place(piece, region, self.ink("耳"), f"host {char}")
+            rw, rh = region[2] - region[0], region[3] - region[1]
+            if rw / max(rh, 1.0) > 0.75:
+                min_w = 0.84 * rw
+                cur_w = p.target[2] - p.target[0]
+                if cur_w < min_w:
+                    cx = (p.target[0] + p.target[2]) / 2.0
+                    p.target = (max(region[0], cx - min_w / 2.0), p.target[1], min(region[2], cx + min_w / 2.0), p.target[3])
+            return p
         return None
 
     def _ear_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
@@ -9949,10 +9957,12 @@ class Composer:
             rw = room[2] - room[0]
             ear_sy = outer[0].scale[1]
             if rising:
-                # Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening.
-                top_y = room[3] + 0.40 * (pocket.rise_top - room[3])
+                # Give ⿹耳一's rising 提 (㇀) a restrained, natural rise under 耳's own 提 without over-steepening;
+                # allow slightly more vertical room for steep native donor cuts (e.g. Woodblock 刁 ㇀) so they stay bold.
+                steep = sh / sw > 0.65
+                top_y = room[3] + (0.55 if steep else 0.40) * (pocket.rise_top - room[3])
                 avail_h = top_y - room[1]
-                natural_h = min(0.32 * rw, max(0.75 * sh * rw / sw, 0.24 * rw))
+                natural_h = min((0.38 if steep else 0.32) * rw, max(0.75 * sh * rw / sw, 0.24 * rw))
                 want_h = min(avail_h, natural_h)
                 p.target = (room[0], top_y - want_h, room[2], top_y)
             else:
