@@ -6427,7 +6427,10 @@ class Composer:
         ticked = self._head_tick(node, region, at_root, regroup)
         if ticked is not None:
             return ticked
-        fallen = (None if not self.hosted or any(fall in self.exclude for fall in FALLS)
+        is_pie_yi_zhi = (type(node) is tuple and node[0] == "⿱" and node[1] in ("㇒", "丿")
+                         and isinstance(node[2], tuple) and node[2][0] == "⿻" and len(node[2]) == 3
+                         and node[2][1] in ("一", "㇐") and node[2][2] == "止")
+        fallen = (None if is_pie_yi_zhi or not self.hosted or any(fall in self.exclude for fall in FALLS)
                   else falling_top(node, lambda child: _is_stroke(_unwrap_variant(child))))
         if fallen is not None and (node[1] == "㇒" or self._leaf_glyph("㇒") is not None):
             from .stroke_donors import stroke_donor
@@ -6450,6 +6453,30 @@ class Composer:
             own = None if node[2] in self.exclude else self._leaf_glyph(node[2])
             if own is not None:
                 parts[-1] = self._lone_dot(parts[-1], own, node[2], region)
+        if is_pie_yi_zhi and len(parts) == 3:
+            slash, bar, stop = parts[0], parts[1], parts[2]
+            if stop.origin == "glyph 止" and bar.origin in ("glyph 一", "glyph ㇐"):
+                rx0, ry0, rx1, ry1 = region
+                rh = ry1 - ry0
+                if rh > 0:
+                    stop_top = ry0 + 0.78 * rh
+                    stop_h = stop_top - ry0
+                    thick = bar.target[3] - bar.target[1]
+                    bar_y = stop_top - 0.33 * stop_h
+                    stop = replace(stop, target=(stop.target[0], ry0, stop.target[2], stop_top))
+                    bar = replace(bar, target=(bar.target[0], bar_y - thick / 2.0, bar.target[2], bar_y + thick / 2.0))
+                    pts = np.vstack([c.light for c in stop.part.contours])
+                    sx = (stop.target[2] - stop.target[0]) / max(stop.source[2] - stop.source[0], 1e-6)
+                    head = pts[pts[:, 1] > float(pts[:, 1].min()) + 0.85 * (float(pts[:, 1].max()) - float(pts[:, 1].min()))]
+                    stem_x = stop.target[0] + (float(head[:, 0].mean()) - stop.source[0]) * sx if len(head) else (stop.target[0] + stop.target[2]) / 2.0
+                    slash_h = 0.26 * rh
+                    slash_w = min(slash_h * 1.45, (bar.target[2] - bar.target[0]) * 0.28)
+                    glyph_ch = (node[1] if node[1] not in self.exclude and self._leaf_glyph(node[1]) is not None
+                                else ("丿" if "丿" not in self.exclude and self._leaf_glyph("丿") is not None else None))
+                    glyph = self._leaf_glyph(glyph_ch) if glyph_ch is not None else None
+                    base = Placed(glyph, glyph.box, slash.target, native=self.ink(glyph_ch), origin=f"glyph {glyph_ch}") if glyph is not None else slash
+                    parts[0] = replace(base, target=(stem_x - 0.35 * slash_w, stop_top - 0.04 * rh, stem_x + 0.65 * slash_w, ry1))
+                    parts[1], parts[2] = bar, stop
         return parts
 
     def _walk_apart(self, node: Node, parts: list[Placed], region: Box, at_root: bool, regroup: bool) -> list[Placed]:
@@ -7827,8 +7854,13 @@ class Composer:
         left_top = float(left[:, 1].max())
         band = (high - low) / 2.0
 
-        # Span 一 horizontally across the region (96% width) and cross a third of the way down 止.
+        # Span 一 horizontally across the region (96% width) and keep 止's base proportional (~88% of bar width).
         bar_l, bar_r = rx0 + 0.02 * rw, rx1 - 0.02 * rw
+        bar_w = bar_r - bar_l
+        stop_l = min(stop.target[0], bar_l + 0.06 * bar_w)
+        stop_r = max(stop.target[2], bar_r - 0.06 * bar_w)
+        if stop_l != stop.target[0] or stop_r != stop.target[2]:
+            stop = replace(stop, target=(stop_l, stop.target[1], stop_r, stop.target[3]))
         # Preserve 一's natural stroke thickness scaled to the crossing height.
         bx0, by0, bx1, by1 = bar_glyph.box
         bar_aspect = (by1 - by0) / max(bx1 - bx0, 1.0)

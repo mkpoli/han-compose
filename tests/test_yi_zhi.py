@@ -18,12 +18,16 @@ def test_yi_zhi_crossing_in_regular_kai_and_under_lei() -> None:
             from_top = (stop.target[3] - bar_cy) / stop_h
             # 一 crosses ~1/3 of the way down 止's stem.
             assert 0.28 <= from_top <= 0.38, f"{style} {seq}: from_top={from_top:.3f}"
-            # 一 spans wider than 止 (especially under 畾 where 止 is centered in a wide band).
+            # 一 spans wider than 止, and 止's base stays proportional (~88% of bar width).
             bar_w = bar.target[2] - bar.target[0]
             stop_w = stop.target[2] - stop.target[0]
             assert bar_w >= stop_w * 0.95, f"{style} {seq}: bar_w={bar_w:.1f} < stop_w={stop_w:.1f}"
+            assert stop_w >= bar_w * 0.80, f"{style} {seq}: stop_w={stop_w:.1f} too narrow vs bar_w={bar_w:.1f}"
             if seq == "⿱畾⿱㇒⿻一止":
-                assert bar_w >= stop_w * 1.15, f"{style} {seq}: bar_w={bar_w:.1f} too narrow vs stop_w={stop_w:.1f}"
+                slash = next(p for p in parts if p.origin in ("glyph ㇒", "glyph 丿", "host 采"))
+                sw, sh = slash.target[2] - slash.target[0], slash.target[3] - slash.target[1]
+                assert sw / max(sh, 1.0) <= 1.65, f"{style}: ㇒ too flat ({sw:.1f}x{sh:.1f})"
+                assert slash.target[1] <= stop.target[3], f"{style}: ㇒ does not reach 止 stem top"
 
 
 def test_yi_zhi_alias_exclusion_and_degenerate_region() -> None:

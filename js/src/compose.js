@@ -6009,7 +6009,9 @@ export class Composer {
     }
     const ticked = this.headTick(node, region)
     if (ticked) return ticked
-    const fallen = !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
+    const isPieYiZhi = Array.isArray(node) && !node.note && node[0] === '⿱' && (node[1] === '㇒' || node[1] === '丿')
+      && Array.isArray(node[2]) && !node[2].note && node[2][0] === '⿻' && (node[2][1] === '一' || node[2][1] === '㇐') && node[2][2] === '止'
+    const fallen = isPieYiZhi || !this.hosted || this.fallen.has(node) || this.excluded('丿') || this.excluded('㇒') || this.forced('丿') || this.forced('㇒')
       ? null : fallingTop(node, child => isStroke(unwrapVariant(child)))
     if (fallen && (node[1] === '㇒' || this.glyph('㇒'))) {
       this.fallen.add(fallen)
