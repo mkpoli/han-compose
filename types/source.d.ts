@@ -69,14 +69,19 @@ export declare function sourceFor(sequence: string, { base, fontStyle, rendition
 };
 /**
  * The export at `base` as a source, its own Unicode fallback reading its shards where the host says
- * they are. A caller drawing many sequences from one export keeps this and hands it to `sourceFor`.
+ * they are. A caller drawing many sequences from one export keeps this and hands it to `sourceFor`; one
+ * that may not keep it, as a Worker may not between requests, hands it `kept` (`createSource`).
  * @param {string | undefined} base
- * @param {{ loaders?: Record<string, string>, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response> }} [options]
+ * @param {{ loaders?: Record<string, string>, fetch?: typeof globalThis.fetch, read?: (path: string, url?: string) => Promise<Response>, kept?: { get(name: string): any, set(name: string, value: any): unknown } | null }} [options]
  */
-export declare function exportSource(base: string | undefined, { loaders, fetch: get, read }?: {
+export declare function exportSource(base: string | undefined, { loaders, fetch: get, read, kept }?: {
     loaders?: Record<string, string>;
     fetch?: typeof globalThis.fetch;
     read?: (path: string, url?: string) => Promise<Response>;
+    kept?: {
+        get(name: string): any;
+        set(name: string, value: any): unknown;
+    } | null;
 }): {
     manifest: null;
     readonly layout: any;

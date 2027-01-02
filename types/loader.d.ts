@@ -4,9 +4,20 @@ export declare function unpack(buffer: any): Promise<string>;
  * A source of the export's files. `read(name)` answers a file's bytes (an ArrayBuffer) by its name
  * in the export (`manifest.json`, `layout.json`, `g/07/07a3.json`), or null where there is no such
  * file; `fromUrl` builds one over HTTP.
+ *
+ * `kept` holds the export's files as they were parsed, by name, for a host that builds a source per
+ * request: a file found there is neither read nor parsed again. It is given finished values alone,
+ * never a pending read, so sources of different requests may share it, and it may forget any of them.
+ * It belongs to one export. A shard the export lacks is not kept.
+ * @param {(name: string) => Promise<ArrayBuffer | null>} read
+ * @param {{ concurrency?: number, kept?: { get(name: string): any, set(name: string, value: any): unknown } | null }} [options]
  */
-export declare function createSource(read: any, { concurrency }?: {
-    concurrency?: number | undefined;
+export declare function createSource(read: (name: string) => Promise<ArrayBuffer | null>, { concurrency, kept }?: {
+    concurrency?: number;
+    kept?: {
+        get(name: string): any;
+        set(name: string, value: any): unknown;
+    } | null;
 }): {
     manifest: null;
     /** The learned layout: null until a drawing has loaded it (`modelFiles`). */
@@ -38,9 +49,10 @@ export declare function createSource(read: any, { concurrency }?: {
 };
 /** A source over HTTP: `base` is the folder holding the export, `suffix` what each name carries there
  *  (`.gz`). `load` reads a Unicode shard of the package for a character the export lacks, where a
- *  host serves those files itself; without it the package's own copy is read. */
-export declare function fromUrl(base: any, { suffix, fetch: get, load }?: {
+ *  host serves those files itself; without it the package's own copy is read. `kept` is `createSource`'s. */
+export declare function fromUrl(base: any, { suffix, fetch: get, load, kept }?: {
     fetch?: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) | undefined;
+    kept?: null | undefined;
     load?: any;
     suffix?: string | undefined;
 }): {
