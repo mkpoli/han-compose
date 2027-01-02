@@ -8,12 +8,13 @@ import pytest
 
 from han_compose import compose as C
 from han_compose.hand_frames import _visible, fit_hand
+from han_compose.stroke_donors import decode_record
 
 
 @pytest.fixture(params=C.STYLES)
 def composer(request):
     records = json.loads((C.ROOT / "js/tests/fixtures/hand-frames.json").read_text())[request.param]
-    glyphs = {ch: C._decode_packed_part(rec) for ch, rec in records.items() if rec["v"] == 1}
+    glyphs = {ch: decode_record(rec) for ch, rec in records.items() if rec["v"] == 1}
     font = SimpleNamespace(style=SimpleNamespace(name=request.param), own=glyphs.__contains__, glyph=glyphs.get)
     composer = C.Composer(font, {})
     composer.ink = lambda *_: 12
@@ -61,17 +62,19 @@ def test_primary_family(composer, hand):
         assert _visible(parts) == pytest.approx(before)
 
 
-def test_join_left_sweep_only(composer):
-    held_by_kan = "用月且日田" if composer.font.style.name == "regular" else "用月且"
-    for hand, child in [("𠂇", "且"), *(("龵", ch) for ch in held_by_kan)]:
-        parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
-        bounds = _visible(parts)
-        fit_hand(composer, child, parts, hand=hand)
-        frame, held = (ink([p], bounds) for p in parts)
-        _, x = np.nonzero(frame & held)
-        assert len(x) > 8
-        assert np.all(x < 96)
-        assert_bar_clearance(frame, held)
+@pytest.mark.parametrize("hand,child", [("𠂇", "且"), *(("龵", ch) for ch in "用月且日田")])
+def test_join_left_sweep_only(composer, hand, child):
+    parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
+    bounds = _visible(parts)
+    fit_hand(composer, child, parts, hand=hand)
+    frame, held = (ink([p], bounds) for p in parts)
+    y, x = np.nonzero(frame & held)
+    assert len(x) > 8
+    assert np.all(x < 96)
+    # Woodblock 日 and 田 share the projecting corner of native 看.
+    if child == "且":
+        assert np.all(held[y].argmax(axis=1) >= frame[y].argmax(axis=1))
+    assert_bar_clearance(frame, held)
 
 
 def test_clearance(composer):

@@ -48,8 +48,7 @@ for (const [style, records] of Object.entries(faces)) {
     }
   })
   test(style + ' joins upright corners to the sweep without touching the bar', () => {
-    const heldByKan = style === 'regular' ? '用月且日田' : '用月且'
-    const cases = [['𠂇', '且'], ...Array.from(heldByKan, inner => ['龵', inner])]
+    const cases = [['𠂇', '且'], ...Array.from('用月且日田', inner => ['龵', inner])]
     for (const [hand, inner] of cases) {
       const parts = original(), box = bounds(parts)
       fitHand(composer, ['⿸', hand, inner], parts)
@@ -58,6 +57,13 @@ for (const [style, records] of Object.entries(faces)) {
       held.forEach((ink, i) => { if (ink && frame[i]) joint.push(i) })
       expect(joint.length).toBeGreaterThan(8)
       expect(joint.every(i => i % 192 < 96)).toBe(true)
+      // Woodblock 日 and 田 share the projecting corner of native 看.
+      if (inner === '且') {
+        for (const row of new Set(joint.map(i => i - i % 192))) {
+          const firstInk = layer => layer.subarray(row, row + 192).findIndex(Boolean)
+          expect(firstInk(held)).toBeGreaterThanOrEqual(firstInk(frame))
+        }
+      }
       expectBarClearance(frame, held)
     }
   })

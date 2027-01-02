@@ -70,7 +70,7 @@ export function fitHand(composer, tree, parts) {
     inside = wind ? piece(wind.inside, partOf(r), donor) : layer(partOf(r), donor)
     // Insets from the original opening in font units and shares of the heavy master.
     const fit = host === '看' ? plan.fit.default : plan.fit[tree[2]] ?? plan.fit.default
-    const [left, top, right, wx, wy] = cut.fit?.[tree[2]] ?? fit[style] ?? fit.default
+    const [left, top, right, wx, wy] = cut.fit?.[tree[2]] ?? fit[style] ?? fit.default ?? plan.fit.default.default
     inside.weight = [wx, wy]
     const source = visible([inside])
     if (!(source[2] > source[0] && source[3] > source[1])) return
