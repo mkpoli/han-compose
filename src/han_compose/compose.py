@@ -5353,6 +5353,9 @@ class Composer:
             self._keep_shared_extent(sequence, placed)
         if not marks and any(p.origin.endswith(", pen") for p in placed):
             self._keep_bent_extent(sequence, placed)
+        if sequence.startswith("⿳亠丷⿵[@") and getattr(getattr(self.font, "style", None), "name", None) == "fangsong":
+            from .di_contact import fit_di_contact
+            fit_di_contact(self, sequence, placed)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed]) -> None:
