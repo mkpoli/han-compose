@@ -5,6 +5,7 @@
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
 import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, rings, targetFor, union } from './geometry.js'
+import cart from '../data/woodblock-cart.json' with { type: 'json' }
 import { outlineDigest } from './sha256.js'
 import { nativeStroke } from './stroke-donors.js'
 import { penGrassKu } from './grass-ku.js'
@@ -36,6 +37,183 @@ function fitInk(revised, original) {
   if (original.fixed || original.cut) return {}
   const ink = p => union(groupRings([{ ...p, flips: undefined }], 24).map(pointsBox))
   return { ...revised, target: mapped(revised.target, ink(revised), ink(original)) }
+}
+
+/** Half and flesh-top forms share a drawing across two selectors. Use the native
+ * weight axis only where the export draws the same form as the reviewed outline. */
+export function weightDotForms(composer, parts) {
+  if (composer.C.STATIC || !composer.C.PART_STEMS) return
+  for (const p of parts) if (p.dotMaster) weightDotForm(composer, p)
+}
+
+// A freestanding master has the wrong width and dot angles for a right side.
+// Noto CJK JP 2.004 Sans / 2.003 Serif draw these sides as disjoint contours.
+// The first donor supplies the layout. A second supplies the other dot direction.
+const dotHosts = {
+  氵半: [['泮', 3, '伴', 2], ['泮', 3]],
+  亻半: [['伴', 2], ['伴\u{E0101}', 2]],
+  氵肖: [['消', 3], ['消\u{E0101}', 3]],
+  金肖: [['銷', 8, '消', 3], ['銷', 8]],
+  立肖: [['䇌', 5], ['䇌', 5, '消\u{E0101}', 3]],
+}
+dotHosts.釒肖 = dotHosts.金肖
+
+function dotSides(composer, key, count, right) {
+  if (composer.excluded(key) || composer.excluded(key[0])) return null
+  const record = composer.data.rec(key)?.G
+  if (record?.v !== 1 || record.f || record.p?.length !== count + right) return null
+  const glyph = partOf(record)
+  const centres = glyph.contours.map((c, i) => {
+    const [l, , r] = pointsBox(c.light)
+    return { i, x: (l + r) / 2 }
+  }).sort((a, b) => a.x - b.x)
+  if (centres[count].x - centres[count - 1].x < 60) return null
+  const left = new Set(centres.slice(0, count).map(c => c.i))
+  return [true, false].map(side => cutContours(glyph, glyph.contours.flatMap((_, i) => left.has(i) === side ? [i] : [])))
+}
+
+/** Map a contour's light and heavy points linearly into `target`. @param {any} c @param {number[]} target */
+export function mapContourToBox(c, target) {
+  const [sx0, sy0, sx1, sy1] = pointsBox(c.light)
+  const [tx0, ty0, tx1, ty1] = target
+  const sw = Math.max(sx1 - sx0, 1), sh = Math.max(sy1 - sy0, 1)
+  const tw = tx1 - tx0, th = ty1 - ty0
+  const xf = (/** @type {Float64Array} */ pts) => {
+    const out = new Float64Array(pts.length)
+    for (let i = 0; i < pts.length; i += 2) {
+      out[i] = tx0 + (pts[i] - sx0) * tw / sw
+      out[i + 1] = ty0 + (pts[i + 1] - sy0) * th / sh
+    }
+    return out
+  }
+  return { ...c, light: xf(c.light), heavy: xf(c.heavy) }
+}
+
+// Inspect the two strokes themselves. Some exports resolve an unsupported
+// selector to the base glyph with exactly the same number of contours.
+function sideDots(part, outward) {
+  const [l, bottom, r, top] = part.box, h = top - bottom
+  const dots = part.contours.map(c => ({ c, box: pointsBox(c.light) }))
+    .filter(({ box: [x0, y0, x1, y1] }) => y0 > bottom + h / 2 && y1 - y0 < h / 3 && x1 - x0 < (r - l) / 2)
+    .sort((a, b) => a.box[0] - b.box[0])
+  if (dots.length !== 2) return null
+  for (const [i, { c, box }] of dots.entries()) {
+    const x = centreX(box), y = centreY(box)
+    let tilt = 0
+    for (let k = 0; k < c.light.length; k += 2) tilt += (c.light[k] - x) * (c.light[k + 1] - y)
+    if ((outward === (i === 0) ? tilt : -tilt) <= 0) return null
+  }
+  return dots
+}
+
+// In 䇌 the shoulders of 月 sit farther out than in 消. Keep them and the
+// central stem in place. Only the two short flanking strokes change direction.
+function narrowXiao(composer, [left, base], donor, cell) {
+  const slots = sideDots(base, false), source = sideDots(donor, true)
+  if (!slots || !source) return null
+  // The outward tips share one baseline above the top corners of 月.
+  const floor = Math.max(...slots.map(s => s.box[1]))
+  const top = Math.max(...slots.map(s => s.box[3]))
+  const scale = cell ? scaleOf({ source: base.box, target: cell }) : [1, 1]
+  const replacements = new Map(slots.map(({ c, box: slot }, i) => {
+    const shift = Math.max(0, left.box[2] + 18 - slot[0])
+    const box = [slot[0] + shift, floor, slot[2] + shift, top]
+    const { c: dot, box: from } = source[i]
+    const compression = scaleOf({ source: from, target: box }).map((s, axis) => s * scale[axis])
+    const weight = dotWeight(composer, compression, true)
+    const light = dot.light.map((v, k) => v + (dot.heavy[k] - v) * weight[k % 2])
+    const fitted = mapContourToBox({ ...dot, light }, box)
+    // The cell scale is already in compression. Its later weight applies only to the body.
+    if (cell) fitted.heavy = fitted.light
+    return [c, fitted]
+  }))
+  return derived(base, base.contours.map(c => replacements.get(c) ?? c))
+}
+
+// A plain row or stack preserves operand order. A transformed or regrouped drawing
+// cannot be paired safely by leaf index and retains the weighted standalone forms.
+export function fitDotPairs(composer, tree, parts, cells = false) {
+  if (!composer.hosted || !parts.some(p => p.matchedDot)) return
+  let leaf = 0
+  const pairs = []
+  const visit = node => {
+    if (typeof node === 'string') { leaf++; return true }
+    if (!(node[0] in composer.AXIS) || node.note || node.ga) return false
+    if (node[0] === '⿰' && typeof node[1] === 'string' && typeof node[2] === 'string') pairs.push([node, leaf])
+    return node.slice(1).every(visit)
+  }
+  if (visit(tree) && leaf === parts.length) {
+    for (const [row, first] of pairs) fitDotPair(composer, row, parts.slice(first, first + 2), cells)
+  }
+}
+
+function fitDotPair(composer, tree, parts, cells) {
+  if (!parts[1].matchedDot || parts.some(p => p.flips || p.cut) || composer.excluded(tree[1])) return
+  const master = parts[1].dotMaster
+  const spec = dotHosts[tree[1] + master[0]]?.[Number(master.length > 1)]
+  if (!spec) return
+  const [host, count, other, n] = spec, right = master[0] === '半' ? 5 : 7
+  const sides = dotSides(composer, host, count, right)
+  if (!sides) return
+  let donor = other ? dotSides(composer, other, n, right)?.[1] : sides[1]
+  const narrow = host === '䇌' && Boolean(other)
+  const borrowed = Boolean(other) && !narrow
+  const ink = group => union(groupRings(group, 32).map(pointsBox))
+  if (!donor) return
+  if (narrow) {
+    donor = narrowXiao(composer, sides, donor, cells ? ink([parts[1]]) : null)
+    if (!donor) return
+  } else if (!sideDots(donor, master.length > 1)) return
+  const both = ink(parts)
+  const next = sides.map((side, i) => {
+    const part = i ? donor : side
+    return { ...parts[i], part, source: borrowed ? part.box : side.box, target: side.box, weight: [0, 0], fixed: true,
+      origin: 'host ' + (i && borrowed ? other : host) }
+  })
+  // A different dot angle cannot use the original interlocking margins.
+  if (borrowed) next[1].target = [Math.max(next[1].target[0], sides[0].box[2] + 18), ...next[1].target.slice(1)]
+  const frame = ink(next)
+  for (const [i, p] of next.entries()) {
+    p.target = cells ? mapped(p.target, ink([p]), ink([parts[i]])) : mapped(p.target, frame, both)
+    // A borrowed side or an equal cell has a different width from its native slot.
+    // Refit after interpolation so neither operand grows into the other.
+    if (cells || (borrowed && i)) {
+      const bounds = ink([p])
+      p.weight = dotWeight(composer, scaleOf(p))
+      p.target = mapped(p.target, ink([p]), bounds)
+    }
+    Object.assign(parts[i], p)
+  }
+}
+
+function weightDotForm(composer, p) {
+  if (p.cut || composer.excluded(p.dotMaster)) return
+  const scale = scaleOf(p)
+  if (!scale.some(s => s < 1)) return
+  const record = composer.data.rec(p.dotMaster)?.G
+  if (record?.v !== 1 || !record.p?.length) return
+  const glyph = partOf(record)
+  // The bundled coordinates are hundredths of an em unit, the export quarters.
+  if (glyph.contours.length !== p.part.contours.length || glyph.contours.some((c, i) => {
+    const original = p.part.contours[i]
+    return JSON.stringify(c.ops) !== JSON.stringify(original.ops) ||
+      c.light.length !== original.light.length || c.light.some((v, j) => Math.abs(v - original.light[j]) > 0.13)
+  })) return
+  const weight = dotWeight(composer, scale)
+  const base = { ...p, fixed: false }
+  Object.assign(p, fitInk({ ...base, part: glyph, weight }, base), { fixed: true, matchedDot: true })
+}
+
+function dotWeight(composer, scale, isolated = false) {
+  return scale.map((s, axis) => {
+    const [light, heavy] = composer.stem0[axis]
+    const power = composer.C.PART_STEMS[axis]
+    s = Math.max(s, composer.C.PART_SCALE_LEAST ?? 0)
+    // Use the stroke curve at zero density for an isolated dot with synthetic vertical growth.
+    const width = isolated && axis === 1 && composer.C.GROW_Y ? composer.C.STEM_CURVE[axis][0] : light
+    const growth = (heavy - light) / width
+    return s > 0 && growth > 0 ? Math.max(-0.4, Math.min(1, (s ** (power - 1) - 1) / growth)) : 0
+  })
 }
 
 const widthOf = box => box[2] - box[0]
@@ -499,6 +677,61 @@ export function kuEnclosureParts(composer, key, region) {
 const recordMatches = (composer, char, digest) => {
   const record = composer.glyphRecord(char)
   return Boolean(record && outlineDigest(record.p) === digest)
+}
+
+// Nôm Na Tống 5.20. Keep the walk and the four counters of 連 at their native
+// height. Only the horizontal spaces between stems contract beside 口 or 刂.
+export function cartSources(text, style) {
+  if (style !== 'woodblock' || !cart[text]?.bounds) return []
+  const { side } = cart[text]
+  return side ? ['連', '牟', side] : ['連', '牟']
+}
+
+export function cartParts(composer, text, region, atRoot, donors) {
+  const row = cart[text]
+  if ([text, ...text, '辶', '叀', '厶', ...donors].some(ch => composer.excluded(ch))) return null
+  const glyphs = {}
+  for (const ch of donors) {
+    const record = composer.glyphRecord(ch)
+    if (record?.v !== 1 || record.bundled || record.f || record.k || outlineDigest(record.p) !== cart.digests[ch]) return null
+    glyphs[ch] = partOf(record)
+  }
+  const bounds = atRoot ? mapped(row.bounds, cart.face, region) : region
+  const put = (ch, contours, box) => {
+    const part = derived(glyphs[ch], contours)
+    const target = mapped(box ?? part.box, cart.frame, bounds)
+    return { ...placed(part, part.box, target, composer.ink(ch), `cut ${ch}`), fixed: true }
+  }
+  const car = glyphs.連.contours
+  const walk = put('連', [car[4], car[5], car[7]])
+  // Close 車 along the floor of 日, taking its top bar and stem in one cut.
+  // The upper right counter in 連 slopes across its full width. Mirror the
+  // short bevel of the left counter at the right wall before narrowing 叀.
+  const [tip, , , , , , wall] = car[1].light
+  const [right, shoulder, , floor, left, , , roof] = car[3].light
+  const light = Float64Array.of(right, shoulder, right, floor, left, floor, left, roof, right - (tip - wall), roof)
+  const upperRight = { ...car[1], light, heavy: light }
+  const head = [...car.slice(0, 3), upperRight, contourSections(car, [6, 5, 36])]
+  const narrow = contour => {
+    const light = contour.light.map((v, i) => {
+      if (i % 2) return v
+      const j = cart.head.findIndex(x => x >= v)
+      if (j === -1) return row.columns.at(-1)
+      if (j === 0) return row.columns[0]
+      const t = (v - cart.head[j - 1]) / (cart.head[j] - cart.head[j - 1])
+      return row.columns[j - 1] + t * (row.columns[j] - row.columns[j - 1])
+    })
+    return { ...contour, light, heavy: light }
+  }
+  const top = put('連', row.side ? head.map(narrow) : head)
+  const base = put('牟', [glyphs.牟.contours[1]], row.base)
+  top.sameLeaf = base.sameLeaf = true
+  const parts = [walk, top, base]
+  if (row.side) {
+    const indices = row.side === '和' ? [1, 2] : [7, 8]
+    parts.push(put(row.side, indices.map(i => glyphs[row.side].contours[i]), row.box))
+  }
+  return parts
 }
 
 // Nom Na Tong 5.20: the frame has a flat lintel at y=769..796 and its uprights

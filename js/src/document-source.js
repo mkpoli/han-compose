@@ -12,7 +12,7 @@ import { parsePath as readPath } from './document-path.js'
 
 /** A document node: a component, a slot, a group of one node, or an operator with its children. A
  *  document's nodes are its own kind of node, kinds included, so a node is read by its `kind`.
- *  @typedef {{ id: string, kind: string, char?: string, child?: Node, op?: string, children?: Node[], note?: string, marks?: string }} Node */
+ *  @typedef {{ id: string, kind: string, char?: string, child?: Node, op?: string, children?: Node[], note?: string, ga?: string, marks?: string }} Node */
 /** A document is the editor's own: the engine reads its `root` and writes nothing back, so the
  *  editor's other fields (its format and version, its render recipe) may ride along.
  *  @typedef {{ root: Node } & Record<string, unknown>} Document */
@@ -38,7 +38,7 @@ function toSequence(node) {
   if (node.kind === 'component') return node.char + (node.marks ?? '')
   if (node.kind === 'slot') return SLOT
   if (node.kind === 'group') return toSequence(/** @type {Node} */ (node.child))
-  return node.op + (node.note ? `[${node.note}]` : '') + (node.children ?? []).map(toSequence).join('') + (node.marks ?? '')
+  return node.op + (node.note ? `[${node.note}]` : '') + (node.ga ? `[@${node.ga}]` : '') + (node.children ?? []).map(toSequence).join('') + (node.marks ?? '')
 }
 
 /** The segments of a path, once it is known to read. @param {string} d @returns {import('./document-path.js').Path} */
@@ -325,9 +325,21 @@ export function documentSource(document, drawing, sketch) {
     else parts.set(leaf, [part])
   }
   if (components && !raw.length) issues.push('the drawing has no parts')
+  // What ㇯ leaves is drawn as one part, the first of its leaves. The others are taken out, or are drawn
+  // with it, and have no ink of their own.
+  /** @type {Set<number>} */
+  const spent = new Set()
+  /** @param {Node} node @returns {number[]} */
+  const leavesOf = node => node.kind === 'group' ? leavesOf(/** @type {Node} */ (node.child))
+    : node.children ? node.children.flatMap(leavesOf) : [/** @type {number} */ (info.get(node.id)?.leaf)]
+  for (const { node } of info.values()) {
+    if (node.kind !== 'operator' || node.op !== '㇯') continue
+    const [first, ...rest] = leavesOf(node)
+    if (parts.has(first) && rest.every(leaf => !parts.has(leaf) && componentLeaves.includes(leaf))) for (const leaf of rest) spent.add(leaf)
+  }
   for (const [id, at] of info) {
     if (at.leaf === null || at.node.kind !== 'component') continue
-    if (!parts.has(at.leaf)) issues.push(`leaf ${at.leaf} has no drawn part (${id})`)
+    if (!parts.has(at.leaf) && !spent.has(at.leaf)) issues.push(`leaf ${at.leaf} has no drawn part (${id})`)
   }
   if (!sketch) issues.push('the drawing has no sketch')
 
@@ -335,6 +347,7 @@ export function documentSource(document, drawing, sketch) {
   const geometry = node => {
     const at = info.get(node.id)
     if (!at || at.leaf === null || !at.region) return null
+    if (spent.has(at.leaf)) return { pieces: [] }
     const list = parts.get(at.leaf)
     const matrix = localOf(at.region)
     if (!list?.length || !matrix) return null

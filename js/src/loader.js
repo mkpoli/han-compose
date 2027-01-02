@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { commoner } from './common-character.js'
 import { resolveYaoForm } from './yao-forms.js'
 import { resolveSilkBottomForm } from './silk-forms.js'
 import { resolveShiTopForm } from './shi-forms.js'
@@ -9,7 +10,7 @@ import { collectYaoHosts } from './yao-surgical.js'
 // fetched once a page; a gzipped one (the export writes them so) is unpacked with DecompressionStream.
 import { u26201Choice } from './u26201-forms.js'
 import { rateRenderChoice } from './rate-forms.js'
-import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree } from './compose.js'
+import { APPROXIMATE, Composer, EMPTY, LookupError, designedSources, hasKanaStack, keyOf, leafCutChar, wheatFaceHosts, mapOperands, parseTree, variantBase } from './compose.js'
 import { rccDonors } from './rcc-forms.js'
 import { IVD_FORMS } from './constructs.js'
 import { yuanReference } from './yuan-pyramid.js'
@@ -32,6 +33,7 @@ import { hasUnicodeGlyph, unicodeSource } from './unicode.js'
 import { emojiChain } from './tree.js'
 import { puaCodePoint } from './pua.js'
 import { emojiSlots, withEmoji } from './emoji.js'
+import { standing } from './turned-parts.js'
 import { download } from './retry.js'
 
 export { LookupError } from './compose.js'
@@ -96,11 +98,13 @@ const held = (shard, key) => shard && Object.hasOwn(shard, key) ? shard[key] : n
 
 /** What the table answers for a key whose record holds no sequence and describes no character. */
 const NEITHER = Object.freeze({})
+/** How many answers the identity table remembers. */
+const SPELLINGS = 65536
 /** The identity table as a lookup: a key's `{ e, s }` as its record holds them, `NEITHER` for a
  *  record with neither, and null for a key that has no record, which is what reading the record
  *  itself would answer. `characters` and `sequences` are lists in step, joined by newlines; a
- *  sequence describes the last character listed with it, except where `e` names another, or none
- *  (null); `plain` lists the keys that have a record with neither. */
+ *  sequence that several characters share describes the most common one (`commoner`), except where
+ *  `e` names another, or none (null); `plain` lists the keys that have a record with neither. */
 function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const sequenceOf = new Map(), described = new Map()
   const skip = new Set(undrawn ? undrawn.split('\n') : [])
@@ -108,7 +112,9 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
     const written = sequences.split('\n')
     characters.split('\n').forEach((character, i) => {
       sequenceOf.set(character, written[i])
-      if (!skip.has(character)) described.set(written[i], character)
+      if (skip.has(character)) return
+      const other = described.get(written[i])
+      if (other === undefined || commoner(character, other)) described.set(written[i], character)
     })
   }
   for (const [sequence, character] of Object.entries(e)) {
@@ -119,6 +125,9 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
   const known = new Map()
   return key => {
     if (!known.has(key)) {
+      // Finding what a description names asks for many spellings; a host that keeps the table for
+      // long (`kept`) would hold them all.
+      if (known.size >= SPELLINGS) known.clear()
       const e = described.get(key), s = sequenceOf.get(key)
       known.set(key, e === undefined && s === undefined ? (recorded.has(key) ? NEITHER : null)
         : { ...(e === undefined ? {} : { e }), ...(s === undefined ? {} : { s }) })
@@ -131,8 +140,15 @@ function readIdentity({ characters, sequences, e, plain, undrawn }) {
  * A source of the export's files. `read(name)` answers a file's bytes (an ArrayBuffer) by its name
  * in the export (`manifest.json`, `layout.json`, `g/07/07a3.json`), or null where there is no such
  * file; `fromUrl` builds one over HTTP.
+ *
+ * `kept` holds the export's files as they were parsed, by name, for a host that builds a source per
+ * request: a file found there is neither read nor parsed again. It is given finished values alone,
+ * never a pending read, so sources of different requests may share it, and it may forget any of them.
+ * It belongs to one export. A shard the export lacks is not kept.
+ * @param {(name: string) => Promise<ArrayBuffer | null>} read
+ * @param {{ concurrency?: number, kept?: { get(name: string): any, set(name: string, value: any): unknown } | null }} [options]
  */
-export function createSource(read, { concurrency = 32 } = {}) {
+export function createSource(read, { concurrency = 32, kept = null } = {}) {
   let ready = null
   // At most `concurrency` files are asked for at once; the rest wait their turn.
   let active = 0
@@ -154,10 +170,18 @@ export function createSource(read, { concurrency = 32 } = {}) {
     if (!isModel(name)) return bytes ? JSON.parse(await unpack(bytes)) : {}
     if (!bytes) throw new Error(`${name}: missing`)
     const value = JSON.parse(await unpack(bytes))
-    if (name === model().layout.path) layout = readLayout(value)
-    else identity = readIdentity(value)
     // The layout and the table are kept as they are read, not their text beside them.
-    return true
+    return name === model().layout.path ? readLayout(value) : readIdentity(value)
+  }
+  const settle = (name, value) => {
+    if (name === model().layout.path) layout = value
+    else if (name === model().identity.path) identity = value
+    files.set(name, isModel(name) ? true : value)
+  }
+  const fetched = async name => {
+    const bytes = await limited(name), value = await parsed(name, bytes)
+    if (bytes) kept?.set(name, value)
+    settle(name, value)
   }
   const source = {
     manifest: null,
@@ -165,10 +189,11 @@ export function createSource(read, { concurrency = 32 } = {}) {
     get layout() { return layout },
     ready() {
       ready ??= (async () => {
-        source.manifest = JSON.parse(await unpack(await read('manifest.json')))
+        source.manifest = kept?.get('manifest.json') ?? JSON.parse(await unpack(await read('manifest.json')))
         if (source.manifest.format !== FORMAT) throw new Error(`The composer export's format ${source.manifest.format} is not read here.`)
         const { BINARY, TERNARY, UNARY } = source.manifest.constants
         operators = new Set([...BINARY, ...TERNARY, ...UNARY])
+        kept?.set('manifest.json', source.manifest)
       })().catch(error => { ready = null; throw error })
       return ready
     },
@@ -180,7 +205,9 @@ export function createSource(read, { concurrency = 32 } = {}) {
     load(names) {
       return Promise.all([...names].map(name => {
         if (files.has(name)) return null
-        if (!loading.has(name)) loading.set(name, limited(name).then(bytes => parsed(name, bytes)).then(value => { files.set(name, value) })
+        const known = loading.has(name) ? undefined : kept?.get(name)
+        if (known !== undefined) return settle(name, known)
+        if (!loading.has(name)) loading.set(name, fetched(name)
           // A drawing that needs the layout or the table cannot be made without it, whether the file
           // could not be fetched or could not be read: the page then draws what it holds itself.
           // A failed shard keeps `unavailable` unset so the export itself is not marked down, while
@@ -242,8 +269,8 @@ export function createSource(read, { concurrency = 32 } = {}) {
 
 /** A source over HTTP: `base` is the folder holding the export, `suffix` what each name carries there
  *  (`.gz`). `load` reads a Unicode shard of the package for a character the export lacks, where a
- *  host serves those files itself; without it the package's own copy is read. */
-export function fromUrl(base, { suffix = '', fetch: get = download, load } = {}) {
+ *  host serves those files itself; without it the package's own copy is read. `kept` is `createSource`'s. */
+export function fromUrl(base, { suffix = '', fetch: get = download, load, kept = null } = {}) {
   const root = base.endsWith('/') ? base : `${base}/`
   return unicodeSource({ ...(load ? { load } : {}), fallback: createSource(async name => {
     const response = await get(`${root}${name}${suffix}`)
@@ -252,7 +279,7 @@ export function fromUrl(base, { suffix = '', fetch: get = download, load } = {})
     if (response.status === 404 && /^[gp]\//.test(name)) return null
     if (!response.ok) throw new Error(`${name}: ${response.status}`)
     return await response.arrayBuffer()
-  }) })
+  }, { kept }) })
 }
 
 // A drawing asks for files as it needs them: each round loads those the pass before found missing.
@@ -313,6 +340,16 @@ function keysOf(tree, out = [], separate = false, fontStyle = 'sans', root = tru
   if (resolveSilkBottomForm(keyOf(tree)) || resolveShiTopForm(keyOf(tree))) return out
   if (isAtomicForm(keyOf(tree), fontStyle) || (keyOf(tree) !== '𦈁' && u26201Choice(keyOf(tree))) || rateRenderChoice(keyOf(tree)) || (separate ? isGroupedForm : isComponentForm)(keyOf(tree), fontStyle)) return out
   if (!keyOf(tree).includes(EMPTY)) out.push(keyOf(tree))
+  if (Array.isArray(tree) && tree.length === 3 && !tree.note && !tree.ga && typeof tree[1] === 'string') {
+    const outerBase = (variantBase(tree[1]) ?? tree[1]).normalize('NFC')
+    const splitOuter = (tree[0] === '⿴' && '林行弜玨辡雔衣𨺅㗊'.includes(outerBase))
+      || (tree[0] === '⿸' && outerBase === '𭤨')
+      || (tree[0] === '⿹' && outerBase === '頃')
+    if (outerBase !== tree[1] && splitOuter) {
+      const baseKey = keyOf([tree[0], outerBase, tree[2]])
+      if (!baseKey.includes(EMPTY)) out.push(baseKey)
+    }
+  }
   const designed = leafCutChar(keyOf(tree))
   if (designed) out.push(designed)
   const bird = !separate && birdChainChar(tree)
@@ -355,6 +392,7 @@ const modelOf = (source, tree) => Array.isArray(tree) ? source.modelFiles({ layo
 // with an optional donor. Retry unavailable cuts on the next drawing.
 async function loadDrawing(source, tree, keys, donors, exclude = []) {
   const cuts = new Map()
+  if (donors.includes('古')) cuts.set('古', ['designed-cuts'])
   if (donors.includes('禺')) cuts.set('禺', ['rou-overlay'])
   if (donors.includes('㇉')) {
     if (donors.includes('与')) cuts.set('与', ['yu-stroke-frame', 'yu-specimen'])
@@ -381,7 +419,8 @@ export const svgBox = b => [b[0], ASCENT - b[3], b[2] - b[0], b[3] - b[1]]
 
 /**
  * Where each leaf of `sequence` goes before it is drawn (`Composer.sketch`), once the manifest and the
- * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them.
+ * layout have loaded: `[{ index, box, empty }]`, boxes as `svgBox` gives them. A drawing whose weighted strokes run
+ * over the edge of the picture is brought back inside after this, so its parts may end a few units from their boxes.
  */
 /** Whether `text` holds an Emoji wrapped in `#(...)`. @param {string} text */
 const hasEmojiChain = text => {
@@ -457,9 +496,10 @@ export async function sketch(source, sequence, { fontStyle = 'sans', carSlots = 
  * rejects loose marks, while auto uses cells for a description of eight or more leaves that names no
  * character as a whole, since the composer's host cuts then overlap its parts. A cell drawing has
  * `cells: true` and its parts' `origin` reads `cells <char>`. `plain` draws every part at its own weight.
+ * `fillLetters` lets stacked Bopomofo letters fill their cell as other parts do.
  * Throws LookupError when a part can be drawn no way or the sequence is larger than `LIMITS`.
  */
-export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false } = {},
+export async function compose(source, sequence, { exclude = [], face = null, separate = false, fontStyle = 'sans', layout = 'auto', keepBars = false, carSlots = /** @type {number[]} */ ([]), plain = false, fillLetters = false } = {},
   captureHeavy = /** @type {((render: import('./mix-drawings.js').HeavyRenderer) => void) | undefined} */ (undefined)) {
   await source.ready()
   const prepared = emojiSlots(sequence, { keep: hasUnicodeGlyph })
@@ -481,12 +521,14 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
   // A mark's outline loads like a component's. The identity table and the layout load beside the
   // first records of a description that reads them.
   const keys = [...keysOf(tree, [], separate, fontStyle), ...marks, ...wheatFaceHosts(description)]
-  const disableRules = await loadDrawing(source, tree, keys, [...designedSources(tree, fontStyle)], exclude)
+  const donors = [...designedSources(tree, fontStyle)]
+  if (separate && layout !== 'cells' && description === '⿱十口') donors.push('古')
+  const disableRules = await loadDrawing(source, tree, keys, donors, exclude)
   for (let round = 0; round < ROUNDS; round++) {
     const store = source.store()
     let drawn = null, failure = null, composer = null, cells = false
     try {
-      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain })
+      composer = new Composer(store, { exclude, face, separate, fontStyle, keepBars, carSlots, disableRules, plain, fillLetters })
       cells = !marks && !modified.length
         && (layout === 'cells' || (layout === 'auto' && composer.cellsFor(tree, marks)))
       drawn = cells ? composer.cellLayout(tree) : composer.compose(description, marks)
@@ -494,7 +536,7 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       // A separated drawing can fail where the whole glyph exists. Keep the glyph rather than fail
       // the preview: a view then finds one piece and leaves it alone.
       if (separate && !cells && !store.missing.size && error instanceof LookupError) {
-        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
+        try { composer = new Composer(store, { exclude, face, fontStyle, keepBars, carSlots, disableRules, plain, fillLetters }); drawn = composer.compose(description, marks) } catch (again) { failure = again }
       } else failure = error
     }
     // A pass that met data not loaded yet only gathers what to load (`Composer.partial`); the drawing
@@ -509,8 +551,9 @@ export async function compose(source, sequence, { exclude = [], face = null, sep
       const [regY, heavyY] = composer.stem0[1]
       const changesX = c => c.light.some((v, i) => i % 2 === 0 && v !== c.heavy[i])
       const changesY = c => c.light.some((v, i) => i % 2 === 1 && v !== c.heavy[i])
-      const hasX = heavyX > regX && ink.some(p => !p.operandOnly && p.part.contours.some(changesX))
-      const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && p.part.contours.some(changesY))
+      const masters = p => standing(p)?.contours ?? p.part.contours
+      const hasX = heavyX > regX && ink.some(p => !p.operandOnly && masters(p).some(changesX))
+      const hasY = fontStyle !== 'serif' && heavyY > regY && ink.some(p => !p.operandOnly && masters(p).some(changesY))
       if (hasX || hasY) {
         captureHeavy(heavyRenderer(ink, composer.stem0, Boolean(composer.C?.STATIC), hasX, hasY, fontStyle))
       }
@@ -612,12 +655,20 @@ function safeThinContour(c, wx, wy, dir) {
 function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
   const [regX, heavyX] = stem0[0], [regY, heavyY] = stem0[1]
   const dx = heavyX - regX, dy = heavyY - regY
+  const upright = ink.map(standing)
+  // Each part at a weight, a turned one weighted as it stands upright.
+  const weighing = ink.map((p, i) => (x, y) => {
+    const view = upright[i]
+    if (!view) return { ...p, weight: [x, y] }
+    const contours = view.contours.map(c => ({ ...c, light: c.light.map((v, k) => v + (c.heavy[k] - v) * (k % 2 ? y : x)) }))
+    return { ...p, part: { ...p.part, contours: view.turned(contours) }, weight: [0, 0] }
+  })
   // Static exports wound the opposite way grow inward at w=+1; detect direction once.
   const dirs = isStatic
-    ? ink.map(p => {
+    ? ink.map((p, k) => {
         if (p.operandOnly || p.fixed) return 1
         const area = w => {
-          const mask = raster([{ ...p, weight: [w, w] }], 32)
+          const mask = raster([weighing[k](w, w)], 32)
           let total = 0
           for (let i = 0; i < mask.length; i++) total += mask[i]
           return total
@@ -630,8 +681,8 @@ function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
     const scaleY = hasY && !(factor < 1 && fontStyle === 'woodblock')
     const floor = isStatic || fontStyle === 'serif' ? -0.45 : -0.6
     const parts = ink.map((p, i) => {
-      const [wx, wy] = p.weight
-      const measured = isStatic ? p.part.contours[0]?.width : null
+      const masters = upright[i]?.contours ?? p.part.contours, [wx, wy] = upright[i]?.weight ?? p.weight
+      const measured = isStatic ? masters[0]?.width : null
       const baseX = (measured ? measured[0] : regX) / dx
       const baseY = (measured ? measured[1] : regY) / dy
       const dir = dirs ? dirs[i] : 1
@@ -639,10 +690,10 @@ function heavyRenderer(ink, stem0, isStatic, hasX, hasY, fontStyle = 'sans') {
       const nextX = hasX ? clamp(wx + dir * (factor - 1) * (baseX + dir * wx)) : wx
       const nextY = scaleY ? clamp(wy + dir * (factor - 1) * (baseY + dir * wy)) : wy
       if (factor < 1 && (dir * nextX < 0 || dir * nextY < 0)) {
-        const contours = p.part.contours.map(c => safeThinContour(c, nextX, nextY, dir))
+        const thin = masters.map(c => safeThinContour(c, nextX, nextY, dir)), contours = upright[i]?.turned(thin) ?? thin
         return { ...drawing.parts[i], d: svgPath([{ ...p, part: { ...p.part, contours }, weight: [0, 0] }]) }
       }
-      return { ...drawing.parts[i], d: svgPath([{ ...p, weight: [nextX, nextY] }]) }
+      return { ...drawing.parts[i], d: svgPath([weighing[i](nextX, nextY)]) }
     })
     const path = cut => parts.filter(p => !p.operandOnly && p.cut === cut).map(p => p.d).join('')
     const stroke = drawing.stroke && [hasX ? drawing.stroke[0] * factor : drawing.stroke[0], scaleY ? drawing.stroke[1] * factor : drawing.stroke[1]]

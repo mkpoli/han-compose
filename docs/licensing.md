@@ -60,7 +60,7 @@ committed.
   The U+00B7 contour in `js/src/dotted-bopomofo.js` comes from this release’s
   `periodcentered` glyph. Its placement in ⿸ㄏ· follows the x row on
   [PDF page 23 of 《注音新疆回文常用字表》](https://commons.wikimedia.org/wiki/File:NLC416-13jh006298-75095_注音新疆回文常用字表.pdf?page=23).
-- **Jigmo** (CC0 1.0), static. It draws the ideographs Zhuque lacks; its strokes keep their own weight.
+- **Jujak Batang** (SIL OFL 1.1), static. Hangul companion for Zhuque Fangsong; missing ideographs compose from Zhuque Fangsong outlines rather than falling back to Jigmo.
 
 `serif`:
 
@@ -173,11 +173,14 @@ records each set's files, digests and rebuild.
 (`han_compose.web_export`). `manifest.json` carries these notices in `licences`, and the export
 ships the licence texts beside it.
 
+- **Punctuation of a text**: `data/sources/text-marks/outlines.json.gz` holds the punctuation and
+  Latin letters of each style's fonts, under the terms those fonts have in this list; its `sources` names each font file,
+  its address and its licence.
 - **Outlines**: every glyph (`G`), and every piece a host-list entry names by its host glyph's
   contour indices (`c.k`), is outline data of the style's fonts. A `sans` export's are Noto Sans CJK
   JP's (© 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source') or Plangothic P1
   and P2's (Copyright (c) 2024 by Fitzgerald P. Köeingsegg; no Reserved Font Name), under the
-  **SIL OFL 1.1**. A `regular` export's are TW-Kai's, under the **Open Government Data License 1.0**, whose full text is `OGL.txt`. A `pen-writing` export's are Kureedo Full's and GenZui Sans's, under the **SIL OFL 1.1**. A `fangsong` export's are Zhuque Fangsong's, under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. A `woodblock` export's are Nôm Na Tống's, under the **MIT License**, whose full text is `MIT.txt`. A `serif` export's are Noto Serif CJK JP's (© 2017-2024 Adobe (http://www.adobe.com/); no
+  **SIL OFL 1.1**. A `regular` export's are TW-Kai's, under the **Open Government Data License 1.0**, whose full text is `OGL.txt`. A `pen-writing` export's are Kureedo Full's and GenZui Sans's, under the **SIL OFL 1.1**. A `fangsong` export's are Zhuque Fangsong's and Jujak Batang's, under the **SIL OFL 1.1**. A `woodblock` export's are Nôm Na Tống's, under the **MIT License**, whose full text is `MIT.txt`. A `serif` export's are Noto Serif CJK JP's (© 2017-2024 Adobe (http://www.adobe.com/); no
   Reserved Font Name) or WenJin Mincho's (Takushun Wu and upstream authors, with its Reserved Font
   Names and upstream Source Han Serif, Chiron Sung HK, Shanggu Fonts, GlyphWiki and Noto notices),
   under the **SIL OFL 1.1**, or Jigmo's, under **CC0 1.0**. `OFL.txt` holds the

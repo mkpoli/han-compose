@@ -103,11 +103,12 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
     source.manifest = listed ? { ...manifest, files: { ...manifest.files, hosts: { ...manifest.files.hosts,
       places: [...listed, ...Object.entries(hosts).flatMap(([key, byPlace]) => Object.keys(byPlace).map(place => `${place}\t${key}`)), ...aliasPlaces] } } }
       : manifest
-    source.layout = fallback?.layout ?? null
     if (!data && sourceGen === gen) ready = null
   }
   const source = {
-    manifest: null, layout: null,
+    manifest: null,
+    // The layout is loaded with a drawing's first files, after the source is ready.
+    get layout() { return fallback?.layout ?? null },
     ready: () => {
       if (sourceGen !== generation) { ready = null; lists.clear(); sourceGen = generation }
       const gen = sourceGen
@@ -119,7 +120,8 @@ export function customFormsSource({ fallback = null, load = () => pageLoader(CUS
     store() {
       const remote = fallback?.store()
       return {
-        manifest: source.manifest, layout: source.layout, missing: remote?.missing ?? new Set(),
+        manifest: source.manifest, missing: remote?.missing ?? new Set(),
+        get layout() { return remote?.layout ?? null },
         rec: (key, needGlyph = true) => remote?.rec(key, needGlyph) ?? null,
         hosts: (key, place) => {
           const canonical = hostKey(key)

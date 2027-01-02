@@ -1,6 +1,7 @@
 import { expect, it } from 'bun:test'
 import { compose, createSource } from '../src/loader.js'
 import { Composer } from '../src/compose.js'
+import { unicodeSource } from '../src/unicode.js'
 import { character, files, identityOf, records, shards } from './fixtures/small-export.js'
 
 const sourceOf = map => createSource(async name => {
@@ -158,16 +159,18 @@ it('cuts a component the face does not draw from the same axis of another place'
 })
 
 // 𲎰 is Extension J: Jigmo alone draws it, no sequence describes it and no host holds a cut of it.
-it('draws a character only another face draws, with no sequence, in every style', async () => {
+it('draws a character only another face draws, with no sequence, in styles with foreign fallback (and refuses in fangsong)', async () => {
   const foreign = character('𲎰', [[100, 0, 300, 800]])
   foreign.G.v = 0
   const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, '𲎰': foreign })), ...shards('g', [['𲎰', foreign]]) }
-  for (const fontStyle of ['sans', 'serif', 'fangsong', 'regular', 'pen-writing']) {
+  for (const fontStyle of ['sans', 'serif', 'regular', 'pen-writing']) {
     const out = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle })
     expect(out.origins).toContain('glyph 𲎰')
     const cells = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle, layout: 'cells' })
     expect(cells.origins).toContain('cells 𲎰')
   }
+  await expect(compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong' })).rejects.toThrow()
+  await expect(compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong', layout: 'cells' })).rejects.toThrow()
 })
 
 // 𲖀 is ⿰口推 in the bundled Extension J sequences; the export holds Jigmo's outline alone.
@@ -188,6 +191,43 @@ it('draws an Extension J character from its sequence, in the parts of the face',
   const alone = { ...files, 'identity.json': identityOf(Object.entries({ ...records, '𲖀': foreign })), ...shards('g', [['𲖀', foreign]]) }
   expect((await compose(sourceOf(alone), '⿰木𲖀', { separate: true })).origins).toContain('glyph 𲖀')
 })
+// The export describes 𲖀 and has no outline of it; the package's bundled outlines, a sans, hold one.
+it('draws a character no font of a written style has from its sequence, in the parts of the face', async () => {
+  const { G, ...described } = { ...character('𲖀', [[100, 0, 900, 800]]), s: '⿰口推' }
+  const bundled = () => ({ '𲖀': { G: { ...G, v: 0 } }, '𲖁': { G: { ...G, v: 0 } } })
+  const from = entries => unicodeSource({
+    load: async () => bundled(),
+    fallback: sourceOf({ ...files, 'identity.json': identityOf(Object.entries({ ...records, ...entries })), ...shards('g', Object.entries(entries)) }),
+  })
+  const both = { '𲖀': described, 推: character('推', [[400, 0, 900, 800]]) }
+  for (const fontStyle of ['woodblock', 'regular', 'pen-writing']) {
+    for (const sequence of ['𲖀', '⿱木𲖀']) {
+      const { origins } = await compose(from(both), sequence, { separate: true, fontStyle })
+      expect(origins).toContain('glyph 推')
+      expect(origins).not.toContain('glyph 𲖀')
+    }
+    const cells = await compose(from(both), '⿱木𲖀', { fontStyle, layout: 'cells' })
+    expect(cells.origins).not.toContain('cells 𲖀')
+    expect(cells.missing).toEqual(['𲖀'])
+    // Without 推 the sequence cannot be drawn, and the outline stays; so it does where the sequence
+    // holds a private character nothing draws, or the character itself.
+    for (const s of ['⿰口推', '⿰口\uE000', '⿰𲖀口']) {
+      const lacking = { '𲖀': { ...described, s } }
+      for (const sequence of ['𲖀', '⿱木𲖀']) {
+        const { origins } = await compose(from(lacking), sequence, { separate: true, fontStyle })
+        expect(origins.filter(origin => !origin.includes('木'))).toEqual(['glyph 𲖀'])
+      }
+      const kept = await compose(from(lacking), '⿱木𲖀', { fontStyle, layout: 'cells' })
+      expect(kept.origins).toContain('cells 𲖀')
+      expect(kept.missing).toEqual([])
+    }
+    // A part of a sequence that is not drawn is not reported as missing.
+    const nested = { ...both, '𲖁': { ...described, s: '⿰口推' }, '𲖀': { ...described, s: '⿰𲖁\uE000' } }
+    expect((await compose(from(nested), '⿱木𲖀', { separate: true, fontStyle })).missing).toEqual([])
+  }
+  expect((await compose(from(both), '𲖀', { separate: true })).origins).toEqual(['glyph 𲖀'])
+})
+
 // 𲎰 is 五 without its bottom stroke; no sequence spells that, so the face's own 五 is cut.
 it('cuts an Extension J character from the character of the face it is a part of', async () => {
   const foreign = character('𲎰', [[100, 0, 900, 800]])
@@ -257,13 +297,14 @@ it('draws bars beside another part from their own glyph, not a cut spread on the
   expect((await compose(sourceOf(trees), '⿰木口', { fontStyle: 'sans' })).origins.some(origin => origin.endsWith(' 休'))).toBe(true)
 })
 
-it('keeps the outline of another face when the sequence of its character cannot be drawn', async () => {
+it('keeps the outline of another face when the sequence of its character cannot be drawn (and refuses in fangsong)', async () => {
   const foreign = { ...character('𲎰', [[100, 0, 300, 800]]), s: '⿰木牙' }
   foreign.G.v = 0
   const input = { ...files, 'identity.json': identityOf(Object.entries({ ...records, '𲎰': foreign })), ...shards('g', [['𲎰', foreign]]) }
-  const out = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong' })
+  const out = await compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'serif' })
   expect(out.origins).toContain('glyph 𲎰')
   expect(out.missing ?? []).not.toContain('𲎰')
+  await expect(compose(sourceOf(input), '⿰𲎰口', { separate: true, fontStyle: 'fangsong' })).rejects.toThrow()
 })
 
 it('keeps the baseline of 丛 when a dental host offers a bar above 从', async () => {

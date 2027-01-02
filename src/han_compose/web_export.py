@@ -49,6 +49,7 @@ import json
 import random
 import subprocess
 import zlib
+from collections import Counter
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -511,7 +512,7 @@ def _clear_host_caches(composer: C.Composer) -> None:
 
     if composer._frames or composer._expanding:
         raise RuntimeError("Cannot release geometry during composition.")
-    for name in ("_hosts", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
+    for name in ("_hosts", "_frames_left", "_any_overlays", "_sketches", "_templates", "_typical", "_strokes",
                  "_faces", "_inks", "_ink_values", "_aspects", "_own_counts"):
         getattr(composer, name).clear()
     if hasattr(composer, "_export_peer_masks_64"):
@@ -754,9 +755,9 @@ def char_record(composer: C.Composer, char: str, places: list[str], table: L.Tab
         if composer.kvg is not None and not composer.wrong_cut(char):
             overlap = composer.kvg.taken_overlap(char, already=set(gone) if gone else None)
             if overlap:
-                encoded: dict[str, dict | str] = {}
+                encoded: dict[str, dict | str | None] = {}
                 for name, value in overlap.items():
-                    if isinstance(value, str):
+                    if value is None or isinstance(value, str):
                         encoded[name] = value
                     else:
                         untouched, cut = value
@@ -1201,8 +1202,8 @@ RECORD = {
     "P": "the places that have a host list in p/ for this key, sorted; absent when none has one",
     "G": "the key's own glyph: v 1 when the variable font draws it (its strokes can be weighted), else a fallback's, with w its measured stroke widths; every character a sequence describes has one",
     "b": "box (x0, y0, x1, y1), font units, y up",
-    "ls": "in G: what ㇯ takes out of the character by KanjiVG (kanjivg_cuts.Cutter.taken): {name: the indices of the contours that go}, a name being a component KanjiVG groups in it (or a form or base of that component) or a stroke it has just one of, by its type or the character written for it. A port draws ㇯ of the character and that name as the glyph without those contours, fitted to the region",
-    "lo": "in G: precomputed overlapping-stroke ㇯ cuts (kanjivg_cuts.Cutter.taken_overlap) for shared contours and 1-based indexed occurrences (`name@k`): {key: {u?: untouched glyph contour indices, b?, p?, w?: part_record of cut contours} | alias_key}, drawn inside the host glyph's own box",
+    "ls": "in G: what ㇯ takes out of the character by KanjiVG (kanjivg_cuts.Cutter.taken): {name: the indices of the contours that go}, a name being a component KanjiVG groups in it (or a form or base of that component) or the last matching stroke, by its type or the character written for it. A port draws ㇯ of the character and that name as the glyph without those contours, fitted to the region",
+    "lo": "in G: precomputed overlapping-stroke ㇯ cuts (kanjivg_cuts.Cutter.taken_overlap) for shared contours and 1-based indexed occurrences (`name@k`): {key: {u?: untouched glyph contour indices, b?, p?, w?: part_record of cut contours} | alias_key | null for a known but uncut occurrence}, drawn inside the host glyph's own box",
     "p": "contours: [commands, light points, move to constants.HEAVY], points int16 little-endian base64, x y interleaved, in 1/quant units",
     "commands": "M one point, L one point, Q<n> n points of a TrueType quadratic run (implied on-curve points between off-curve ones), Q<n>* when the contour closes on an implied point: it starts midway between the last and first",
     "s": "the character's sequence", "e": "the character a sequence describes (its own record holds G, a, s)", "at": "atomic: drawn whole",
@@ -1222,7 +1223,7 @@ PATHS = {
     "records": "g/{hh}/{hhhh}.json: {key: record}, the records of every key (a character with any variation selector, or a whole sequence) whose SHA-256 (of its UTF-8, in hex) starts with hhhh; hh is that hash's first two digits",
     "hosts": "p/{hhh}.json: {place + TAB + operand: host list}, the host lists of every operand (a character or a whole sequence) in a place whose SHA-256 of UTF-8 place + TAB + operand starts with hhh",
     "shards": "a record shard is named by the hash's first four hex digits (at most 65,536, a few records each: a drawing reads a few dozen records, each from another shard), a host-list shard by its first three (at most 4,096)",
-    "identity": "identity.json: {characters, sequences, e, plain}. characters and sequences are two lists joined by newlines, in step: each character and its sequence (s in its record). A sequence describes the last character listed with it, except where e says otherwise: {sequence: the character it describes, or null for none}. plain lists, joined by newlines, every other key with a record: one with no s and no e. It holds every key of the records with its s and e, so what a description names, and whether a key has a record at all, is found without reading one",
+    "identity": "identity.json: {characters, sequences, e, plain}. characters and sequences are two lists joined by newlines, in step: each character and its sequence (s in its record). A sequence describes the character listed with it, except where e says otherwise: {sequence: the character it describes, or null for none}; e names the character of every sequence that several share. plain lists, joined by newlines, every other key with a record: one with no s and no e. It holds every key of the records with its s and e, so what a description names, and whether a key has a record at all, is found without reading one",
     "encoding": "every file under g/ and p/ is gzip-compressed JSON (mtime 0, keys sorted); serve it with Content-Encoding: gzip or decompress it",
     "missing": "a key or (place, operand) absent from its shard, or whose shard is absent, has no record or no host the composer cuts cleanly",
     "work": ".work/g/{hh}/{sha256}.json and .work/p/{hh}/{sha256}.json are the per-key files the export's workers write and pack builds the shards and identity.json from: a record with its key (k), a host list as {place, operand, hosts}. .work/ must never be uploaded: each of its files is one more object written (rclone copy --exclude '.work/**')",
@@ -1238,7 +1239,7 @@ OUTLINE_NOTES = {
     "sans": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data under the SIL Open Font License 1.1, whose full text with each font's copyright line is OFL.txt. Noto Sans CJK JP reserves the font name 'Source'; Plangothic declares no Reserved Font Name.",
     "serif": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Noto Serif CJK JP's and WenJin Mincho's are under the SIL Open Font License 1.1, whose full text with each font's copyright line is OFL.txt; Noto Serif CJK JP's copyright line names no Reserved Font Name and WenJin Mincho reserves 'WenJin Mincho', '文津宋体', '文津宋體', '文津明朝', '문진(文津) 명조' (carrying upstream Source Han Serif 'Source' notices). Jigmo's are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
     "woodblock": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Nôm Na Tống's are under the MIT License, whose full text with its copyright lines is MIT.txt.",
-    "fangsong": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Zhuque Fangsong's, whose Latin, Cyrillic and Greek glyphs are Alegreya's, and Jujak Batang's Hangul companion outlines are under the SIL Open Font License 1.1, whose full text with both copyright lines is OFL.txt; neither names a Reserved Font Name. Jigmo's (a record's G with v 0) are dedicated to the public domain under CC0 1.0 (CC0.txt), drawn from GlyphWiki by its contributors.",
+    "fangsong": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Zhuque Fangsong's, whose Latin, Cyrillic and Greek glyphs are Alegreya's, and Jujak Batang's Hangul companion outlines are under the SIL Open Font License 1.1, whose full text with both copyright lines is OFL.txt; neither names a Reserved Font Name.",
     "regular": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. TW-Kai's, from 數位發展部's CNS11643中文標準交換碼全字庫 (fonts version 11510.1, https://www.cns11643.gov.tw), are under the Open Government Data License 1.0, whose full text is OGL.txt.",
     "pen-writing": "Glyph outlines (G in g/ records) and the pieces host-list entries name by their contours' indices (c.k, or c.p where a piece holds its own outlines) are the fonts' outline data. Kureedo Full's, including the LXGW WenKai Light outlines it carries for code points Klee One lacks, and GenZui Sans's are under the SIL Open Font License 1.1, whose full text with each font's copyright line and reserved names is OFL.txt. GenZui Sans declares no Reserved Font Name.",
 }
@@ -1876,15 +1877,17 @@ def identity(sequences: dict[str, str], described: dict[str, str], plain: Iterab
     """The identity table of an export: every character with its sequence (`sequences`) as two
     lists in step, joined by newlines, what each sequence describes (`described`), and the keys
     that have a record and neither (`plain`), joined by newlines. A reader takes a sequence to
-    describe the last drawn character listed with it (skipping any listed in `undrawn`, whose font
-    lacks a glyph); `e` holds only what differs from that, a sequence's own character or null for
-    none."""
+    describe the drawn character listed with it (skipping any listed in `undrawn`, whose font
+    lacks a glyph); `e` holds what differs from that, a sequence's own character or null for none,
+    and the character of every sequence that several share."""
     characters = sorted(sequences)
     undrawn = [c for c in characters if sequences[c] not in described]
     undrawn_set = set(undrawn)
     implied = {sequences[character]: character for character in characters if character not in undrawn_set}
+    drawn = [sequences[character] for character in characters if character not in undrawn_set]
+    shared = {sequence for sequence, count in Counter(drawn).items() if count > 1}
     differs = {sequence: described.get(sequence) for sequence in sorted(set(implied) | set(described))
-               if implied.get(sequence) != described.get(sequence)}
+               if sequence in shared or implied.get(sequence) != described.get(sequence)}
     out = {"characters": "\n".join(characters), "sequences": "\n".join(sequences[c] for c in characters), "e": differs,
            "plain": "\n".join(sorted(plain))}
     if undrawn:
@@ -1897,7 +1900,11 @@ def read_identity(table: dict) -> tuple[dict[str, str], dict[str, str], set[str]
     characters = table["characters"].split("\n") if table["characters"] else []
     sequences = dict(zip(characters, table["sequences"].split("\n")))
     undrawn = set(table["undrawn"].split("\n")) if table.get("undrawn") else set()
-    described = {sequence: character for character, sequence in sequences.items() if character not in undrawn}
+    described: dict[str, str] = {}
+    for character, sequence in sequences.items():
+        if character not in undrawn and (sequence not in described
+                                         or C.common_rank(character) < C.common_rank(described[sequence])):
+            described[sequence] = character
     for sequence, character in table["e"].items():
         if character is None:
             described.pop(sequence, None)

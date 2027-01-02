@@ -4,7 +4,7 @@ import { openHookCounters } from '../src/hook-seat.js'
 import { hookFloor } from '../src/hook-floor.js'
 import { compose, createSource, sketch } from '../src/loader.js'
 import { Composer } from '../src/compose.js'
-import { character, files, shards } from './fixtures/small-export.js'
+import { character, constants, files, shards } from './fixtures/small-export.js'
 import fangsongStrokes from './fixtures/fangsong-corner-strokes.json' with { type: 'json' }
 import riPieSixFaces from './fixtures/ri-pie-six-faces.json' with { type: 'json' }
 // Native stroke and 日 records from f7 exports fangsong/regular/woodblock/
@@ -98,6 +98,43 @@ it('carries 自 on the hook of an explicit ⿱夂見 with each stroke group edit
     expect(fill.some((ink, i) => ink && frameMasks.some(mask => mask[i]))).toBe(false)
     expect(pathMask(whole.d, side)).toEqual(pathMask(d, side))
   }
+})
+
+it('heads a described stack with the short tick over a frame', () => {
+  const c = new Composer({ manifest: { constants, spelled: [] }, layout: null, rec: () => null, hosts: () => [], places: () => [] })
+  c.sequenceOf = ch => ({ 田: '⿴囗十', 罒: '⿴囗〢', 夂: '' })[ch]
+  expect(['田', '冂', '罒', '夂'].map(ch => c.takesTick(ch))).toEqual([true, true, false, false])
+})
+
+it('seats the parts over a foot in even shares where a source has no layout', async () => {
+  const src = source('serif', { 一: character('一', [[80, 340, 920, 420]]) })
+  await compose(src, '⿺⿳一夂見自', { fontStyle: 'serif' })
+  const c = new Composer(new Proxy(src.store(), { get: (store, key) => key === 'layout' ? null : Reflect.get(store, key) }), { fontStyle: 'serif' })
+  for (const [outer, count] of [[['⿱', '夂', '見'], 2], [['⿳', '一', '夂', '見'], 3]]) {
+    expect(c.hookFrame(['⿺', outer, '自'], [0, 0, 1000, 1000], true).parts).toHaveLength(count)
+  }
+})
+
+it('carries 自 on the foot of three stacked parts, however the stack is written', async () => {
+  const bar = character('一', [[80, 340, 920, 420]]), src = source('serif', { 一: bar })
+  const drawn = []
+  for (const ids of ['⿺⿳一夂見自', '⿺⿱⿱一夂見自']) {
+    const preview = await sketch(src, ids, { fontStyle: 'serif' })
+    const { parts } = await compose(src, ids, { fontStyle: 'serif', separate: true, layout: 'composed' })
+    expect(parts.map(p => p.origin.split(' ').at(-1))).toEqual(['一', '夂', '見', '自'])
+    expect(preview.map(p => p.box)).toEqual(parts.map(p => p.box))
+    const [top, middle, foot, held] = parts.map(p => p.box)
+    // The upper parts stand in a column beside the held part, and the foot runs under it.
+    for (const b of [top, middle]) expect(b[0] + b[2]).toBeLessThan(held[0])
+    expect(top[1]).toBeLessThan(middle[1])
+    expect(foot[0] + foot[2]).toBeGreaterThan(held[0] + held[2])
+    expect(foot[1] + foot[3]).toBeGreaterThan(held[1] + held[3])
+    expect(held[2]).toBeGreaterThan(250)
+    expect(held[3]).toBeGreaterThan(400)
+    drawn.push(parts.flatMap(p => p.box))
+  }
+  // Both spellings stand alike, to a hundredth of the em.
+  drawn[1].forEach((v, i) => expect(Math.abs(v - drawn[0][i])).toBeLessThan(10))
 })
 
 it('keeps the rendered footprint of the ordinary root drawing', async () => {
@@ -392,15 +429,15 @@ it('seats non-counter hook operands via a narrow bay host cut or IDS expansion',
 })
 
 it('seats the inner counter on a borrowed hook glyph', async () => {
-  // A minimal export without the verified 儿 donor can still seat a fallback hook.
-  const hook = { ...fangsongStrokes['乚'], P: ['⿺0'] }
-  const counter = { G: riPieSixFaces.fangsong['日'], ink: 4000 }
+  // In a style that allows foreign fallback, a minimal export without a native hook can still seat a borrowed hook.
+  const hook = { ...bareHooks.fangsong['乚'], P: ['⿺0'] }
+  const counter = { G: riPieSixFaces.serif['日'], ink: 4000 }
   const input = {
     ...files,
     ...shards('g', Object.entries({ 乚: hook, 日: counter })),
   }
   const src = createSource(async k => input[k] === undefined ? null : new Uint8Array(Buffer.from(input[k])).buffer)
-  const { parts } = await compose(src, '⿺乚日', { separate: true, fontStyle: 'fangsong' })
+  const { parts } = await compose(src, '⿺乚日', { separate: true, fontStyle: 'serif' })
   expect(parts.map(p => p.origin)).toEqual(['enclosing 乚', 'glyph 日'])
   const [frame, inner] = parts
   expect(inner.box[3] / frame.box[3]).toBeGreaterThan(0.6)
@@ -426,8 +463,8 @@ it('uses the verified FangSong 儿 stroke before the foreign fallback and preser
   expect(frame.part.contours).toEqual(native.contours)
   const excludedDonor = new Composer(src.store(), { fontStyle: 'fangsong', exclude: ['儿'] })
   expect(excludedDonor.drawnGlyph('乚')).toBeNull()
-  expect(excludedDonor.hookFrame(['⿺', '乚', '日'], composer.face, false).parts[0].part.contours)
-    .toEqual(excludedDonor.borrowedGlyph('乚').contours)
+  // Fangsong never falls back to a foreign v=0 glyph even when the native donor is excluded.
+  expect(excludedDonor.borrowedGlyph('乚')).toBeNull()
   await expect(compose(src, '⿺乚日', { fontStyle: 'fangsong', exclude: ['乚'] })).rejects.toThrow('乚')
 })
 

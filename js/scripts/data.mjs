@@ -25,7 +25,7 @@ function copy(from, to) {
 }
 
 // The outlines of each bundled script, and of the palette's fallback glyphs.
-for (const name of ['tangut', 'bopomofo', 'new-korean', 'small-seal', 'shuishu', 'jurchen', 'regular-latin', 'woodblock-katakana', 'palette']) {
+for (const name of ['tangut', 'bopomofo', 'new-korean', 'small-seal', 'shuishu', 'jurchen', 'regular-latin', 'woodblock-katakana', 'text-marks', 'palette']) {
   const from = join(source, 'sources', name, 'outlines.json.gz')
   copy(from, join(into, 'sources', name, 'outlines.json.gz'))
 }
@@ -48,8 +48,12 @@ const rateDir = join(root, '..', 'src', 'han_compose', 'rate_forms')
 for (const file of readdirSync(rateDir).filter(name => name.endsWith('.json') || name === 'NOTICE.txt')) {
   copy(join(rateDir, file), join(into, 'rate-forms', file))
 }
+// Primary-face constructions for missing extension characters.
+copy(join(root, '..', 'src', 'han_compose', 'extension-forms.json'), join(into, 'extension-forms.json'))
+copy(join(root, '..', 'src', 'han_compose', 'bow-frame.json'), join(into, 'bow-frame.json'))
 // The wheat enclosure cuts ship with the Python module and the browser package.
 copy(join(root, '..', 'src', 'han_compose', 'wheat-face-cuts.json'), join(into, 'wheat-face-cuts.json'))
+copy(join(root, '..', 'src', 'han_compose', 'woodblock-cart.json'), join(into, 'woodblock-cart.json'))
 // The contextual five's native cut, drawn from 葭.
 for (const name of ['numbered-five-context.json']) {
   copy(join(source, name), join(into, name))

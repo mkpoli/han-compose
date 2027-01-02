@@ -19,13 +19,13 @@ test('no bundled Noto form stands in for a woodblock component', () => {
   expect(componentRecord('⿱文厂', 'woodblock')).toBe(null)
 })
 
-test('woodblock cuts the middle left-falling stroke out of ㇯豕㇒ while keeping the right strokes', () => {
+test('woodblock cuts the middle left-falling stroke out of ㇯[1]豕㇒ while keeping the right strokes', () => {
   const data = { manifest: { constants, spelled: [] }, layout: null,
     rec: key => key === '豕' ? { G: woodblockPig } : null, hosts: () => [], places: () => [] }
-  const drawn = new Composer(data, { fontStyle: 'woodblock' }).compose('㇯豕㇒')
+  const drawn = new Composer(data, { fontStyle: 'woodblock' }).compose('㇯[1]豕㇒')
   expect(drawn.map(part => part.origin)).toEqual(['glyph 豕 minus ㇒'])
   expect(drawn[0].part.contours).toHaveLength(2)
-  const separated = new Composer(data, { fontStyle: 'woodblock', separate: true }).compose('㇯豕㇒')
+  const separated = new Composer(data, { fontStyle: 'woodblock', separate: true }).compose('㇯[1]豕㇒')
   expect(separated.map(part => [part.origin, Boolean(part.cut)])).toEqual([
     ['glyph 豕 minus ㇒', false],
     ['stroke of 豕', true],
