@@ -666,8 +666,8 @@ CHAIN_CORRECTIONS = {
 
 
 @cache
-def _regular_latin() -> dict[str, Part]:
-    """Matched OFL Fraunces Latin outlines for Regular Kai (`data/sources/regular-latin/outlines.json.gz`)."""
+def _regular_latin() -> dict[str, tuple[Part, float]]:
+    """Matched OFL Fraunces Latin outlines and optical scale for Regular Kai (`data/sources/regular-latin/outlines.json.gz`)."""
     import base64
     import gzip
     from .decompose_cuts import _decode_ops
@@ -676,7 +676,7 @@ def _regular_latin() -> dict[str, Part]:
     if not path.exists():
         return {}
     payload = json.loads(gzip.decompress(path.read_bytes()).decode("utf-8"))
-    out: dict[str, Part] = {}
+    out: dict[str, tuple[Part, float]] = {}
     for ch, rec in payload.get("records", {}).items():
         g = rec.get("G")
         if not g or not g.get("p"):
@@ -688,7 +688,7 @@ def _regular_latin() -> dict[str, Part]:
             delta = np.frombuffer(base64.b64decode(delta_b64), dtype="<i2").astype(float).reshape(-1, 2) / 4.0
             contours.append(Contour(_decode_ops(ops_s), light, light + delta, width=w))
         if contours:
-            out[ch] = Part(contours)
+            out[ch] = (Part(contours), float(rec.get("os", 1.0)))
     return out
 
 
@@ -6018,7 +6018,7 @@ class Composer:
         if (joined := self._joined_stroke(stroke, char)) is not None:
             return joined
         if self._style_name == "regular" and char not in self.exclude and (latin := _regular_latin().get(char)) is not None:
-            return latin
+            return latin[0]
         from .stroke_donors import stroke_donor
 
         glyph = self.font.glyph(char)
@@ -9444,7 +9444,14 @@ class Composer:
 
     def _place(self, part: Part, target: Box, native: float, origin: str) -> Placed:
         """A whole glyph drawn into `target`, its proportions changed by at most `STRETCH`."""
-        return Placed(part, part.box, fitted(part.box, target), native=native, origin=origin)
+        box = target
+        if self._style_name == "regular" and origin.startswith("glyph "):
+            entry = _regular_latin().get(origin[6:])
+            if entry is not None and entry[0] is part and 0.0 < entry[1] < 1.0:
+                dx = (target[2] - target[0]) * (1.0 - entry[1]) / 2.0
+                dy = (target[3] - target[1]) * (1.0 - entry[1]) / 2.0
+                box = (target[0] + dx, target[1] + dy, target[2] - dx, target[3] - dy)
+        return Placed(part, part.box, fitted(part.box, box), native=native, origin=origin)
 
     def _row(self, child: Node, box: Box, children: list[Node]) -> list[Placed]:
         """`child` drawn into `box` as one of the aligned operands `children`; in a narrow row

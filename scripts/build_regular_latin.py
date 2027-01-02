@@ -26,7 +26,7 @@ FONT_URL = "https://github.com/google/fonts/raw/main/ofl/fraunces/Fraunces%5BSOF
 FONT_SHA256 = "177ff6c0f14e5550a3c624247cd1189611d4eb65d000b14944c63d967958abbb"
 LICENCE = "SIL OFL 1.1"
 AXES = {"opsz": 24, "SOFT": 100, "wght": 215}
-OPTICAL_SCALE = 0.94
+OPTICAL_SCALE = 0.86
 RANGES = ((0x0021, 0x007E), (0x00A1, 0x00FF))
 OUT = ROOT / "data" / "sources" / "regular-latin" / "outlines.json.gz"
 
@@ -96,6 +96,7 @@ def build(font_path: Path) -> dict:
             records[ch] = {
                 "k": ch,
                 "G": {"v": 1, **W.part_record(part)},
+                "os": OPTICAL_SCALE,
                 "ink": round(ink, 1),
                 "o": len(contours),
                 "nl": len(contours),

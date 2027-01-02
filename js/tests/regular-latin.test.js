@@ -35,7 +35,7 @@ describe('Regular Kai paired Latin (OFL Fraunces)', () => {
     expect(bundle.sources[0].font).toBe('Fraunces[SOFT,WONK,opsz,wght].ttf')
     expect(bundle.sources[0].license).toBe('SIL OFL 1.1')
     expect(bundle.sources[0].axes).toEqual({ opsz: 24, SOFT: 100, wght: 215 })
-    expect(bundle.sources[0].optical_scale).toBe(0.94)
+    expect(bundle.sources[0].optical_scale).toBe(0.86)
     expect(bundle.sources[0].faces).toEqual(['regular'])
     for (const ch of ['A', 'K', 'R', 'Z', 'a', 'g', 'k', 'r', '0', '9', 'É']) {
       const rec = bundle.records[ch]

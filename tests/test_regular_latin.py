@@ -23,13 +23,15 @@ def test_regular_latin_bundle_loads_and_applies_only_to_regular() -> None:
     assert len(latin) == 189
     for ch in ("A", "K", "R", "a", "g", "0", "É"):
         assert ch in latin
-        assert len(latin[ch].contours) > 0
+        part, os_scale = latin[ch]
+        assert len(part.contours) > 0
+        assert os_scale == 0.86
 
     pts = np.array([[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]])
     native_k = compose.Part([compose.Contour([("moveTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False), ("lineTo", 1, False)], pts, pts)])
 
     reg = _fake_composer("regular", native_k)
-    assert reg._leaf_glyph("K") is latin["K"]
+    assert reg._leaf_glyph("K") is latin["K"][0]
     reg.exclude = {"K"}
     assert reg._leaf_glyph("K") is native_k
 

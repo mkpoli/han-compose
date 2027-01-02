@@ -4225,7 +4225,16 @@ export class Composer {
   }
 
   place(part, target, native, origin) {
-    const p = placed(part, part.box, fitted(part.box, target, this.C.STRETCH), native, origin)
+    let box = target
+    if (typeof origin === 'string' && origin.startsWith('glyph ')) {
+      const os = this.rec?.(origin.slice(6))?.os
+      if (typeof os === 'number' && os > 0 && os < 1) {
+        const dx = (target[2] - target[0]) * (1 - os) / 2
+        const dy = (target[3] - target[1]) * (1 - os) / 2
+        box = [target[0] + dx, target[1] + dy, target[2] - dx, target[3] - dy]
+      }
+    }
+    const p = placed(part, part.box, fitted(part.box, box, this.C.STRETCH), native, origin)
     if (part.fixed) p.fixed = true
     return p
   }
