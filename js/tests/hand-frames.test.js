@@ -47,10 +47,12 @@ for (const [style, records] of Object.entries(faces)) {
       bounds(parts).forEach((v, i) => expect(v).toBeCloseTo(before[i], 5))
     }
   })
-  test(style + ' joins 用 and 月 only to the left sweep of 龵', () => {
-    for (const inner of '用月') {
+  test(style + ' joins upright corners to the sweep without touching the bar', () => {
+    const heldByKan = style === 'regular' ? '用月且日田' : '用月且'
+    const cases = [['𠂇', '且'], ...Array.from(heldByKan, inner => ['龵', inner])]
+    for (const [hand, inner] of cases) {
       const parts = original(), box = bounds(parts)
-      fitHand(composer, ['⿸', '龵', inner], parts)
+      fitHand(composer, ['⿸', hand, inner], parts)
       const [frame, held] = parts.map(p => fill(groupRings([p], 32), 192, box))
       const joint = []
       held.forEach((ink, i) => { if (ink && frame[i]) joint.push(i) })
@@ -70,7 +72,7 @@ for (const [style, records] of Object.entries(faces)) {
       expect(box[3] - y).toBeLessThan((top - y) * 0.76)
       const frame = fill(groupRings(parts.slice(0, 1)), 192, bounds(parts))
       const held = fill(groupRings(parts.slice(1)), 192, bounds(parts))
-      if (inner === '且' || inner === '角') expect(held.some((ink, i) => ink && frame[i])).toBe(false)
+      if (inner === '角') expect(held.some((ink, i) => ink && frame[i])).toBe(false)
       expectBarClearance(frame, held)
     }
   })

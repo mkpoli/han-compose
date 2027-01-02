@@ -61,16 +61,17 @@ def test_primary_family(composer, hand):
         assert _visible(parts) == pytest.approx(before)
 
 
-@pytest.mark.parametrize("child", ["用", "月"])
-def test_join_left_sweep_only(composer, child):
-    parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
-    bounds = _visible(parts)
-    fit_hand(composer, child, parts, hand="龵")
-    frame, held = (ink([p], bounds) for p in parts)
-    _, x = np.nonzero(frame & held)
-    assert len(x) > 8
-    assert np.all(x < 96)
-    assert_bar_clearance(frame, held)
+def test_join_left_sweep_only(composer):
+    held_by_kan = "用月且日田" if composer.font.style.name == "regular" else "用月且"
+    for hand, child in [("𠂇", "且"), *(("龵", ch) for ch in held_by_kan)]:
+        parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
+        bounds = _visible(parts)
+        fit_hand(composer, child, parts, hand=hand)
+        frame, held = (ink([p], bounds) for p in parts)
+        _, x = np.nonzero(frame & held)
+        assert len(x) > 8
+        assert np.all(x < 96)
+        assert_bar_clearance(frame, held)
 
 
 def test_clearance(composer):
@@ -81,7 +82,7 @@ def test_clearance(composer):
         assert all(composer.font.own(p.origin.removeprefix("cut ")) for p in parts)
         bounds = _visible(parts)
         frame, held = (ink([p], bounds) for p in parts)
-        if child in "且角":
+        if child == "角":
             assert not np.any(held & frame)
         assert_bar_clearance(frame, held)
 
