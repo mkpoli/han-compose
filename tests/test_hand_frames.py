@@ -41,6 +41,18 @@ def test_native_joints(composer):
         assert np.count_nonzero(ink(parts, before) ^ ink(original, _visible(original))) < 16
 
 
+@pytest.mark.parametrize("hand", ["𠂇", "龵"])
+def test_primary_family(composer, hand):
+    for child in "用口日田目月冂巾工且角土木寸子":
+        parts = [layer(composer.font.glyph(ch)) for ch in "有用"]
+        before = _visible(parts)
+        fit_hand(composer, child, parts, hand=hand)
+        assert len(parts) == 2
+        assert all(p.origin.startswith("cut ") for p in parts)
+        assert all(not c.foreign and not c.kindred for p in parts for c in p.part.contours)
+        assert _visible(parts) == pytest.approx(before)
+
+
 def test_clearance(composer):
     glyph = composer.font.glyph
     for child in "用𠘨且角日土火":

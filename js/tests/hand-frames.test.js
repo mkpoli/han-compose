@@ -25,6 +25,20 @@ for (const [style, records] of Object.entries(faces)) {
       expect(native.reduce((n, ink, i) => n + Number(ink !== actual[i]), 0)).toBeLessThan(16)
     }
   })
+  test(style + ' fits both hands to primary components at the original size', () => {
+    for (const hand of ['𠂇', '龵']) for (const inner of '用口日田目月冂巾工且角土木寸子') {
+      const tree = ['⿸', hand, inner], parts = original(), before = bounds(parts)
+      const sources = designedSources(tree, style)
+      fitHand(composer, tree, parts)
+      expect(parts.map(p => p.leaf)).toEqual([0, 1])
+      for (const p of parts) {
+        expect(p.origin).toStartWith('cut ')
+        expect([...sources]).toContain(p.origin.slice(4))
+        expect(p.part.contours.every(c => !c.foreign && !c.kindred)).toBe(true)
+      }
+      bounds(parts).forEach((v, i) => expect(v).toBeCloseTo(before[i], 5))
+    }
+  })
   test(style + ' places 用, open and flat components under the hand', () => {
     for (const inner of '用𠘨且角日土火') {
       const tree = ['⿸', '𠂇', inner], parts = original()
