@@ -2,6 +2,7 @@
 import { diContact, fitContactDonors } from './di-contact.js'
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
+import diVariant from '../data/di-variant.json' with { type: 'json' }
 import fangsongComponents from './fangsong-components.json' with { type: 'json' }
 import fangsongFoot from './fangsong-foot.json' with { type: 'json' }
 import gowunBatang from './gowun-batang.json' with { type: 'json' }
@@ -3164,6 +3165,7 @@ export class Composer {
     const mapped = Composer.NUMBERED_EQUIVALENTS.get(key) ?? key
     const glyph = needGlyph && !this.excluded(key) && !this.excluded(mapped)
     const nativeOnly = mapped === '卽\u{E0102}' || mapped === '冒\u{E0101}' || mapped === '冒\u{E0103}'
+      || (mapped === '啇\u{E0102}' && Object.hasOwn(diVariant, this.fontStyle))
     const found = this.ucvRecord(mapped, glyph) ?? this.formRecord(mapped) ?? this.yuFormRecord(mapped, glyph) ?? this.gaoFormRecord(mapped, glyph) ?? this.variantRecord(mapped, glyph) ?? this.fullRecord(mapped, glyph) ?? this.yaoHostRecord(mapped, glyph) ?? (nativeOnly ? null : this.data.rec(mapped, glyph)) ?? componentRecord(mapped, this.fontStyle)
     if (found) return found
     // Faces without U+2E95 ⺕ (Woodblock) cut {43}'s middle-protruding ⺕ from native 雪's bottom,
@@ -3255,6 +3257,17 @@ export class Composer {
       return null
     }
     let own = this.data.rec(key, true)
+    if (key === '啇\u{E0102}') {
+      const cut = diVariant[this.fontStyle]
+      // Re-exporting a generated glyph keeps the points but can drop donor metadata.
+      const supplied = own?.G?.v === 1 && !own.G.bundled && own.f !== 1 && !own.G.f && !own.G.k
+      if (!supplied || (cut && outlineDigest(own.G.p) === outlineDigest(cut.p))) {
+        const { style, composer } = this.data.manifest
+        if (!cut || (style && style !== this.fontStyle) || composer?.font_sha256?.[cut.font] !== cut.sha256 ||
+            [...cut.donors].some(this.excluded)) return null
+        own = { G: cut }
+      }
+    }
     const hooked = key === '負\u{E0102}'
     if (key === '卽\u{E0102}') {
       if (own?.G?.v !== 1 || own.G.bundled || own.f === 1 || own.G.f || own.G.k) {
@@ -3293,6 +3306,12 @@ export class Composer {
     }
     if (!own?.G || own.G.f) return null
     const { s: _sequence, e: _described, a: _forms, ...record } = this.data.rec(base, false) ?? {}
+    if (key === '啇\u{E0102}') {
+      // Base stroke groups and fallback flags do not describe the substituted contours.
+      delete record.sg
+      if (record.f === 1) delete record.f
+      record.ink ??= partInk(partOf(own.G))
+    }
     return { ...record, o: own.G.p.length, ...own }
   }
   /**
@@ -4821,6 +4840,21 @@ export class Composer {
     this.carried = 1
   }
 
+  /** Place the selector in its native compound, keeping the two leaves editable. */
+  diLayout(sequence) {
+    const key = '啇\u{E0102}', record = diVariant[this.fontStyle]
+    const layout = record?.layouts?.[sequence]
+    if (!layout || this.partial || this.excluded(sequence) || this.excluded(layout.name) ||
+        this.excluded(layout.host) || this.glyphRecord(key) !== record) return null
+    const side = partOf(layout.side), di = partOf(record)
+    const layer = (part, target, origin, weight) => ({
+      ...placed(part, part.box, mapped(target, this.C.face, this.face), partInk(part), origin, weight), fixed: true,
+    })
+    const neighbour = layer(side, side.box, 'cut ' + layout.host)
+    const variant = layer(di, layout.box, 'glyph ' + key, this.weighted ? record.weight : undefined)
+    return sequence.startsWith('⿰' + key) ? [variant, neighbour] : [neighbour, variant]
+  }
+
   /** Ink boxes for a crown, a pair of rows or a narrow neighbour, in the primary face. */
   extensionLayout(sequence) {
     if (!this.extensions || this.partial) return null
@@ -4860,8 +4894,8 @@ export class Composer {
       // enclosing part as its bare glyph around a small inside (⿺乙母), the sequence is drawn as
       // written, and each such ideograph settles for itself.
       const written = this.writtenOut(rendered)
-      const extension = this.extensionLayout(this.writtenKey)
-      let out = extension
+      const fitted = this.diLayout(this.writtenKey) ?? this.extensionLayout(this.writtenKey)
+      let out = fitted
       if (!out && written !== rendered && keyOf(written) !== keyOf(rendered)) {
         const missing = new Set(this.missingGlyphs)
         try { out = draw(written) } catch (error) { if (!(error instanceof LookupError)) throw error }
@@ -4912,7 +4946,7 @@ export class Composer {
       }
       if (this.separate) numberRccLeaves(tree, out, keyOf, leafTexts)
       if (ownership && !ownership.split) numberSpans(out, leafTexts(tree).length)
-      if (extension) {
+      if (fitted) {
         if (marks) out.push(...markParts(this, marks, frame, face))
         return out
       }
@@ -10145,7 +10179,11 @@ export class Composer {
     // A separated drawing gives each leaf its own piece, so a host for a whole operand sequence is
     // not used; the sequence is drawn through `node` instead.
     if (this.separate && Array.isArray(node)) return null
-    const ranked = this.ranked(op, index, node, siblings, box, isPlaced)
+    let ranked = this.ranked(op, index, node, siblings, box, isPlaced)
+    if (siblings.includes('啇\u{E0102}')) {
+      ranked = ranked.filter(([, host]) => host.record.v === 1 &&
+        !host.piece.contours.some(c => c.foreign || c.kindred))
+    }
     // Read one at a time, as a piece loads its host's record when it is asked for.
     while (ranked.length && this.fragment(node, ranked[0][1].piece)) ranked.shift()
     if (walkOuter) {

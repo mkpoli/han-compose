@@ -117,6 +117,12 @@ _WHEAT_FACE_CUTS = json.loads(Path(__file__).with_name("wheat-face-cuts.json").r
 _JI_VARIANT_KEY = "卽\U000E0102"
 _JI_VARIANT = json.loads(Path(__file__).with_name("ji-variant.json").read_text(encoding="utf-8"))
 
+_DI_VARIANT_KEY = "啇\U000E0102"
+_NATIVE_VARIANTS = {
+    _JI_VARIANT_KEY: _JI_VARIANT,
+    _DI_VARIANT_KEY: json.loads(Path(__file__).with_name("di-variant.json").read_text(encoding="utf-8")),
+}
+
 # Generated from the pinned BabelStone IDS catalog; see docs/pyramid-glyphs.md.
 _PYRAMID_GLYPHS = {
     sequence: row["char"]
@@ -1745,9 +1751,12 @@ class Font:
         return [char + chr(selector) for (point, selector), name in sorted(self.variants.items())
                 if point == ord(char) and name is not None and name != base]
 
-    def _has_ji_variant(self, char: str) -> bool:
-        return (char == _JI_VARIANT_KEY and self.style_name in _JI_VARIANT
-                and self.sha256 == self.style.font.sha256)
+    def _native_variant(self, char: str) -> dict | None:
+        records = _NATIVE_VARIANTS.get(char)
+        record = records and records.get(self.style_name)
+        if record and self.sha256 == self.style.font.sha256 == record.get("sha256", self.sha256):
+            return record
+        return None
 
     def _mao_variant(self, char: str) -> dict | None:
         if char not in ("冒\U000E0101", "冒\U000E0103"):
@@ -1768,7 +1777,7 @@ class Font:
     def own(self, char: str) -> bool:
         """Whether the variable font itself draws `char`: its strokes can be weighted."""
         return (self._name(char) is not None
-                or self._has_ji_variant(char)
+                or self._native_variant(char) is not None
                 or self._mao_variant(char) is not None
                 or _jian_variant_part(self.style_name, char) is not None
                 or self.extension(char) is not None)
@@ -1796,7 +1805,7 @@ class Font:
     def source_sha256(self, char: str) -> str | None:
         """Digest of the actual font supplying this exact glyph, including IVS."""
         char = full_form(char) or char
-        if self._name(char) is not None or self._has_ji_variant(char) or self.extension(char) is not None:
+        if self._name(char) is not None or self._native_variant(char) is not None or self.extension(char) is not None:
             return self.sha256
         if len(char) == 1:
             for fallback in self.fallbacks:
@@ -1813,8 +1822,8 @@ class Font:
             return self.glyph(whole)
         part = None
         name = self._name(char)
-        if name is None and self._has_ji_variant(char):
-            part = _decode_part_record(_JI_VARIANT[self.style_name])
+        if name is None and (variant := self._native_variant(char)) is not None:
+            part = _decode_part_record(variant)
         elif name is None and (variant := self._mao_variant(char)) is not None:
             part = _decode_part_record(variant)
         elif name is None and (native_jian := _jian_variant_part(self.style_name, char)) is not None:
@@ -4735,6 +4744,9 @@ class Composer:
             return hooked
         ranked = [r for r in self._ranked(op, index, node, siblings, box, placed)
                   if not self._fragment(node, r[1].pieces[r[2]])]
+        if _DI_VARIANT_KEY in siblings:
+            # A learned cut can include fallback contours even when the face owns its host.
+            ranked = [r for r in ranked if not any(c.foreign or c.kindred for c in r[1].pieces[r[2]].contours)]
         if not ranked:
             if node == "𮝾" and not self.font.has("𮝾") and not any(ch in self.exclude for ch in ("𮝾", "辰", "丨")):
                 gun = self.font.glyph("丨")
@@ -5524,6 +5536,25 @@ class Composer:
                max(p.target[2] for p in rest), max(p.target[3] for p in rest))
         return [*kept, Placed(body, body.box, box, native=0.0, origin=f"construct {spec['host']} {spec['keep']}")]
 
+    def _di_layout(self, sequence: str) -> list[Placed] | None:
+        """Use the native side and placement of 啇 when the base compound is available."""
+        if not isinstance(self.font, Font):
+            return None
+        record = self.font._native_variant(_DI_VARIANT_KEY)
+        layout = record and record.get("layouts", {}).get(sequence)
+        if not layout or self.font._name(_DI_VARIANT_KEY) is not None:
+            return None
+        if (self._variant_donor_excluded(_DI_VARIANT_KEY)
+                or any(k in self.exclude for k in (sequence, layout["name"], layout["host"]))):
+            return None
+        side = _decode_packed_part(layout["side"])
+        di = self.font.glyph(_DI_VARIANT_KEY)
+        neighbour = Placed(side, side.box, side.box, native=self.ink("", side),
+                           origin="cut " + layout["host"], fixed=True)
+        variant = Placed(di, di.box, tuple(layout["box"]), weight=tuple(record["weight"]) if self.weighted else (0, 0),
+                         native=self.ink("", di), origin="glyph " + _DI_VARIANT_KEY, fixed=True)
+        return [variant, neighbour] if sequence.startswith("⿰" + _DI_VARIANT_KEY) else [neighbour, variant]
+
     def _extension_layout(self, sequence: str) -> list[Placed] | None:
         """Use the same crown and cuts as the browser, retaining editable operands."""
         if _EXTENSIONS.isdisjoint(sequence) or not isinstance(self.font, Font):
@@ -5564,6 +5595,8 @@ class Composer:
         if marks:
             from .marks import marked
             return marked(self, key(tree), marks)
+        if _DI_VARIANT_KEY in sequence and (compound := self._di_layout(sequence)) is not None:
+            return compound
         if (extension := self._extension_layout(sequence)) is not None:
             return extension
         if contains_rate_form(sequence):
@@ -6128,8 +6161,8 @@ class Composer:
         return own is not None and self._stretch(own.box, box) <= YEN_STRETCH
 
     def _variant_donor_excluded(self, char: str) -> bool:
-        if char == _JI_VARIANT_KEY and self.font._name(char) is None:
-            record = _JI_VARIANT.get(self.font.style_name)
+        if char in _NATIVE_VARIANTS and self.font._name(char) is None:
+            record = _NATIVE_VARIANTS[char].get(self.font.style_name)
             return char in self.exclude or record is None or any(donor in self.exclude for donor in record["donors"])
         if char not in ("冒\U000E0101", "冒\U000E0103"):
             return False
