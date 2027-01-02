@@ -2285,7 +2285,7 @@ export const designedSources = (tree, style = 'sans') => {
     if (typeof node === 'string' && Object.hasOwn(LAYOUT_ALIASES, node)) out.add(LAYOUT_ALIASES[node])
     if (typeof node === 'string' && X_00103_KEYS.has(node) && style !== 'sans') { out.add('桀'); out.add('癸') }
     if (node === '&X-00070;' || node === '&CDP-8CAC;') out.add('印')
-    if (node === '𫜹') out.add('彐')
+    if (node === '𫜹' || node === '⺕') out.add('彐')
     if (node === '𧰧') out.add('豕')
     if (node === '夊') out.add('夂')
     if (node === '㐅') out.add('乂')
@@ -4347,6 +4347,10 @@ export class Composer {
         const fallback = this.drawnGlyph('彐', contain)
         if (fallback) return fallback
       }
+      if (ch === '⺕' && !this.excluded('⺕') && !this.excluded('彐')) {
+        const fallback = this.snoutTwoGlyph(contain)
+        if (fallback) return fallback
+      }
       if (ch === '夊' && !this.excluded('夊') && !this.excluded('夂')) {
         const fallback = this.drawnGlyph('夂', contain)
         if (fallback) return fallback
@@ -4376,6 +4380,42 @@ export class Composer {
     if (base === '文') return wenHooked(glyph, this.hookDonor('吝'), this.hookDonor('夊'), this.fontStyle)
     return this.fontStyle === 'sans' ? suiHookedSans(glyph) : glyph
   }
+  /** Synthesize native ⺕ (U+2E95, protruding middle bar) from the face's own 彐 when a face
+   *  lacks a native ⺕ glyph (Fangsong), preserving brush terminals and both weight masters. */
+  snoutTwoGlyph(contain = false) {
+    const base = this.drawnGlyph('彐', contain)
+    if (!base?.contours?.length) return null
+    const [x0, y0, x1, y1] = base.box
+    const w = x1 - x0, h = y1 - y0
+    if (!(w > 0 && h > 0)) return base
+    const midIdx = base.contours.findIndex(c => {
+      const [bx0, by0, bx1, by1] = pointsBox(c.light)
+      const cy = (by0 + by1) / 2
+      return (by1 - by0) < 0.35 * h && cy >= y0 + 0.30 * h && cy <= y0 + 0.70 * h && (bx1 - bx0) < 0.90 * w
+    })
+    if (midIdx < 0) return base
+    const mid = base.contours[midIdx]
+    const [bx0, , bx1] = pointsBox(mid.light)
+    const bw = Math.max(bx1 - bx0, 1)
+    const dxL = (x0 - 0.16 * w) - bx0
+    const dxR = (x1 + 0.16 * w) - bx1
+    /** @param {Float64Array} pts */
+    const stretch = pts => {
+      const out = new Float64Array(pts.length)
+      for (let k = 0; k < pts.length; k += 2) {
+        const u = Math.max(0, Math.min(1, (pts[k] - (bx0 + 0.25 * bw)) / (0.50 * bw)))
+        const dx = dxL + u * (dxR - dxL)
+        out[k] = pts[k] + dx
+        out[k + 1] = pts[k + 1] + 0.04 * dx
+      }
+      return out
+    }
+    const contours = base.contours.map((c, i) => (
+      i === midIdx ? { ...c, light: stretch(c.light), heavy: stretch(c.heavy) } : c
+    ))
+    return derived(base, contours)
+  }
+
   /** The outline another face's font drew for a character this face lacks, which `glyphRecord`
    *  withholds: what draws the character when its sequence, hosts and designed cut all fail. */
   borrowedGlyph(ch, contain = false) {
@@ -4491,6 +4531,10 @@ export class Composer {
     }
     if (key === '𫜹' && !this.excluded('𫜹') && !this.excluded('彐') && !seen.has('彐')) {
       return this.ink('彐', new Set([...seen, key]))
+    }
+    if (key === '⺕' && !this.excluded('⺕') && !this.excluded('彐')) {
+      const snout = this.snoutTwoGlyph()
+      if (snout) return partInk(snout)
     }
     if (key === '夊' && !this.excluded('夊') && !this.excluded('夂') && !seen.has('夂')) {
       return this.ink('夂', new Set([...seen, key]))
