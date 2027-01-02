@@ -65,6 +65,7 @@ from ._raster import room as _mask_room
 from .enclosure_gaps import enclosure_gaps, gap_index
 from .halberd_frame import BOXES, GAINED, HALBERD_FRAMES, NARROWER, OWN_STROKES, aired_box, inset_box, is_dense, is_flat, opened_across, room_for
 from .falling_top import FALLING_TOP, FALLS, falling_top, seat_falling_top
+from .ear_frame import POCKET_FLOOR, POCKET_FLOOR_FLAT, ear_pocket
 from .filled_frames import FILLED_FRAMES, HELD_STROKE, held_box, raised_inside
 from .ga_contact import ContactSpec, ga_modifier_at, is_ga_modifier, parse_contact_modifier
 from .head_tick import TICK, TICK_HOST, ink_across, seat_tick, ticked_frame
@@ -3047,7 +3048,7 @@ class Composer:
     _sweeps: list = field(default_factory=list, init=False, repr=False)
     _spaced: list = field(default_factory=list, init=False, repr=False)
     #: Shared frames and joined parts (by id), disabled while measuring the ordinary drawing.
-    _shared_frames: set[int] = field(default_factory=set, init=False, repr=False)
+    _shared_frames: dict[int, str] = field(default_factory=dict, init=False, repr=False)
     _measuring_bends: bool = field(default=False, init=False, repr=False)
     _shared_off: bool = field(default=False, init=False, repr=False)
     _root_ranks: list[float] = field(default_factory=list, init=False, repr=False)
@@ -5606,6 +5607,20 @@ class Composer:
                     composed, whole = raster(placed, 96), raster([alone], 96)
                     if (composed & whole).sum() < HELD_AGREE * max((composed | whole).sum(), 1):
                         placed = [alone]
+        # A layout teacher can supply the other column from a related font.
+        # Keep its position but take the requested leaf from this face.
+        if (self._shared_frames and placed and self._shared_frames.get(id(placed[0])) == "ear-frame"
+                and type(tree) is tuple and tree[0] in ("⿰", "⿲")
+                and type(tree[1]) is tuple and tree[1][:2] == ("⿹", "耳")):
+            leaves = _leaves(tree)
+            if len(leaves) == len(placed):
+                start = len(_leaves(tree[1]))
+                for part, leaf in zip(placed[start:], leaves[start:]):
+                    if any(c.kindred or c.foreign for c in part.part.contours):
+                        own = self._raw_own_glyph(leaf)
+                        if own and own.contours and not any(c.kindred or c.foreign for c in own.contours):
+                            part.part, part.source = own, own.box
+                            part.origin, part.native = f"glyph {leaf}", self.ink(leaf)
         self._stand_on_yen(tree, placed)
         if self._beside is not None:
             # The character as it is laid out in the whole face, carried into what its marks leave:
@@ -5645,7 +5660,7 @@ class Composer:
             for first, spec in dot_pairs:
                 placed[first:first + 2] = fit_dot_pair(self, spec, placed[first:first + 2])
         if pen and any(b and b.lying_wave for b in map(bent_stroke, _leaves(tree))):
-            _keep_wave_inside(placed)
+            _keep_inside_em(placed)
         return placed
 
     def _keep_bent_extent(self, sequence: str, placed: list[Placed], tree: Node) -> None:
@@ -5665,14 +5680,7 @@ class Composer:
         finally:
             self._measuring_bends = False
 
-        def ink(group: list[Placed]) -> Box:
-            rings = [r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)]
-            if not rings:
-                return (0., 0., 0., 0.)
-            points = np.concatenate(rings)
-            return (*points.min(axis=0), *points.max(axis=0))
-
-        target = ink(before)
+        target = _curve_extent(before)
         solo = bent_stroke(sequence)
         if solo and solo.lying_wave:
             target = bent_room(solo, target)
@@ -5683,7 +5691,7 @@ class Composer:
                                 native=self.ink(sequence, part))
 
         def fit() -> None:
-            source = ink(placed)
+            source = _curve_extent(placed)
             if _area(source) > 0 and _area(target) > 0:
                 for p in placed:
                     p.target = mapped(p.target, source, target)
@@ -5709,6 +5717,7 @@ class Composer:
         """Shared frames and joined strokes keep the ink extent of the ordinary layout."""
         if self._shared_off or not any(id(p) in self._shared_frames for p in placed) or any(p.cut for p in placed):
             return
+        ear = any(self._shared_frames.get(id(p)) == "ear-frame" for p in placed)
         self._shared_off = True
         try:
             baseline = self.compose(sequence)
@@ -5716,11 +5725,15 @@ class Composer:
             return
         finally:
             self._shared_off = False
-        before, after = _ink_box(baseline), _ink_box(placed)
+        extent = _curve_extent if ear else _ink_box
+        before, after = extent(baseline), extent(placed)
         if min(before[2] - before[0], before[3] - before[1], after[2] - after[0], after[3] - after[1]) <= 0:
             return
         for part in placed:
             part.target = mapped(part.target, after, before)
+        if ear:
+            _keep_inside_em(placed)
+
     def _reranked(self, tree: Node, placed: list[Placed]) -> list[tuple[float, list[Placed], list[float]]]:
         """A two-part ⿰ or ⿱ character drawn by the learned layout from two hosts, and drawn again
         with its second part from each of the next `RERANK` hosts: each drawing with its expected
@@ -6577,7 +6590,7 @@ class Composer:
         if type(node) is tuple and node == ("⿱", "丆", "皿") and not self._shared_off:
             joined = self._barred_blood(region)
             if joined is not None:
-                self._shared_frames.add(id(joined))
+                self._shared_frames[id(joined)] = "barred-blood"
                 return [joined]
         ticked = self._head_tick(node, region, at_root, regroup)
         if ticked is not None:
@@ -6841,6 +6854,10 @@ class Composer:
             redrawn = [ch for ch in self.exclude if self.sequences.get(ch) == key(node)]
             if redrawn:
                 encoded = redrawn[0]
+        # A related font's whole glyph (e.g. 𨞟) can mask the primary ear cut.
+        if (encoded and not self._shared_off and type(node) is tuple and "⿹耳" in text
+                and "耳" not in self.exclude and not has_ga(node) and not self.font.own(encoded)):
+            encoded = None
         if at_root and encoded in self.atomic and encoded in self.exclude:
             # An atomic character redrawn without its glyph (日, not ⿴囗一): whole, from another
             # character that draws it, where it stands alone.
@@ -7114,6 +7131,10 @@ class Composer:
             filled = self._filled_frame(children, region)
             if filled is not None:
                 return filled
+        if op == "⿹" and not isinstance(node, Noted) and not self._shared_off:
+            ear = self._ear_frame(children, region)
+            if ear is not None:
+                return ear
         quadrant = self._quadrant_surround(op, children, region)
         if quadrant is not None:
             return quadrant
@@ -8879,7 +8900,7 @@ class Composer:
         if glyph is None:
             return None
         frame = self._place(glyph, region, self.ink(base), f"glyph {base}")
-        self._shared_frames.add(id(frame))
+        self._shared_frames[id(frame)] = "corner-enclosures"
         rooms = []
         for op in ops:
             # Corners on a common side (⿸ and ⿹ under one bar) each keep to their quadrant.
@@ -9794,7 +9815,7 @@ class Composer:
         if any(a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
                for i, a in enumerate(rooms) for b in rooms[:i]):
             return None
-        self._shared_frames.add(id(frame))
+        self._shared_frames[id(frame)] = "multiple-openings"
         out = [frame]
         for (_, _, child), room in reversed(list(zip(slots, rooms))):
             out.extend(self._node(child, _shrunk(room, OPENING_SHARE)))
@@ -10428,6 +10449,125 @@ class Composer:
         wide = held_box(box, raised.room)
         for part in inner:
             part.target, part.lighter = mapped(part.target, box, wide), HELD_STROKE
+        return outer + inner
+
+    def _ear_hosts(self, node: str, region: Box) -> Iterator[Placed]:
+        """The same face's rising left-hand forms in 職, 理 and 功."""
+        if not self.hosted or node in self.exclude:
+            return
+        hosts, _ = self._index
+        entries = hosts.get(("L", node), ())
+        preferred = {
+            "耳": ("職", "耶", "恥", "取", "耽", "聯", "聰", "聆", "聘", "聊", "耴"),
+            "王": ("理", "珍", "現", "球", "珠", "玩", "環", "玳", "玭", "瑞"),
+            "工": ("功", "巧", "攻", "項", "紅", "江", "扛"),
+        }[node]
+        by_char: dict[str, tuple] = {}
+        for char, tree, path, i in entries:
+            if not path and char not in by_char and char not in self.exclude and self.font.own(char):
+                by_char[char] = (tree, path, i)
+        order = [ch for ch in preferred if ch in by_char] + [ch for ch in by_char if ch not in preferred]
+        for char in order[:16]:
+            tree, path, i = by_char[char]
+            found = self._host_node(char, tree, path)
+            if found is None or i >= len(found.pieces):
+                continue
+            piece = found.pieces[i]
+            if not piece.contours or any(c.foreign or c.kindred for c in piece.contours):
+                continue
+            p = self._place(piece, region, self.ink(node), f"host {char}")
+            if node != "耳":
+                yield p
+                continue
+            rw, rh = region[2] - region[0], region[3] - region[1]
+            if rw / max(rh, 1.0) > 0.75:
+                min_w = 0.84 * rw
+                cur_w = p.target[2] - p.target[0]
+                if cur_w < min_w:
+                    cx = (p.target[0] + p.target[2]) / 2.0
+                    p.target = (max(region[0], cx - min_w / 2.0), p.target[1], min(region[2], cx + min_w / 2.0), p.target[3])
+            yield p
+        if node == "王" and "𤣩" not in self.exclude and self.font.own("𤣩"):
+            g = self.font.glyph("𤣩")
+            if g is not None and g.contours and not any(c.foreign or c.kindred for c in g.contours):
+                yield self._place(g, region, self.ink("王"), "glyph 𤣩")
+
+    def _ear_frame(self, children: list[Node], region: Box) -> list[Placed] | None:
+        """Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native
+        left-radical 耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too
+        low, seat 王/工 from native rising-提 L-hosts, and give 一 a subtle rising tilt under 耳's 提."""
+        if not isinstance(children[0], str) or children[0] != "耳" or "耳" in self.exclude:
+            return None
+        inner_node: Node = children[1]
+        # Fonts without the separate radical use the same left-hand 王 cut.
+        if inner_node == "𤣩" and not self.exclude.intersection(("𤣩", "王")) and not self.font.own("𤣩"):
+            inner_node = "王"
+        radical = isinstance(inner_node, str) and inner_node in ("王", "工")
+        flat_bar = isinstance(inner_node, str) and inner_node in ("一", "㇐")
+        probe = [] if radical or flat_bar else self._node(inner_node, region)
+        flat = flat_bar or (
+            len(probe) == 1
+            and max(probe[0].source[2] - probe[0].source[0], 1.0)
+            / max(probe[0].source[3] - probe[0].source[1], 1.0)
+            >= 1.5
+        )
+        floor = POCKET_FLOOR_FLAT if flat else POCKET_FLOOR
+        for ear in self._ear_hosts("耳", region):
+            outer, drawn = [ear], [ear.contours()]
+            pocket = ear_pocket(
+                _rings(ear.part.contours, drawn[0]), floor=floor,
+                stretch=ear.scale[0] if region[2] - region[0] > 0.75 * (region[3] - region[1]) else 1.0,
+            )
+            if pocket is not None:
+                break
+        else:
+            outer = self._node(children[0], region)
+            drawn = [part.contours() for part in outer]
+            pocket = ear_pocket(
+                [ring for part, points in zip(outer, drawn) for ring in _rings(part.part.contours, points)],
+                floor=floor,
+            )
+        if pocket is None:
+            return None
+        if pocket.lifted:
+            for part, outlines in zip(outer, drawn):
+                contours = []
+                for contour, points in zip(part.part.contours, outlines):
+                    moved = np.array([pocket.move(x, y) for x, y in points.tolist()]) / part.scale
+                    contours.append(replace(contour, light=contour.light + moved, heavy=contour.heavy + moved, width=contour.width, weigh=None))
+                part.part = Part(contours)
+        room = pocket.room
+        host_inner = next(self._ear_hosts(inner_node, room), None) if radical else None
+        inner = [host_inner] if host_inner is not None else self._node(inner_node, room)
+        if not inner:
+            return outer
+        if flat and len(inner) == 1:
+            p = inner[0]
+            sw = max(p.source[2] - p.source[0], 1.0)
+            sh = max(p.source[3] - p.source[1], 1.0)
+            rw = room[2] - room[0]
+            ear_sy = outer[0].scale[1]
+            avail_h = room[3] - room[1]
+            want_h = min(avail_h, max(sh * ear_sy, sh * rw / sw))
+            drop = min(0.5 * (avail_h - want_h), 0.45 * want_h)
+            top_y = room[3] - drop
+            p.target = (room[0], top_y - want_h, room[2], top_y)
+            if flat_bar:
+                # Gentle rising tilt (~5°) on native 一 so it echoes 耳's 提 without over-steepening or losing native stroke weight.
+                sx = (p.target[2] - p.target[0]) / sw
+                sy = max((p.target[3] - p.target[1]) / sh, 1e-6)
+                mid_x = (p.source[0] + p.source[2]) / 2.0
+                rise = min(top_y - want_h - outer[0].target[1], pocket.rise_top - top_y)
+                slope = min(0.09, 2 * max(0.0, rise) / max(rw, 1.0))
+                contours = []
+                for contour in p.part.contours:
+                    light = contour.light.copy()
+                    heavy = contour.heavy.copy()
+                    light[:, 1] += slope * (light[:, 0] - mid_x) * sx / sy
+                    heavy[:, 1] += slope * (heavy[:, 0] - mid_x) * sx / sy
+                    contours.append(replace(contour, light=light, heavy=heavy, width=contour.width, weigh=None))
+                p.part = Part(contours)
+        self._shared_frames[id(outer[0])] = "ear-frame"
         return outer + inner
 
     def _shares(self, op: str, children: list[Node], region: Box, at_root: bool = False,
@@ -12012,6 +12152,14 @@ def _crossed_bars(glyph: Part) -> bool:
     return rest.sum() <= 0.12 * ink.sum()
 
 
+def _curve_extent(group: list[Placed]) -> Box:
+    rings = [r for p in group for r in _rings(p.part.contours, p.contours(), steps=32)]
+    if not rings:
+        return (0., 0., 0., 0.)
+    points = np.concatenate(rings)
+    return (*points.min(axis=0), *points.max(axis=0))
+
+
 def _ink_box(group: list[Placed]) -> Box:
     """The ink's bounding box, not the box the part was fitted into."""
     boxes = [(c[:, 0].min(), c[:, 1].min(), c[:, 0].max(), c[:, 1].max())
@@ -12020,8 +12168,8 @@ def _ink_box(group: list[Placed]) -> Box:
             max(b[2] for b in boxes), max(b[3] for b in boxes))
 
 
-def _keep_wave_inside(placed: list[Placed]) -> None:
-    """Fit the final weighted drawing as one, including the wave's Bézier controls."""
+def _keep_inside_em(placed: list[Placed]) -> None:
+    """Fit the final weighted drawing as one, including its Bézier controls."""
     inked = [p for p in placed if not p.cut and p.part.contours]
     if not inked:
         return

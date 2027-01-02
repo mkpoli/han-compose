@@ -1,4 +1,5 @@
 // @ts-nocheck: a port of han-compose's Python, kept line for line; its types are the arrays it reads.
+import { POCKET_FLOOR, POCKET_FLOOR_FLAT, earPocket } from './ear-frame.js'
 import { diContact, fitContactDonors } from './di-contact.js'
 import { FILLED_FRAMES, HELD_STROKE, heldBox, raisedInside } from './filled-frames.js'
 import { besideBars, carve, groupedStrokes, inkStrokes, joined, likeContours, listing, lost, lostBox, namedStrokes, sameStroke, seated, shapedStrokes, strokesOf } from './subtract.js'
@@ -7618,6 +7619,9 @@ export class Composer {
     const yuMismatch = Array.isArray(node) && yuGlyphDisagrees(node, encoded, this.data.manifest?.style ?? this.fontStyle)
     if (yuMismatch) encoded = null
     if (Array.isArray(node) && encoded && !this.doorAgrees(key, encoded)) encoded = null
+    // A related font's whole glyph (e.g. 𨞟) can mask the primary ear cut.
+    if (encoded && Array.isArray(node) && key.includes('⿹耳') && !this.partial && !hasGA(node) &&
+        !this.excluded('耳') && !this.forced('耳') && !this.own(encoded) && this.ruleOn('ear-frame')) encoded = null
     // A syllable with tone marks splits before any whole-character lookup, since no character
     // carries a tone. A mark with nothing to follow has no syllable to tone and stays an ordinary
     // component, drawn as its own glyph.
@@ -7866,6 +7870,10 @@ export class Composer {
     if (op === '⿵') {
       const filled = this.filledFrame(children, region)
       if (filled) return filled
+    }
+    if (op === '⿹' && children[0] === '耳' && !node.note && !node.ga && this.ruleOn('ear-frame')) {
+      const ear = this.earFrame(children, region)
+      if (ear) return ear
     }
     // A ⿵ whose outer operand is a roof (入 over 一, as in 兪's top) has no opening for the inner
     // part: the description as a whole is a stack, the bar under the roof. Laid as an enclosure,
@@ -12097,7 +12105,7 @@ export class Composer {
       return
     }
     // Curved brush strokes can stop short of their control points.
-    const extent = group => hooked.length || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy') || shared.has('canopy-head') || shared.has('bare-hook-row')
+    const extent = group => hooked.length || shared.has('ear-frame') || shared.has('multiple-openings') || shared.has('rou-overlay') || shared.has('bare-hook-layout') || shared.has('middle-canopy') || shared.has('canopy-head') || shared.has('bare-hook-row')
       ? union(groupRings(group, 32).map(pointsBox)) : inkBounds(group)
     const before = extent(baseline), after = extent(parts)
     if (![before, after].every(b => b.every(Number.isFinite) && area(b) > 0)) return
@@ -12189,6 +12197,124 @@ export class Composer {
     // The room is wide and low: the part takes more of its width, in lighter strokes.
     const box = union(inner.map(p => p.target)), wide = heldBox(box, raised.room)
     for (const p of inner) { p.target = mapped(p.target, box, wide); p.lighter = HELD_STROKE }
+    return [...outer, ...inner]
+  }
+
+  /** The same face's rising left-hand forms in 職, 理 and 功. */
+  *earHosts(ch, region) {
+    if (!this.hosted || this.excluded(ch) || this.forced(ch)) return
+    const preferred = ch === '耳'
+      ? ['職', '耶', '恥', '取', '耽', '聯', '聰', '聆', '聘', '聊', '耴']
+      : ch === '王'
+        ? ['理', '珍', '現', '球', '珠', '玩', '環', '玳', '玭', '瑞']
+        : ['功', '巧', '攻', '項', '紅', '江', '扛']
+    const entries = this.hostsOf(ch, 'L', false, false).filter(h => h.v === 1 && !h.d && !this.excluded(h.h))
+    const byChar = new Map()
+    for (const h of entries) if (!byChar.has(h.h)) byChar.set(h.h, h)
+    const order = [...preferred.filter(ch => byChar.has(ch)), ...[...byChar.keys()].filter(ch => !preferred.includes(ch))]
+    for (const host of order.slice(0, 16)) {
+      const h = byChar.get(host)
+      if (!this.cutOf(h)) continue
+      const piece = this.pieceOf(h)
+      if (!piece?.contours?.length) {
+        if (this.data.pending?.(host)) return
+        continue
+      }
+      if (piece.contours.some(c => c.foreign || c.kindred)) continue
+      const p = this.place(piece, region, this.ink(ch), `host ${host}`)
+      if (ch !== '耳') { yield p; continue }
+      const rw = region[2] - region[0], rh = region[3] - region[1]
+      if (rw / Math.max(rh, 1) > 0.75) {
+        const minW = 0.84 * rw, curW = p.target[2] - p.target[0]
+        if (curW < minW) {
+          const cx = (p.target[0] + p.target[2]) / 2
+          p.target = [Math.max(region[0], cx - minW / 2), p.target[1], Math.min(region[2], cx + minW / 2), p.target[3]]
+        }
+      }
+      yield p
+    }
+    if (ch === '王' && !this.excluded('𤣩') && this.own('𤣩')) {
+      const g = this.glyph('𤣩')
+      if (g?.contours?.length && !g.contours.some(c => c.foreign || c.kindred)) yield this.place(g, region, this.ink('王'), 'glyph 𤣩')
+    }
+  }
+
+  /** Upper-right ear enclosure (⿹耳X, as in 聽's ⿹耳𤣩 / ⿹耳王 / ⿹耳一): use a native left-radical
+   *  耳 cut with a rising 提 when available, raise 耳's upper body when ㇀ sits too low, seat
+   *  王/工 from native rising-提 L-hosts, and give 一 a subtle rising tilt under 耳's 提. */
+  earFrame(children, region) {
+    if (this.excluded('耳') || this.partial || this.forced('耳')) return null
+    // Fonts without the separate radical use the same left-hand 王 cut.
+    const innerNode = children[1] === '𤣩' && !this.excluded('𤣩') && !this.excluded('王') && !this.own('𤣩')
+      ? '王' : children[1]
+    const radical = innerNode === '王' || innerNode === '工'
+    const flatBar = innerNode === '一' || innerNode === '㇐'
+    const probe = radical || flatBar ? [] : this.node(innerNode, region)
+    const flat = flatBar || (probe.length === 1 && (
+      Math.max(probe[0].source[2] - probe[0].source[0], 1)
+      / Math.max(probe[0].source[3] - probe[0].source[1], 1) >= 1.5
+    ))
+    const floor = flat ? POCKET_FLOOR_FLAT : POCKET_FLOOR
+    let outer, pocket
+    for (const ear of this.earHosts('耳', region)) {
+      const stretch = region[2] - region[0] > 0.75 * (region[3] - region[1])
+        ? (ear.target[2] - ear.target[0]) / Math.max(ear.source[2] - ear.source[0], 1) : 1
+      pocket = earPocket(groupRings([ear]), floor, stretch)
+      if (pocket) { outer = [ear]; break }
+    }
+    if (!pocket) {
+      outer = this.node(children[0], region)
+      pocket = earPocket(groupRings(outer), floor)
+    }
+    if (!pocket) return null
+    if (pocket.lifted) {
+      for (const part of outer) {
+        const drawn = drawnContours(part), scale = (part.target[3] - part.target[1]) / Math.max(part.source[3] - part.source[1], 1)
+        const across = (part.target[2] - part.target[0]) / Math.max(part.source[2] - part.source[0], 1)
+        part.part = derived(part.part, part.part.contours.map((contour, k) => {
+          const light = contour.light.slice(), heavy = contour.heavy.slice()
+          for (let i = 1; i < light.length; i += 2) {
+            const [right, up] = pocket.move(drawn[k][i - 1], drawn[k][i])
+            light[i - 1] += right / across; heavy[i - 1] += right / across
+            light[i] += up / scale; heavy[i] += up / scale
+          }
+          return { ...contour, light, heavy }
+        }), part.part.box)
+      }
+    }
+    const room = pocket.room
+    const hostInner = radical ? this.earHosts(innerNode, room).next().value : null
+    const inner = hostInner ? [hostInner] : this.node(innerNode, room)
+    if (!inner.length) return outer
+    if (flat && inner.length === 1) {
+      const p = inner[0]
+      const sw = Math.max(p.source[2] - p.source[0], 1), sh = Math.max(p.source[3] - p.source[1], 1)
+      const rw = room[2] - room[0]
+      const earSy = (outer[0].target[3] - outer[0].target[1]) / Math.max(outer[0].source[3] - outer[0].source[1], 1)
+      const availH = room[3] - room[1]
+      const wantH = Math.min(availH, Math.max(sh * earSy, sh * rw / sw))
+      const drop = Math.min(0.5 * (availH - wantH), 0.45 * wantH)
+      const topY = room[3] - drop
+      p.target = [room[0], topY - wantH, room[2], topY]
+      if (flatBar) {
+        // Gentle rising tilt (~5°) on native 一 so it echoes 耳's 提 without over-steepening or losing native stroke weight.
+        const sx = (p.target[2] - p.target[0]) / sw, sy = (p.target[3] - p.target[1]) / sh
+        const midX = (p.source[0] + p.source[2]) / 2
+        const rise = Math.min(topY - wantH - outer[0].target[1], pocket.riseTop - topY)
+        const slope = Math.min(0.09, 2 * Math.max(0, rise) / Math.max(rw, 1))
+        const contours = p.part.contours.map(contour => {
+          const light = contour.light.slice(), heavy = contour.heavy.slice()
+          for (let i = 0; i < light.length; i += 2) {
+            const dy = slope * (light[i] - midX) * sx / Math.max(sy, 1e-6)
+            light[i + 1] += dy
+            heavy[i + 1] += slope * (heavy[i] - midX) * sx / Math.max(sy, 1e-6)
+          }
+          return { ...contour, light, heavy }
+        })
+        p.part = derived(p.part, contours, p.part.box)
+      }
+    }
+    outer[0].sharedFrame = 'ear-frame'
     return [...outer, ...inner]
   }
 

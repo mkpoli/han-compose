@@ -113,6 +113,14 @@ export const RULES = Object.freeze([
     description: 'Join ㇉ and 一 as in 与 above the lower-left operand.',
   },
   {
+    id: 'ear-frame',
+    category: 'seating',
+    ops: ['⿹'],
+    witnesses: ['⿹耳一', '⿹耳王', '⿹耳工'],
+    retirable: true,
+    description: 'Seat the held part under the rising stroke of 耳 while keeping its bars full.',
+  },
+  {
     id: 'multiple-openings',
     category: 'seating',
     ops: ['⿴', '⿵', '⿶', '⿷', '⿼', '⿸', '⿹', '⿺', '⿽'],
