@@ -238,3 +238,41 @@ it('opens the upper bar of 䖝 with the drawing of 𭕿, including inside a row 
     }
   }
 })
+
+it('maps unnumbered closed-box bar subtractions to exact native glyphs without masking', async () => {
+  const box = [[100, 0, 900, 80], [100, 0, 180, 800], [820, 0, 900, 800]]
+  const targetChars = ['冂', '巾', '口', '日', '白', '中']
+  const baseChars = ['口', '囗', '中', '日', '目', '自', '申']
+  const dict = {
+    一: character('一', [UPPER]),
+    '㇐': character('㇐', [UPPER]),
+    木: records.木,
+    ...Object.fromEntries(baseChars.map((ch, i) => [ch, character(ch, [[100, i * 20, 900, 80 + i * 20]])])),
+    ...Object.fromEntries(targetChars.map((ch, i) => [ch, character(ch, [[120 + i * 10, 0, 880, 80], ...box.slice(1)])])),
+  }
+  const src = sourceOf(dict)
+  for (const [seq, target] of [
+    ['㇯口一', '冂'],
+    ['㇯口㇐', '冂'],
+    ['㇯囗一', '冂'],
+    ['㇯中一', '巾'],
+    ['㇯日一', '口'],
+    ['㇯目一', '日'],
+    ['㇯自一', '白'],
+    ['㇯申一', '中'],
+  ]) {
+    const drawn = await compose(src, seq, { fontStyle: 'serif', separate: true })
+    const ref = await compose(src, target, { fontStyle: 'serif', separate: true })
+    expect(drawn.d).toBe(ref.d)
+    expect(drawn.cut).toBeFalsy()
+    expect(drawn.parts[0].origin).toBe(`glyph ${target}`)
+  }
+  // Excluding the target disables the native substitution.
+  const excluded = await compose(src, '㇯口一', { fontStyle: 'serif', separate: true, exclude: ['冂'] })
+  const refJiong = await compose(src, '冂', { fontStyle: 'serif', separate: true })
+  expect(excluded.d).not.toBe(refJiong.d)
+  // Indexed subtractions are not hijacked by the unnumbered table.
+  const indexed = await compose(src, '㇯[2]日一', { fontStyle: 'serif', separate: true })
+  const refKou = await compose(src, '口', { fontStyle: 'serif', separate: true })
+  expect(indexed.d).not.toBe(refKou.d)
+})

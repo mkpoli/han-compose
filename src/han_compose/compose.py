@@ -6498,6 +6498,15 @@ class Composer:
                 return [Placed(part, part.box, region, origin=f"{cut[0][0]} → 𭕿", fixed=True)]
             if (glyph := self.font.glyph("𭕿")) is not None:
                 return [self._place(glyph, region, self.ink("𭕿"), "glyph 𭕿")]
+        # Unnumbered closed-box bar subtractions whose remainder is an exact native character across all six faces.
+        if (isinstance(node, tuple) and not getattr(node, "note", None)
+                and node[0] == "㇯" and len(node) == 3
+                and node[2] in ("一", "㇐") and isinstance(node[1], str)
+                and (open_box := {"口": "冂", "囗": "冂", "中": "巾", "日": "口", "目": "日", "自": "白", "申": "中"}.get(node[1]))
+                and not self.exclude.intersection((open_box, node[1], node[2], text))):
+            own_fn = getattr(self.font, "own", None)
+            if (not callable(own_fn) or own_fn(open_box)) and (glyph := self.font.glyph(open_box)) is not None:
+                return [self._place(glyph, region, self.ink(open_box), f"glyph {open_box}")]
         recorded = recorded_chain_char(text)
         if (recorded == "㠯" and style == "regular" and isinstance(node, str) and node.startswith("#(")
                 and recorded not in self.exclude and (cut := self._host_chain(node, region, at_root))):
