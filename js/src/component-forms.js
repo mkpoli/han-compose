@@ -263,8 +263,8 @@ for (const [style, groups] of Object.entries(slantedShanForms)) {
   map.set('㇯岐支', entry)
 }
 // 𭕿: 䖝 without the upper bar of its 口, for the faces whose font has no 𭕿.
-for (const [style, { donor, contours }] of Object.entries(openKouChongForms)) {
-  ;(styles[style] ??= new Map()).set('𭕿', { ...formOf([contours]), atomic: true, native: true, donors: [donor], rootBox: constants.face })
+for (const [style, { donor, donors, contours }] of Object.entries(openKouChongForms)) {
+  ;(styles[style] ??= new Map()).set('𭕿', { ...formOf([contours]), atomic: true, native: true, donors: donors ?? [donor, '凵'], rootBox: constants.face })
 }
 // Gate jambs from native 門: standalone non-encoded halves plus all 3×3 free ⿰<left><right> combinations.
 const GATE_LEFT_SPECS = [

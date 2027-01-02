@@ -11,7 +11,7 @@ a serif (明朝) style from Noto Serif CJK JP; a woodblock (刻本明體) style 
 (正楷) style from TW-Kai, the CNS 11643 Kai, whose Extension B and G faces draw what its BMP face
 lacks; or a pen-writing (文楷) style from Kureedo Full, the Klee One design with historical kana and
 LXGW WenKai Light for the characters Klee lacks. Plangothic supplies the sans parts
-Noto lacks, WenJin Mincho (then Jigmo) the serif ones, Jigmo the ideographs Zhuque lacks, and GenZui
+Noto lacks, WenJin Mincho (then Jigmo) the serif ones, and GenZui
 Sans the characters Kureedo Full lacks.
 
 <picture>

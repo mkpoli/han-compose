@@ -5,6 +5,7 @@
 // changes; an export drawing other outlines keeps the font's cut. The parts are plain placed pieces,
 // so the corrections work wherever the description is drawn, at any depth.
 import { contourSections, cutContours, derived, drawnBox, fill, fitted, groupRings, joinedDrawing, makePart, mapped, partOf, placed, pointsBox, rings, targetFor, union } from './geometry.js'
+import cart from '../data/woodblock-cart.json' with { type: 'json' }
 import { outlineDigest } from './sha256.js'
 import { nativeStroke } from './stroke-donors.js'
 import { penGrassKu } from './grass-ku.js'
@@ -676,6 +677,61 @@ export function kuEnclosureParts(composer, key, region) {
 const recordMatches = (composer, char, digest) => {
   const record = composer.glyphRecord(char)
   return Boolean(record && outlineDigest(record.p) === digest)
+}
+
+// Nôm Na Tống 5.20. Keep the walk and the four counters of 連 at their native
+// height. Only the horizontal spaces between stems contract beside 口 or 刂.
+export function cartSources(text, style) {
+  if (style !== 'woodblock' || !cart[text]?.bounds) return []
+  const { side } = cart[text]
+  return side ? ['連', '牟', side] : ['連', '牟']
+}
+
+export function cartParts(composer, text, region, atRoot, donors) {
+  const row = cart[text]
+  if ([text, ...text, '辶', '叀', '厶', ...donors].some(ch => composer.excluded(ch))) return null
+  const glyphs = {}
+  for (const ch of donors) {
+    const record = composer.glyphRecord(ch)
+    if (record?.v !== 1 || record.bundled || record.f || record.k || outlineDigest(record.p) !== cart.digests[ch]) return null
+    glyphs[ch] = partOf(record)
+  }
+  const bounds = atRoot ? mapped(row.bounds, cart.face, region) : region
+  const put = (ch, contours, box) => {
+    const part = derived(glyphs[ch], contours)
+    const target = mapped(box ?? part.box, cart.frame, bounds)
+    return { ...placed(part, part.box, target, composer.ink(ch), `cut ${ch}`), fixed: true }
+  }
+  const car = glyphs.連.contours
+  const walk = put('連', [car[4], car[5], car[7]])
+  // Close 車 along the floor of 日, taking its top bar and stem in one cut.
+  // The upper right counter in 連 slopes across its full width. Mirror the
+  // short bevel of the left counter at the right wall before narrowing 叀.
+  const [tip, , , , , , wall] = car[1].light
+  const [right, shoulder, , floor, left, , , roof] = car[3].light
+  const light = Float64Array.of(right, shoulder, right, floor, left, floor, left, roof, right - (tip - wall), roof)
+  const upperRight = { ...car[1], light, heavy: light }
+  const head = [...car.slice(0, 3), upperRight, contourSections(car, [6, 5, 36])]
+  const narrow = contour => {
+    const light = contour.light.map((v, i) => {
+      if (i % 2) return v
+      const j = cart.head.findIndex(x => x >= v)
+      if (j === -1) return row.columns.at(-1)
+      if (j === 0) return row.columns[0]
+      const t = (v - cart.head[j - 1]) / (cart.head[j] - cart.head[j - 1])
+      return row.columns[j - 1] + t * (row.columns[j] - row.columns[j - 1])
+    })
+    return { ...contour, light, heavy: light }
+  }
+  const top = put('連', row.side ? head.map(narrow) : head)
+  const base = put('牟', [glyphs.牟.contours[1]], row.base)
+  top.sameLeaf = base.sameLeaf = true
+  const parts = [walk, top, base]
+  if (row.side) {
+    const indices = row.side === '和' ? [1, 2] : [7, 8]
+    parts.push(put(row.side, indices.map(i => glyphs[row.side].contours[i]), row.box))
+  }
+  return parts
 }
 
 // Nom Na Tong 5.20: the frame has a flat lintel at y=769..796 and its uprights
